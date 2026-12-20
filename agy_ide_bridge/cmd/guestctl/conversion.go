@@ -40,7 +40,7 @@ func directoryID(dir string) string {
 }
 
 func (g *guest) canConvert(caps map[string]json.RawMessage) bool {
-	if g.state.Image == 0 || g.owner < 10000 || g.owner > 65533 || g.state.TypeCopy != "" || g.customNAT {
+	if g.state.Resources.Custom || g.state.Image == 0 || g.owner < 10000 || g.owner > 65533 || g.state.TypeCopy != "" || g.customNAT {
 		return false
 	}
 	for _, k := range []string{"requirements_met", "loop", "ext4", "user_ns", "idmapped_binds", "seccomp", "cgroup2", "mnt_ns"} {
@@ -53,10 +53,11 @@ func (g *guest) canConvert(caps map[string]json.RawMessage) bool {
 	for k, v := range g.fields {
 		switch k {
 		case "name", "hostname", "rootfs_path", "unprivileged", "net_mode", "static_nat_ip", "port_forwards",
-			"uuid", "bind_mounts", "memory_limit", "dns_servers", "disable_ipv6":
+			"uuid", "bind_mounts", "memory_limit", "dns_servers", "disable_ipv6",
+			"cpuset_cpus", "allow_swap", "cpu_period", "cpu_quota", "pids_limit":
 		case "run_at_boot", "enable_android_storage", "enable_hw_access", "enable_gpu_mode",
 			"selinux_permissive", "force_cgroupv1", "enable_anland", "enable_virgl", "enable_x11",
-			"enable_pulseaudio", "allow_sandboxing", "allow_vts", "allow_swap", "volatile_mode", "foreground":
+			"enable_pulseaudio", "allow_sandboxing", "allow_vts", "volatile_mode", "foreground":
 			if v != "0" {
 				return false
 			}

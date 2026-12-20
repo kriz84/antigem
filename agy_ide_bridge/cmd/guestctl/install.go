@@ -13,9 +13,10 @@ import (
 
 // Read host storage once for the catalog. Only folders accepted by render are offered.
 type setupStorage struct {
-	Free       int64    `json:"free"`
-	Filesystem string   `json:"filesystem"`
-	Available  []string `json:"available"`
+	Online     []cpuCore `json:"online"`
+	Free       int64     `json:"free"`
+	Filesystem string    `json:"filesystem"`
+	Available  []string  `json:"available"`
 }
 
 func availableFolders() []string {
@@ -38,7 +39,7 @@ func setupInfo() error {
 	}
 	fs := map[int64]string{0xf2f52010: "f2fs", 0xef53: "ext4", 0x9123683e: "btrfs"}[int64(disk.Type)]
 	return json.NewEncoder(os.Stdout).Encode(setupStorage{
-		Free: int64(disk.Bavail) * int64(disk.Bsize), Filesystem: fs, Available: availableFolders(),
+		Free: int64(disk.Bavail) * int64(disk.Bsize), Filesystem: fs, Available: availableFolders(), Online: onlineCores(),
 	})
 }
 

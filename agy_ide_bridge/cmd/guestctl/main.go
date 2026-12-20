@@ -45,23 +45,24 @@ type request struct {
 }
 
 type report struct {
-	Revision         string    `json:"revision"`
-	Settings         options   `json:"settings"`
-	HasMemory        bool      `json:"hasMemory"`
-	Available        []string  `json:"available"`
-	Isolated         bool      `json:"isolated"`
-	Image            int64     `json:"image"`
-	Allocated        int64     `json:"allocated"`
-	Free             int64     `json:"free"`
-	Backup           int64     `json:"backup"`
-	Saved            int64     `json:"saved"`
-	CanConvert       bool      `json:"canConvert"`
-	CanNetwork       bool      `json:"canNetwork"`
-	HasIPv6          bool      `json:"hasIpv6"`
-	TypeCopy         string    `json:"typeCopy"`
-	CopySize         int64     `json:"copySize"`
-	CopyBackup       bool      `json:"copyBackup"`
-	PreviousForwards []forward `json:"previousForwards,omitempty"`
+	Resources        resourceCaps `json:"resources"`
+	Revision         string       `json:"revision"`
+	Settings         options      `json:"settings"`
+	HasMemory        bool         `json:"hasMemory"`
+	Available        []string     `json:"available"`
+	Isolated         bool         `json:"isolated"`
+	Image            int64        `json:"image"`
+	Allocated        int64        `json:"allocated"`
+	Free             int64        `json:"free"`
+	Backup           int64        `json:"backup"`
+	Saved            int64        `json:"saved"`
+	CanConvert       bool         `json:"canConvert"`
+	CanNetwork       bool         `json:"canNetwork"`
+	HasIPv6          bool         `json:"hasIpv6"`
+	TypeCopy         string       `json:"typeCopy"`
+	CopySize         int64        `json:"copySize"`
+	CopyBackup       bool         `json:"copyBackup"`
+	PreviousForwards []forward    `json:"previousForwards,omitempty"`
 }
 
 func main() {
@@ -340,10 +341,15 @@ func (g *guest) load() error {
 }
 
 func (g *guest) probe() {
+	g.state.Resources.Online = onlineCores()
 	if out, e := exec.Command(engine, "--json", "check").Output(); e == nil {
 		var caps map[string]json.RawMessage
 		if json.Unmarshal(out, &caps) == nil {
 			g.state.HasMemory = string(caps["memory_limit"]) == "1"
+			g.state.Resources.Swap = string(caps["swap_limit"]) == "1" && g.state.HasMemory
+			g.state.Resources.Quota = string(caps["cpu_limit"]) == "1"
+			g.state.Resources.Pinning = string(caps["cpu_pinning"]) == "1"
+			g.state.Resources.Pids = string(caps["pids_limit"]) == "1"
 			g.state.CanConvert = g.canConvert(caps)
 			g.state.CanNetwork = string(caps["net_ns"]) == "1" && string(caps["veth"]) == "1" &&
 				!g.customNAT && g.fields["upstream_interfaces"] == ""

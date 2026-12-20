@@ -11,14 +11,15 @@ import (
 )
 
 type options struct {
-	Network     string    `json:"network"`
-	NatIP       string    `json:"natIp"`
-	Forwards    []forward `json:"forwards"`
-	DisableIPv6 bool      `json:"disableIpv6"`
-	Hostname    string    `json:"hostname"`
-	DNS         string    `json:"dns"`
-	MemoryMiB   int64     `json:"memoryMiB"`
-	Shares      []string  `json:"shares"`
+	Limits      resourceLimits `json:"limits"`
+	Network     string         `json:"network"`
+	NatIP       string         `json:"natIp"`
+	Forwards    []forward      `json:"forwards"`
+	DisableIPv6 bool           `json:"disableIpv6"`
+	Hostname    string         `json:"hostname"`
+	DNS         string         `json:"dns"`
+	MemoryMiB   int64          `json:"memoryMiB"`
+	Shares      []string       `json:"shares"`
 }
 
 const mib = 1024 * 1024
@@ -92,6 +93,14 @@ func (g *guest) parseAt(share, root string) error {
 		}
 		o.MemoryMiB = n / mib
 	}
+	o.Limits, err = parseLimits(fields)
+	if err != nil {
+		g.state.Resources.Custom = true
+		o.Limits = resourceLimits{Cores: []int{}}
+	}
+	if o.MemoryMiB == 0 {
+		o.Limits.AllowSwap = false
+	}
 	login, _, _ := strings.Cut(g.Profile, "-")
 	required := p[0] + ":/home/" + login + "/projects"
 	suffix := ""
@@ -130,6 +139,9 @@ func (g *guest) render() (string, error) {
 	o := g.Settings
 	if o.Network != "nat" && o.Network != "none" {
 		return "", invalid
+	}
+	if err := g.checkLimits(); err != nil {
+		return "", err
 	}
 	if err := g.validateNAT(); err != nil {
 		return "", err
@@ -178,12 +190,17 @@ func (g *guest) render() (string, error) {
 		return "", invalid
 	}
 	// Reproduce unrelated fields byte-for-byte, including comments and unknown keys.
+	updateLimits := g.limitsChanged() || !g.state.Resources.Custom && g.Settings.MemoryMiB != g.state.Settings.MemoryMiB
 	var b strings.Builder
 	for _, line := range strings.Split(strings.TrimSuffix(g.raw, "\n"), "\n") {
 		k, _, _ := strings.Cut(line, "=")
 		switch k {
 		case "hostname", "dns_servers", "memory_limit", "bind_mounts", "net_mode", "disable_ipv6":
 			continue
+		case "cpuset_cpus", "allow_swap", "cpu_quota", "cpu_period", "pids_limit":
+			if updateLimits {
+				continue
+			}
 		case "static_nat_ip", "port_forwards":
 			if !g.customNAT {
 				continue
@@ -215,6 +232,9 @@ func (g *guest) render() (string, error) {
 	}
 	if o.MemoryMiB != 0 {
 		fmt.Fprintf(&b, "memory_limit=%d\n", o.MemoryMiB*mib)
+	}
+	if updateLimits {
+		o.Limits.write(&b)
 	}
 	line := "bind_mounts=" + strings.Join(mounts, ",")
 	if len(line) > 2000 {
