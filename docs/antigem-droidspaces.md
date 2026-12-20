@@ -36,6 +36,29 @@ Die Auswahl gilt nur für die Diagnose. Die Codex-Einstellungen zeigen an, wo ei
 4. Die Prüfungen für Namespaces, systemd, NAT, Terminal, Loop und ext4 sowie Besitzerzuordnung ablesen. Ein fehlender Netzwerk-Bridge-Treiber allein verhindert NAT mit veth nicht. Die Engine verwendet für die Diagnose kurzlebige Testgeräte und speichert Netzwerkmerkmale pro Boot. Die Prüfung startet keinen Gast. Beim erneuten Öffnen führt **Geräteunterstützung prüfen** die Tests noch einmal aus.
 5. Die zunächst leere Containerliste ist erwartet. Dialog schließen und prüfen, dass das bisherige Ubuntu weiterhin funktioniert.
 
+## S24 Ultra als Vergleich für einen anderen Kernel
+
+**Messung am 21.12.2026.** Auf dem Testgerät liefen ein ARM64-Kernel 6.1.162 und AntiGems eigene Engine 7.6.0. Der Stand dient zum Vergleich beim Wechsel von Kernel oder ROM. Für einen PixelOS-Kernel sind ein eigener Build und separate Gerätetests erforderlich. Der Grund eines Buildfehlers lässt sich aus dieser Laufzeitmessung allein nicht ableiten.
+
+| Funktion | Ausschnitt aus `/proc/config.gz` des laufenden Kernels | Befund der eingebetteten Engine |
+|---|---|---|
+| Isolation | `CONFIG_NAMESPACES`, `CONFIG_PID_NS`, `CONFIG_NET_NS`, `CONFIG_USER_NS`, `CONFIG_UTS_NS`, `CONFIG_IPC_NS`, `CONFIG_SECCOMP` und `CONFIG_SECCOMP_FILTER` aktiv | `requirements_met=1`. PID, Mounts, Benutzer-, Netzwerk- und cgroup-Namensräume unterstützt. Unprivilegiertes Ubuntu mit systemd am Gerät geprüft. |
+| Netzwerk | `CONFIG_BRIDGE`, `CONFIG_VETH`, `CONFIG_NETFILTER` und `CONFIG_NF_NAT` aktiv. `CONFIG_MACVLAN` deaktiviert. | `veth=1`, `bridge=1`, `ipv6_nat=1`, `macvlan=0`. NAT mit IPv4 und getrennt der Offline-Modus wurden getestet. |
+| Speicher und Freigaben | `CONFIG_BLK_DEV_LOOP`, `CONFIG_EXT4_FS` und `CONFIG_FUSE_FS` aktiv | `loop=1`, `ext4=1`, `idmapped_binds=1`. Die Besitzerzuordnung für das gemeinsame Projektverzeichnis funktionierte. Beim FUSE-Telefonspeicher blieb die sichtbare UID trotz angeforderter 1000 bei 65534. Die [Einzelprüfung der Freigaben](antigem-container-und-pakete.md#eigene-bind-mounts) bleibt nötig. |
+| Ressourcen | `CONFIG_CGROUPS`, `CONFIG_MEMCG`, `CONFIG_CPUSETS`, `CONFIG_CGROUP_CPUACCT` und `CONFIG_SWAP` aktiv. `CONFIG_ZRAM=m`. | `cgroup2=1`, `memory_limit=1`, `swap_limit=1`, `cpu_pinning=1`, `cpu_accounting=1`. RAM, Swap und die erlaubte Kernliste im Gast kontrolliert. |
+| Optionale Limits | `CONFIG_CFS_BANDWIDTH` und `CONFIG_CGROUP_PIDS` deaktiviert | `cpu_limit=0` und `pids_limit=0`. Beide Grenzen sind für den getesteten Betrieb von Ubuntu und Debian entbehrlich. |
+
+Die [Kernel-Hinweise des verwendeten Droidspaces-Entwicklungszweigs](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Documentation/Kernel-Configuration.md) warnen bei CPU-Zeit und Prozesslimit vor Änderungen an der Kompatibilität der Kernelmodule. Vor einem Vergleich mit einem anderen GKI-Build die [Schnittstelle der Herstellermodule](https://source.android.com/docs/core/architecture/kernel/stable-kmi) und die passenden Build-Werkzeuge prüfen. Die Tabelle ist eine Bestandsaufnahme und keine Liste von Optionen zum Einschalten.
+
+**Vergleich am Gerät.** In AntiGem den Engine-Check öffnen. Alternativ in einer bereits autorisierten Android-Root-Shell die installierte Engine abfragen. Die folgenden Befehle installieren keinen Kernel und starten keinen Gast.
+
+```sh
+uname -r
+/data/local/antigem/droidspaces/bin/droidspaces --json check
+```
+
+Zum Vergleich die ausgegebenen Werte mit den [Gasttests](antigem-teststand.md) abgleichen. Auch bei gleichen Ergebnissen die Benutzerzuordnung, den tatsächlichen Zugriff auf einzelne Ordner, Netzwerk und Ressourcen im Gast erneut prüfen.
+
 ## Ubuntu einrichten und den ganzen Projektordner teilen
 
 **Vor dem ersten Start das bisherige `~/projects` sichern.** Gast und Chroot greifen auf dieselben Dateien zu. Ein gelöschtes Projekt verschwindet in beiden Umgebungen. Die Quellcode-Sicherung von AntiGem enthält andere Projekte und unversionierte Änderungen nicht automatisch.
@@ -65,7 +88,7 @@ Mit `exit` endet der Tab. Der Gast läuft weiter. Zum Beenden im Engine-Dialog *
 | --- | --- |
 | `~/projects` | Ganzes Verzeichnis des ausgewählten Ubuntu unter `/home/ubuntu/projects`. Im Standardmodus sieht der Gast die UID 1000 über die Besitzerzuordnung des Mounts. AntiGem ändert weder Besitzer noch Rechte der Originalprojekte. Individuelle Dateirechte gelten weiterhin. |
 | `~/.ssh` und übriges Home | Werden nicht eingebunden. Zugangsdaten innerhalb des freigegebenen Projektordners sind für den Gast zugänglich. |
-| `/sdcard` | Falls `/storage/emulated/0` existiert, wird ein schreibgeschützter Bind-Mount angefordert. Android-FUSE und SELinux können auch den Lesezugriff einschränken. |
+| `/sdcard` | Wenn ausgewählt, bleibt diese Vorgabe schreibgeschützt. [Eigene Unterordner](antigem-container-und-pakete.md#eigene-bind-mounts) können gezielt Schreibzugriff erhalten. Android-FUSE und SELinux können auch den Lesezugriff einschränken. |
 | `/opt/antigem` | Gehört zum jeweiligen System. Die Gast-IDE startet eine eigene temporäre Bridge. Die Anbindung von `adev` im Gast steht noch aus. |
 
 Das Standardkonto heißt `ubuntu`. Direkt nach der Installation sind die Passwörter für root und ubuntu gesperrt. Der Installer entfernt die mitgelieferten SSH-Hostschlüssel und deaktiviert die SSH-Dienste einschließlich Socket-Aktivierung. Das Terminal verwendet die lokale Engine. Bei der optionalen privilegierten Installation entfällt die Isolation der Benutzerkennungen. Dann erhält der normale Gastbenutzer die UID des Quellordners, sofern diese zwischen 10000 und 65533 liegt. Die Wahl erfolgt nur bei der Einrichtung und erfordert die separate Bestätigung **Privilegiert installieren**.

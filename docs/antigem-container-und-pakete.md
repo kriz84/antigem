@@ -1,6 +1,6 @@
 # Mehrere Linux-Container und Pakete in AntiGem
 
-20.12.2026 · `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
+21.12.2026 · `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
 
 **Dein vorhandenes Ubuntu bleibt erhalten.** Unter **Where agents run → Droidspaces-Engine** hat jeder Gast eine eigene Zeile. Der Name ist entscheidend, denn zwei Instanzen derselben Ubuntu-Version können gleichzeitig laufen. Die App benötigt die separate Droidspaces-APK nicht.
 
@@ -19,6 +19,7 @@ Unter **Where agents run → Droidspaces-Engine** den Namen antippen und **Conta
 | den Gast offline verwenden | Unter **System und Netzwerk → [Netzwerkmodus](#netzwerkmodus)** zwischen NAT und Offline wählen. |
 | eine Gastadresse festlegen oder einen Dienst freigeben | **[NAT und Ports](#nat-und-ports)** öffnen. Die Übersicht zeigt die gespeicherte IPv4-Adresse und die Zahl der Weiterleitungen. |
 | CPU-Kerne, RAM und Swap festlegen | **[Ressourcengrenzen](#ressourcengrenzen)** öffnen. Beim laufenden Gast hier auch die tatsächlich gemeldeten Grenzen prüfen. |
+| einen Handyordner einbinden | Unter **Freigaben → [Eigene Bind-Mounts](#eigene-bind-mounts)** eine lokale Quelle und ein Gastziel wählen. |
 | Werkzeuge installieren | **Einstellungen → Pakete und Werkzeuge** öffnen und das gewünschte System wählen. Die Gastkarte enthält einen Hinweis auf diese gemeinsame Auswahl. |
 
 ### Ressourcengrenzen
@@ -110,9 +111,24 @@ Ein bereits laufender Dienst mit dem Zustand `active / exited` hat seine Aufgabe
 
 Das gesamte `~/projects` bleibt an das bei der Einrichtung gewählte AntiGem-Linux gebunden. Wer im Gast dort Dateien löscht, löscht sie auch im Chroot. Die angezeigte Quelle und das Ziel `/home/ubuntu/projects` oder `/home/debian/projects` helfen beim Vergleich.
 
-Im angehaltenen Gast unter **Freigaben** den gesamten Android-Speicher über `/sdcard` oder einzelne vorhandene Ordner wählen. Für **Download** ist das Ziel zum Beispiel `/mnt/Download`. Die erste Einzelauswahl entfernt das Häkchen bei `/sdcard`. Mit allen Häkchen aus trennt man die Android-Freigaben. **Speichern**, die Auswahl prüfen und bestätigen. Anschließend den Gast starten und die Ansicht erneut öffnen.
+**Android-Vorgaben.** Für Lesezugriff auf den gemeinsamen Speicher `/sdcard` auswählen. Für einzelne Ordner die gewünschten Häkchen setzen. Für **Download** ist das Ziel zum Beispiel `/mnt/Download`. Die erste Einzelauswahl entfernt das Häkchen bei `/sdcard`. Die vorgegebenen Freigaben bleiben schreibgeschützt.
 
-Android-Freigaben sind schreibgeschützt. Android kann zusätzlich das Lesen einschränken. Die laufende Ansicht prüft den Einhängepunkt und ob das normale Linux-Konto den Ordner auflisten kann und Schreibrechte meldet. Einzelne Dateien können weitere Einschränkungen haben. Für den Projektordner gibt es auf der Gastkarte zusätzlich den echten Schreibtest mit temporärer Datei.
+#### Eigene Bind-Mounts
+
+**Beispiel.** Der Gast soll nur den Ordner `Download/My Music` lesen. Alle Dateien bleiben am bisherigen Speicherort auf dem Handy.
+
+1. Im **Installationsassistenten → Konfiguration → Freigaben** die Projektzeile aufklappen. Für ein bestehendes System den Gast stoppen und **Containeroptionen → Freigaben** öffnen.
+2. Unter **Eigene Bind-Mounts → Ordner hinzufügen** den Ordner mit der Android-Auswahl suchen oder `/sdcard/Download/My Music` eingeben. AntiGem zeigt den vollständigen Android-Pfad `/storage/emulated/0/Download/My Music` an. Eine Cloud-Adresse ist kein lokaler Ordner.
+3. Als Gastziel zum Beispiel `/mnt/music` wählen. Vorhandene Inhalte dort sind während der Einbindung verdeckt. **Schreibgeschützt** aktiviert lassen. Vor dem Hinzufügen prüfen, welche Häkchen diese Auswahl ersetzt. Bei einem Unterordner von Download entfällt eine gleichzeitig ausgewählte Freigabe für ganz `/sdcard` oder `/mnt/Download`. Andere Ziele wie `/mnt/Pictures` bleiben erhalten.
+4. **Hinzufügen** speichert zunächst nur den Entwurf. In den Containeroptionen **Speichern** wählen und die Änderungen prüfen. Im Assistenten stehen sie auf Seite 5. Für neue oder geänderte beschreibbare Einträge den Gastnamen eintippen. Der Gast darf bei Schreibzugriff die Originaldateien ändern und löschen.
+5. Gast starten und **Freigaben** erneut öffnen. Die App prüft Einhängepunkt, sichtbare Besitzer-UID und die Rechte des normalen Gastkontos. Mit `ls -ldn "/mnt/music"` kannst du die UID in der Shell vergleichen. Die Anzeige allein garantiert keinen Schreibzugriff auf jede Datei.
+6. Zum Bearbeiten oder Trennen den Gast wieder stoppen. **Freigabe entfernen** und **Speichern** wählen. Die Quelldateien bleiben erhalten. Eine zuvor ersetzte umfassendere Vorgabe wird nicht automatisch wieder aktiviert.
+
+**Besitzer zuordnen.** Bei einem unprivilegierten Gast und passender Kernelunterstützung kannst du eine Gast-UID von 0 bis 65535 anfordern. Für den normalen Benutzer ist es meistens 1000. Die Option verändert den Besitzer auf dem Handy nicht. Beim Wechsel zu privilegiert entfallen solche Zuordnungen. Die Rückkehr zur vorherigen Kopie stellt die darin gespeicherten Zuordnungen wieder her.
+
+Beim Gerätetest unter Android blieb die sichtbare UID im unprivilegierten Gast für den FUSE-Ordner bei 65534. Der normale Benutzer konnte im beschreibbaren Ordner trotzdem eine Datei anlegen. Beim schreibgeschützten Ordner verweigerte der Kernel den Schreibversuch. Prüfe deshalb den **Zugriff** und die UID getrennt. Android kann beide weiter einschränken.
+
+**Grenzen.** Bis zu 16 eigene Einträge mit zusammen 1400 Byte für Pfade und Optionen. Die Quellen müssen vorhandene lokale Unterordner im gemeinsamen Hauptspeicher oder auf einer Speicherkarte mit einer Kennung wie `ABCD-1234` sein. Außer `Android/media` bleiben die Unterordner von `Android` für eigene Einträge gesperrt. Ziele liegen unter `/mnt`, `/media` oder `/srv`. Verschachtelte Freigaben, symbolische Links im Quellpfad, relative Pfade, Kommas, Doppelpunkte und Steuerzeichen sind ausgeschlossen. Fehlt vor dem Start eine Quelle, Speicher wieder verbinden oder die Freigabe im gestoppten Gast ändern. Lokale Abbildsicherungen enthalten keine extern eingebundenen Dateien.
 
 ### Sicherung und Wiederherstellung
 
@@ -133,7 +149,7 @@ Unter **Wo Agenten laufen → Droidspaces → Container erstellen** nach Systemv
 
 1. **Container einrichten.** AntiGem schlägt einen freien Namen vor. Für einen eigenen Namen wie `ubuntu-build` mit einem Kleinbuchstaben beginnen, nur Kleinbuchstaben, Zahlen und innere Bindestriche verwenden und maximal 32 Zeichen eingeben. Ein leerer Hostname übernimmt auch bei Änderungen den Containernamen. Ein eigener Hostname wie `studio` bleibt davon unabhängig. Unter **URL · SHA-256** stehen Adresse und erwartete Prüfsumme. Eine eigene Quelle verlangt eine ausdrückliche Vertrauensbestätigung.
 2. **Containertyp.** Für den üblichen Betrieb **Unprivilegiert** beibehalten. Die Erläuterungen ändern sich mit der Auswahl. Ist die Benutzerzuordnung nicht verfügbar, erklärt die Seite die Einschränkung. Privilegiert muss ausdrücklich gewählt werden. Für `sudo` ist dieser Wechsel nicht erforderlich.
-3. **Konfiguration.** NAT ist voreingestellt. Für ein System ohne externe Verbindung **Offline** wählen. Bei NAT stehen DNS, IPv6 sowie unter **NAT und Ports** eine feste Adresse und Portweiterleitungen zur Verfügung. Beim Wechsel zu Offline entfallen die eigene Adresse und DNS. Vorher alle Portregeln entfernen. Die Karte unter **Freigaben** zeigt die Projektquelle und die wählbaren schreibgeschützten Android-Ordner. Unter **[Ressourcengrenzen](#ressourcengrenzen)** RAM, Swap und CPU-Kerne für diesen Gast auswählen oder bei den Vorgaben belassen. Die App zeigt nur Optionen an, die der Installer unterstützt, und erklärt weitere Einschränkungen.
+3. **Konfiguration.** NAT ist voreingestellt. Für ein System ohne externe Verbindung **Offline** wählen. Bei NAT stehen DNS, IPv6 sowie unter **NAT und Ports** eine feste Adresse und Portweiterleitungen zur Verfügung. Beim Wechsel zu Offline entfallen die eigene Adresse und DNS. Vorher alle Portregeln entfernen. Die Karte unter **Freigaben** zeigt die Projektquelle, die Android-Vorgaben und [eigene Ordner](#eigene-bind-mounts). Unter **[Ressourcengrenzen](#ressourcengrenzen)** RAM, Swap und CPU-Kerne für diesen Gast auswählen oder bei den Vorgaben belassen. Die App zeigt nur Optionen an, die der Installer unterstützt, und erklärt weitere Einschränkungen.
 4. **Speicher.** Zielpfad und freien Platz prüfen. Das wachsende ext4-Abbild hat standardmäßig 64 GiB als Obergrenze. Ein eigener Wert von 4 bis 512 GiB ist möglich. Der tatsächliche Platzbedarf wächst mit den Daten. Bei vollem Handyspeicher kann der Gast auch unterhalb seiner Obergrenze keine weiteren Daten schreiben. Für ein Verzeichnis den Schalter ausschalten. Der Containertyp lässt sich später nur bei einem geeigneten Abbild wechseln. Externe Installationsorte auf SD-Karten oder USB sind noch nicht verfügbar.
 5. **Installationsübersicht.** Archiv, Hostname, Typ, Ressourcen, Ordner, Netzwerk und Zielverzeichnis prüfen. Bei Portweiterleitungen die [Erreichbarkeit](#nat-und-ports) beachten und den Containernamen zur Bestätigung eingeben. Der Zurück-Pfeil lässt die Eingaben bestehen. Das Schließen auf Seite 1 führt zur Katalogsuche zurück. Erst die letzte Schaltfläche startet den Download.
 

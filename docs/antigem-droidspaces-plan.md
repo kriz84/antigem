@@ -6,7 +6,7 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 ## Was ist fertig und was kommt als Nächstes?
 
-**Stand 20.12.2026 mit [Ressourcengrenzen pro Gast](antigem-teststand.md).** Die Kernfunktionen für Ubuntu und Debian sind nutzbar. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
+**Stand 21.12.2026 mit [eigenen Bind-Mounts](antigem-teststand.md).** Die Kernfunktionen für Ubuntu und Debian sind nutzbar. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
 
 | Schritt | In AntiGem verfügbar | Noch offen |
 |---|---|---|
@@ -16,16 +16,15 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 | 4 · Betrieb | Start, Stopp, Neustart, interaktive Shells, sudo und Prüfung der Projektfreigabe | Beim Beenden auch laufende Builds und betroffene Dienste anzeigen. |
 | 5 · IDE und Agenten | Gast-Bridge, Editor, Git, Dateien, Run und CLI-Agenten | Die Arbeitsumgebung für neue Gast-Chats mit Schritt 2 verbinden. Bestehende Chats behalten ihr Ziel. |
 | 6 · Werkzeuge | Zentrale Paketauswahl, Versionen und Installation pro Ziel | Android-Projekt vollständig im Gast bauen, danach NDK/CMake, Flutter und React Native prüfen. Dauerhafte PATH-Änderungen an das Gastkonto binden. |
-| 7 · Dateien und Android | Schreibbarer Projektordner und ausgewählte Android-Freigaben mit Zugriffsprüfung | Eigene Mount-Ziele, Dateitransfer bei eingeschränkten Rechten, Android-Dienste, Desktop und Ton im Gast. |
+| 7 · Dateien und Android | Schreibbarer Projektordner und [eigene Bind-Mounts](antigem-container-und-pakete.md#eigene-bind-mounts) mit Zugriff und sichtbarer UID | Wechseldatenträger am Gerät prüfen, Dateitransfer bei eingeschränkten Rechten, Android-Dienste, Desktop und Ton im Gast. |
 | 8 · Containeroptionen | Containertyp mit Rückkehr, systemd-Dienste, Prozesse, [Ressourcengrenzen](#ressourcen-eines-gasts), DNS, IPv6, NAT, Offline, IPv4-Weiterleitungen und lokale Abbildsicherung | [Weitere Optionen](#weitere-optionen-der-droidspaces-app), portabler Export und Import, Abbildgröße, Reparatur und sicheres Entfernen. |
 | 9 · Diagnose | Engine- und Kernelprüfung, Zugriffstest und einzelne Gerätetests | Verständliche Diagnose pro Funktion, vollständiger Ablauf von der Installation bis zum Build und erneute Tests mit Termux und Chroot. |
 
 ### Empfohlene nächste Schritte
 
-1. **Eigene Bind-Mounts.** Im gemeinsamen Assistenten und im Editor eines gestoppten Gasts eine Quelle, ein Ziel und den Schreibschutz wählen. Die [vier Detailansichten](#detailansichten-des-assistenten) präzisieren die Anforderungen an Ordner und Netzwerk.
-2. **Netzwerk erweitern.** Zuerst die Uplink-Auswahl und erweiterte Portregeln für NAT getrennt prüfen. Den Gateway-Modus mit einem eigenen Routergast und einem Client erproben. Gast und Router müssen unabhängig vom aktuellen Workspace verwaltbar bleiben.
-3. **Portable Sicherung.** Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
-4. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
+1. **Netzwerk erweitern.** Zuerst die Uplink-Auswahl und erweiterte Portregeln für NAT getrennt prüfen. Den Gateway-Modus mit einem eigenen Routergast und einem Client erproben. Gast und Router müssen unabhängig vom aktuellen Workspace verwaltbar bleiben.
+2. **Portable Sicherung.** Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
+3. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
 
 ### Ressourcen eines Gasts
 
@@ -65,24 +64,17 @@ Die vier Ergänzungen vom 20.12.2026 betreffen Schritt 3 nach der Auswahl einer 
 
 | Ansicht der Vorlage | Heute in AntiGem | Nächste Umsetzung und Abnahme |
 |---|---|---|
-| [Bind-Mount hinzufügen](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/BindMountsPage.kt) | Fest zugeordnete, schreibbare Projekte und ausgewählte Android-Ordner mit Schreibschutz. | Quellordner auf dem Handy wählen, absolutes Gastziel wie `/mnt/music` angeben und Schreibschutz pro Eintrag steuern. Die Vorlage bietet bei unprivilegierten Gästen mit idmapped binds zusätzlich eine optionale Besitzerzuordnung. Echte Rechte mit dem normalen Gastkonto nachweisen. Prüfen, ob ein über eine zweite Freigabe erreichbarer Quellordner den Schreibschutz unterläuft. |
+| [Bind-Mount hinzufügen](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/BindMountsPage.kt) | Schreibbare Projekte, schreibgeschützte Vorgaben und eigene lokale Ordner mit Gastziel, Schreibschutz, optionaler Besitzer-UID und Zugriffskontrolle. | Die Ordnerauswahl auf einer echten Speicherkarte prüfen. Für eine fehlende Quelle wurden die Startsperre und das Entfernen des Eintrags am Gerät getestet. |
 | [NAT und Upstream-Schnittstellen](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkSheets.kt) | Automatische Uplink-Wahl. Für eine statische Adresse akzeptiert die AntiGem-Engine `172.29.x.y`, die Vorlage zeigt `172.28.x.y`. | Schnittstellen auf dem Gerät ermitteln, Liste aktualisieren, per Tipp priorisieren, manuelle Namen und unterstützte Platzhalter prüfen, Reihenfolge ändern. Bei leerer Liste automatische Auswahl erhalten. Ausfall und Rückkehr eines Uplinks mit einem Testgast prüfen. Die bestehende AntiGem-Adresswahl beibehalten. |
 | [NAT und Portweiterleitung](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkSheets.kt) | Einzelne IPv4-Regeln für TCP und UDP. | Host- und Gastport oder Portbereich, leeres Ziel für dieselben Ports. TCP6 und UDP6 nur bei aktivem IPv6 und entsprechender Unterstützung. Beide Bereichsenden auf Konflikte mit vorhandenen Regeln und anderen Gästen prüfen. Bei verschobenen Bereichen die Zuordnung jedes Zielports prüfen. Erreichbarkeit, Aufräumen und erneuten Start getrennt testen. |
 | [Gateway und LAN](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkModePage.kt) | NAT und Offline. Aktuell kein Routerprofil. | Anderen Gast als Router wählen. Schnittstelle im Router (Vorgabe `eth1`), LAN-Name (`lan`) und optionale Android-Bridge (bis 15 Zeichen) bearbeiten. Selbstbezug, Zyklen und Namenskonflikte abfangen. Startreihenfolge, DHCP, getrennte LANs, Routerausfall und Abbau mit zwei Testgästen prüfen. OpenWrt ist ein mögliches Routerprofil. Der Host-Modus teilt das Android-Netz direkt und erfordert eine eigene Prüfung. |
 
-**Reihenfolge für eigene Ordner**
+**Eigene Ordner seit 21.12.2026** · [Anleitung](antigem-container-und-pakete.md#eigene-bind-mounts) · [Editor](../app/src/main/java/ai/antigem/ui/components/GuestMounts.kt) · [Modell](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestMount.kt) · [Helfer](../agy_ide_bridge/cmd/guestctl/mounts.go)
 
-1. `GuestSettings` um strukturierte Einträge ergänzen. Bestehende Konfigurationen weiter lesen. `~/projects` und die bisherigen Android-Freigaben unverändert erkennen. In `GuestSetupWizard` und `GuestOptionsDialog` denselben Ordnereditor mit Hinzufügen, Ändern und Entfernen verwenden. In der Bestätigung Quelle, Ziel und Schreibzugriff sichtbar machen.
-2. In `guestctl/settings.go` und beim Start die kanonische Quelle prüfen. Die Wurzel, interne Engine- und Systempfade, Pfadwechsel über symbolische Links, reservierte Gastziele und sich überschneidende Einträge ausschließen. Nur der Helfer erzeugt den Eintrag für `bind_mounts`. Das Feld darf keine freien Engine-Optionen übernehmen.
-3. `GuestVitals` mit sicher quotierten Pfaden und der Auswertung von Mount-Informationen ergänzen. Schreibzugriff mit einem Testordner und der Gast-UID erproben. Bei Verweigerung durch Android verständlich erklären, welcher Zugriff möglich ist. Keine pauschalen Änderungen an Rechten oder Besitzern auf dem Handy.
-4. Inhalt von Freigaben aus lokalen und portablen Abbildern heraushalten. Bei Typwechsel und Rückkehr die Besitzerzuordnung erneut prüfen. Abbruch, fehlende Quelle und doppelte Ziele müssen die zuvor gültige Konfiguration intakt lassen.
-
-**Umsetzung für den nächsten Gerätestand (21.12.2026)**
-
-- Die Android-Ordnerwahl aus dem Chroot-Editor und `StoragePaths` wiederverwenden. Bei fehlendem Anbieter bleibt die direkte Eingabe eines lokalen Pfads möglich. Erlaubt sind Unterordner im gemeinsamen Speicher oder auf einer eingebundenen Speicherkarte. Als Gastziele sind Verzeichnisse unter `/mnt`, `/media` und `/srv` vorgesehen. Die Projektzuordnung bleibt reserviert.
-- Im Assistenten und im Editor denselben Entwurf verwenden. Überschneidungen mit den bisherigen Vorgaben vor dem Übernehmen anzeigen. Für neue Schreibfreigaben den Gastnamen verlangen. Bei unprivilegierten Gästen die UID des Besitzers optional abbilden. Bei einer Umstellung auf privilegiert die Zuordnung mit Hinweis entfernen, beim Zurückholen der vorherigen Kopie wiederherstellen.
-- Im Helfer strukturierte Felder unabhängig von der Oberfläche prüfen. Vor der Veröffentlichung, beim Speichern und vor dem Start unter Sperre den tatsächlichen Pfad prüfen. Wird die Quelle entfernt, muss der Eintrag auch im Stillstand reparierbar bleiben. Im laufenden Gast Zugriff und sichtbare UID als normaler Benutzer kontrollieren.
-- Tests mit eigenen temporären Quellordnern und einem separaten Gast durchführen. Schreibschutz und Schreibzugriff getrennt prüfen, dazu Abbruch, Typwechsel, Rückkehr und Entfernen der Freigabe. Keine persönlichen Ordner zum Testen auswählen.
+1. Assistent und Editor verwenden die Android-Ordnerwahl, `StoragePaths` und denselben Entwurf. Überschneidungen mit Vorgaben werden angekündigt. Neue Schreibrechte erfordern eine Bestätigung mit dem Gastnamen.
+2. Der Helfer akzeptiert strukturierte Eingaben und prüft das Verzeichnis vor Veröffentlichung, beim Speichern und vor dem Start unter Sperre. Entfernte Quellen bleiben im Editor sichtbar. Die Engine sortiert die Einträge selbst und lässt beim Schreiben `:rw` sowie den Wert 0 in `:owner=0` weg. Beide Darstellungen lassen sich lesen.
+3. Das Gastkonto prüft die tatsächliche Einbindung über das Ziel in `/proc/self/mountinfo`, berücksichtigt Leerzeichen und meldet die sichtbare Besitzer-UID. Auf dem Testgerät hat FUSE die Besitzerzuordnung abgelehnt. Die tatsächlichen Lese- und Schreibversuche als regulärer Benutzer waren entsprechend der gewählten Freigabe erfolgreich oder gesperrt.
+4. Eine privilegierte Kopie verliert die Zuordnung für den Benutzernamensraum. Die vorherige Kopie bewahrt die Zuordnung. Der Bestätigungsdialog zeigt die betroffenen Schreibfreigaben. Der Ablauf wurde mit einem separaten Gast einschließlich Rückkehr und Aufräumen geprüft.
 
 Die letzte Ansicht der fünf Installationsbilder zeigt OpenWrt als Beispiel. Ein passendes Gastprofil muss procd, Paketverwaltung, Benutzer und Projektzugriff getrennt von Ubuntu und Debian behandeln. Ein Eintrag im Katalog allein reicht dafür nicht.
 
@@ -265,9 +257,9 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 
 ## 7. Dateien und Android-Dienste
 
-**Stand 19.12.2026.** [Freigaben](antigem-container-und-pakete.md#freigaben) lassen sich pro Gast auf einzelne Android-Ordner begrenzen oder entfernen. Die laufende Ansicht prüft die tatsächliche Einbindung und den Zugriff des normalen Linux-Benutzers. Im Debian-Testgast war der separate Projektordner schreibbar. Android erlaubte bei `/sdcard` sowie bei der Einzelfreigabe nur Lesezugriff.
+**Stand 21.12.2026.** [Freigaben](antigem-container-und-pakete.md#freigaben) lassen sich pro Gast auf einzelne Android-Ordner begrenzen, mit Gastziel und Schreibschutz einbinden oder entfernen. Die laufende Ansicht prüft die tatsächliche Einbindung und den Zugriff des normalen Linux-Benutzers. Im früheren Debian-Testgast waren die Android-Vorgaben schreibgeschützt. Im Ubuntu-Testgast konnte das normale Konto am 21.12.2026 in eine ausdrücklich beschreibbare Einzelfreigabe unter `Download` schreiben.
 
-`AntiGemDocumentsProvider`, Dateizugriff der Bridge, `DeviceAccess`, REA und `X11DesktopManager` an die Zielkennung binden. Android-Ordner wie `/sdcard` standardmäßig über getrennte Freigaben zugänglich machen, soweit Android und die gewählte Isolation es erlauben. Die bisher beobachtete schreibgeschützte FUSE-Sicht klar anzeigen. Bei fehlendem Direktzugriff einen durch AntiGem vermittelten Dateitransfer anbieten. Projekte und Toolchains bleiben auf dem Linux-Dateisystem.
+`AntiGemDocumentsProvider`, Dateizugriff der Bridge, `DeviceAccess`, REA und `X11DesktopManager` an die Zielkennung binden. Android-Ordner wie `/sdcard` standardmäßig über getrennte Freigaben zugänglich machen, soweit Android und die gewählte Isolation es erlauben. Den tatsächlich erlaubten FUSE-Zugriff pro Ordner anzeigen. Bei fehlendem Direktzugriff einen durch AntiGem vermittelten Dateitransfer anbieten. Projekte und Toolchains bleiben auf dem Linux-Dateisystem.
 
 **Prüfung.** Lesen und Schreiben als normaler Benutzer einzeln testen. Für X11 den Socket, XKB, XFCE und LXQt mit den tatsächlichen Gastrechten prüfen.
 
@@ -328,7 +320,7 @@ Abgleich mit [Container settings](https://github.com/kriz84/Droidspaces-OSS/blob
 | Start und Prozesse | Eigene Umgebungsvariablen, Start beim Booten, temporäre Sitzung, benutzerdefiniertes Init-Programm | Die App startet standardmäßig bei Bedarf. Das Boot-Modul für die Engine ist davon getrennt. |
 | Isolation und Kompatibilität | Verschachtelte Sandboxes, zusätzliche Privilegien, SELinux-Modus und cgroup-v1-Kompatibilität | Die bestehende Wahl des Containertyps deckt diese Schalter nicht ab. Auswirkungen auf andere Gäste und Android vor einer Übernahme gesondert bewerten. |
 | Anzeige und Ton | Termux:X11, Anland, VirGL, PulseAudio, GPU und weitere Geräte | Zugriff und Lebensdauer der Sockets und Geräte für jeden Containertyp separat testen. |
-| Speicher und Freigaben | Eigene Bind-Mounts, externer Export, Migration ins Image, Größenänderung | Externe Ordner aus Abbildern heraushalten. Zugriffsrechte, Speicherbedarf und Rückkehr mit Testdaten prüfen. |
+| Speicher und Freigaben | Externer Export, Migration ins Image, Größenänderung | Externe Ordner aus Abbildern heraushalten. Zugriffsrechte, Speicherbedarf und Rückkehr mit Testdaten prüfen. |
 
 **Verbleibende Unterschiede zur Droidspaces-App und zur Chroot-Verwaltung**
 

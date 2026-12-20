@@ -98,6 +98,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Keep custom folders during privilege changes. Remove owner mappings when switching to privileged and restore them with the original copy. Accept both the explicit and compact forms written by the Droidspaces engine after startup.
 - Show actual access and owner UID from the guest account, including a warning if Android ignores an owner mapping. Update English, German and the pinned language pack for Gitea.
 - Test Android file reads, write protection and writes with a disposable Ubuntu guest, before and after a type change and rollback. Cover missing sources, invalid paths, conflicting shares and removal without loss of files.
+- Document folder sharing and the S24 Ultra kernel and runtime checks for future comparisons. Verify the app-generated installation request and live mount report with a folder containing a space, an apostrophe and an umlaut.
 
 ## 2.0.9-beta.7
 
