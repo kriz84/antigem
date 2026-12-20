@@ -2,6 +2,25 @@
 
 Stand 20.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Ressourcen pro Gast auf standalone-dev
+
+**AntiGem-2.0.9-Resources.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `f726aa0f` · Sprachen `d9f862b` · Android-Plugin `012afd6`. [Anleitung und Shell-Prüfung](antigem-container-und-pakete.md#ressourcengrenzen) · [Nächste Schritte für den Assistenten](antigem-droidspaces-plan.md#detailansichten-des-assistenten).
+
+| Prüfung am 20.12.2026 | Ergebnis |
+|---|---|
+| Automatisierte Tests | 197 ausgewählte Android-Unit-Tests in 36 Gruppen, davon 81 für Droidspaces. Außerdem 40 Python-Tests und Tests in 18 Go-Paketen. Der Kotlin-Code las die 18 gespeicherten Zustandsmeldungen des Helfers und erzeugte dieselben Installationsdaten wie beim Gerätetest. |
+| Auswahl im Assistenten | Separater Test der Datenübergabe aus Kotlin an den Go-Helfer. Alle 256 Teilmengen von CPU 0 bis 7 jeweils ohne RAM-Limit, mit 1 GiB ohne Swap und mit 1 GiB mit Swap geprüft. Die Kernlisten und Swap-Werte blieben in allen 768 Fällen beim Speichern und Lesen erhalten. |
+| Echter Gast auf dem S24 Ultra | Ubuntu 24.04 Minimal mit systemd, eigenem Projektordner, ohne Android-Freigaben, offline in einem wachsenden 8-GiB-Abbild. Beim ersten Start als UID 1000 zeigten PID 1 und die Shell `0-1,3`. `memory.max` meldete `1073741824` und `memory.swap.max` meldete `0`. |
+| Änderung und Typwechsel | Nach Umschalten auf `2,4-5` und erlaubten Swap meldete der Kernel dieselbe RAM-Grenze und `max` für Swap. Das galt auch nach der Umstellung auf privilegiert mit UID 10459 und nach der Rückkehr zur unprivilegierten Kopie. Die Projektfreigabe blieb nutzbar. |
+| Grenzen aufheben | Ohne Pinning standen wieder `0-7` zur Verfügung. Beim Leeren des RAM-Felds meldeten beide Speicherdateien `max`. Ungültige Kerne, doppelte IDs, nicht unterstützte Limits und Speichern bei laufendem Gast wurden abgewiesen. Der Testgast und seine Kopien wurden entfernt. Das vorhandene Debian behielt seine PID. |
+| Oberfläche | Getrennte Test-App auf dem virtuellen Bildschirm mit 1080 × 2340 Pixeln und 295 dpi. Auf Deutsch im dunklen Design ungültiges RAM-Limit, Auswahl, Zusammenfassung, Zurückblättern und den laufenden Gast geprüft. Auf Englisch im hellen Design Prozesslimit 1 abgelehnt, 128 akzeptiert, CPU-Zeit und Kerne geändert, gespeichert und zurückgesetzt. Test-App und Anzeige entfernt. |
+| APK | Gleiche Signatur wie die Wizard-APK. Alle 127 geprüften Klassen vorhanden, Testaktivität ausgeschlossen. Der Helfer in der APK ist bytegleich mit dem Helfer des Gerätetests. Beide Sprachdateien enthalten 430 Droidspaces-Einträge. |
+| Datei | 97.809.286 Bytes · SHA-256 `4fae29a08de7b4d2cb20b9f92a943fb7cdccffe56a880537790e0ae1ff4b8873` |
+
+**Testgrenzen.** Das Gerät meldet `cpu_pinning=1` und `swap_limit=1`, aber `cpu_limit=0` und `pids_limit=0`. CPU-Zeit und Prozesslimit wurden mit simulierten Fähigkeiten geprüft. Die Swap-Messungen belegen die Freigabe und Sperre im Kernel. Ein Speicherdrucktest wurde nicht durchgeführt. Bedienung und Gerätetest liefen getrennt. Die persönliche App wurde nicht aktualisiert.
+
+**Einmalige Beobachtung.** Bei der automatisierten Eingabe von „10“ und anschließend „24“ erschien einmal „104“. Der Assistent blockierte die zu kleine Zahl. Bei fünf erneuten Eingaben im Assistenten und im Editor erschien „1024“. Die Ursache ist offen. Die Eingabe über die echte Bildschirmtastatur wurde nicht geprüft.
+
 ## Gemeinsamer Installationsassistent auf standalone-dev
 
 **AntiGem-2.0.9-Wizard.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `91beb6ec` · Sprachen `ab5572a` · Android-Plugin `012afd6`. [Anleitung mit den fünf Schritten](antigem-container-und-pakete.md#einen-weiteren-gast-erstellen) · [Plan und verbleibende Optionen](antigem-droidspaces-plan.md#installationsassistent).
