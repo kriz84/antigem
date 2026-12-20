@@ -208,6 +208,8 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 
 ### Containertyp wechseln
 
+**Umgesetzt am 20.12.2026.** [Bedienung und Rückkehr](antigem-container-und-pakete.md#containertyp) · [Austausch und Sicherung](../agy_ide_bridge/cmd/guestctl/conversion.go) · [Konten und Dateieigentümer](../agy_ide_bridge/cmd/guestctl/account.go)
+
 1. Wie in Droidspaces `dev` zwischen Containertyp und zusätzlichen privilegierten Optionen unterscheiden. Die Umstellung nur nach Namensbestätigung bei gestopptem, verwaltetem Image-Gast anbieten. Verzeichnisgäste, aktive Mounts und unerwartete Profile ausschließen. Chroot, Termux und das Root-Modul bleiben unverändert.
 2. Den Gast sperren. Im privaten Bereich der Engine eine sparse Kopie erstellen und die Prüfsumme vergleichen. Nur diese Kopie im eigenen Mount-Namespace ohne Bind-Mounts einhängen. Keine Programme aus dem Gast ausführen.
 3. Die UID/GID des AntiGem-Kontos und den Projekt-Bind an die Zielumgebung anpassen. UID 1000 mit Eigentümerabbildung im unprivilegierten Gast, Android-UID des Projektbesitzers im privilegierten Gast. Bei widersprüchlicher Belegung abbrechen. Die mitgelieferte BusyBox verschiebt die Namespace-IDs. Keine Eigentümer auf Android oder in `~/projects` ändern.
@@ -216,14 +218,29 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 
 ### Netzwerk pro Gast
 
-Nach dem Typwechsel den bestehenden NAT-Modus durch den Offline-Modus mit Loopback ergänzen. Netzmodus und IPv6 in den Systemoptionen anzeigen, Änderungen nur im Stillstand speichern und am Testgast mit Neustart prüfen. Den Host-Stack, physische Interfaces und Router-Gäste bei diesen Tests unangetastet lassen.
+**Umgesetzt am 20.12.2026.** Unter [System und Netzwerk](antigem-container-und-pakete.md#netzwerkmodus) gibt es NAT, Offline und IPv6. Der Testgast hatte im Offline-Modus nur Loopback als aktive Schnittstelle. NAT funktionierte anschließend sowohl mit als auch ohne IPv6. Die Auswahl im Terminal zeigt die beiden Shell-Aktionen mit Systemname und Konto je Ziel. Sie verändert den Workspace nicht.
+
+### Weitere Optionen der Droidspaces-App
+
+Abgleich mit [Container settings im verwendeten Dev-Stand](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/Documentation/Features.md) und dem Ergebnis von `droidspaces --json check` auf dem Testgerät. Die folgenden Punkte sind noch offen.
+
+| Gruppe | Weitere Funktionen im Referenzprojekt | Was vorher zu prüfen ist |
+|---|---|---|
+| NAT | Feste Gast-IP, ausgehende Schnittstelle, Weiterleitung einzelner Ports oder Bereiche | Der AntiGem-Build verwendet ein eigenes Subnetz. Erst Kollisionen, nach außen erreichbare Ports und das Aufräumen beim Stopp prüfen. |
+| Gateway | Einen zweiten Gast als Router nutzen, zum Beispiel OpenWrt | Der Router braucht ein unterstütztes Installationsprofil, ein eingerichtetes LAN und eine definierte Startreihenfolge. |
+| Macvlan | Eigene LAN-Adresse über eine kabelgebundene Schnittstelle | Der Kernelcheck auf dem Testgerät meldete `macvlan=0`. |
+| Host | Gemeinsames Netzwerk mit Android | Nur bei privilegierten Gästen möglich. Ein Dienst kann direkt Android-Ports belegen. Änderungen am Netzwerk können die Verbindung des Handys beeinträchtigen. |
+| Ressourcen | CPU-Kerne auswählen, CPU- und Prozesslimits, Swap steuern | Das Testgerät meldete Unterstützung für CPU-Pinning und Swap-Limits. CPU-Quota und PID-Limit meldete es als nicht verfügbar. |
+| Start und Prozesse | Eigene Umgebungsvariablen, Start beim Booten, temporäre Sitzung, benutzerdefiniertes Init-Programm | Die App startet standardmäßig bei Bedarf. Das Boot-Modul für die Engine ist davon getrennt. |
+| Anzeige und Ton | Termux:X11, Anland, VirGL, PulseAudio, GPU und weitere Geräte | Zugriff und Lebensdauer der Sockets und Geräte für jeden Containertyp separat testen. |
+| Speicher und Freigaben | Eigene Bind-Mounts, externer Export, Migration ins Image, Größenänderung | Externe Ordner aus Abbildern heraushalten. Zugriffsrechte, Speicherbedarf und Rückkehr mit Testdaten prüfen. |
 
 **Verbleibende Unterschiede zur Droidspaces-App und zur Chroot-Verwaltung**
 
 | Bereich | Bisher verfügbar | Weiterer Prüfschritt |
 |---|---|---|
 | Gast verwalten | Konto, sudo, Terminal, IDE, Paketmenü, Stopp, Neustart, offene Terminalzahl | Aktive Jobs und Dienste vor dem Beenden einzeln erfassen. Abmeldung, Reparatur und Entfernen eines Gasts mit Bestandsschutz prüfen. |
-| System | RAM-Limit bei Kernelunterstützung, Hostname, NAT mit eigenen DNS-Servern | CPU- und PID-Limits auf unterstützter Hardware prüfen. Auf dem Testgerät fehlen beide Freigaben im Engine-Check. Zusätzliche Netzwerkmodi separat prüfen. |
+| System | RAM-Limit bei Kernelunterstützung, Hostname, NAT mit eigenen DNS-Servern, Offline-Modus, IPv6 und Containertyp bei verwalteten Abbildern | Weitere Netzwerkmodi und Ressourcenoptionen nach den genannten Geräteprüfungen. |
 | Speicher | Nutzung, Freigaben, lokale Abbildsicherung mit Prüfsumme und Rücksicherung | Portabler Export und Import, Verzeichnisgäste, Migration und Größenänderungen auf separater Kopie testen. |
 | Laufendes System | IP, RAM, CPU, PID, Laufzeit, Prozessliste und [systemd-Dienste](antigem-container-und-pakete.md#systemd-dienste) mit Autostart, Protokollen und bestätigten Aktionen | X11 und Audio im passenden Namespace prüfen. |
 

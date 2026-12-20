@@ -182,7 +182,7 @@ Ein *rootfs* ist der Dateibaum einer Distribution mit Programmen, Bibliotheken u
 | Kernel | Android auf ARM64 | Derselbe Android-Kernel 6.1.162 |
 | PID 1 | Android `init` | Ubuntu `systemd` 249 |
 | Prozesse | Prozessraum von Android | Eigener PID-Namensraum |
-| Netzwerk | Gemeinsames `localhost` | NAT mit eigener Adresse und eigenem `localhost` |
+| Netzwerk | Gemeinsames `localhost` | Eigenes `localhost` mit [NAT oder Offline-Modus](antigem-container-und-pakete.md#netzwerkmodus) |
 | Mounts | AntiGem bereitet die Einbindungen vor | Droidspaces übernimmt das Einhängen und den Lebenszyklus |
 | Dienste | AntiGem startet die benötigten Prozesse | systemd führt Dienste und Timer im Gast aus |
 

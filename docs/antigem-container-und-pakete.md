@@ -14,9 +14,39 @@ Unter **Where agents run → Droidspaces-Engine** den Namen antippen und **Conta
 | sehen, was im Gast läuft | **Prozesse** zeigt bis zu 100 PIDs und Programmnamen aus der Sicht des Linux-Kontos. Auch kurzlebige Prozesse der Abfrage können auftauchen. Befehlsargumente bleiben ausgeblendet. |
 | einen Dienst steuern | Im laufenden Gast **[systemd-Dienste](#systemd-dienste)** öffnen. Ein einzelner Dienst lässt sich unabhängig vom Container starten oder stoppen. |
 | die Konfiguration des Containers ändern | Arbeit speichern, einen verbundenen IDE-Workspace trennen, zurück zur Gastkarte und diesen Gast stoppen. Die Bestätigung zeigt Name, PID und offene Gastterminals. Ein Stopp beendet auch laufende Dienste und Builds. **Container neu starten** verbindet Stopp und manuellen Start. |
-| den Rechnernamen oder DNS ändern | **System und Netzwerk** öffnen. Der Hostname ändert den Namen in Linux. Der Container behält seine Kennung. Bis zu drei IPv4-Adressen durch Kommas trennen oder das Feld für die Vorgabe der Engine leeren. NAT und Isolation bleiben erhalten. |
+| den Containertyp wechseln | **[Containertyp](#containertyp)** öffnen. Auf einem unterstützten Image-Gast lässt sich eine geprüfte Kopie umstellen und zum Original zurückkehren. |
+| den Rechnernamen oder DNS ändern | **System und Netzwerk** öffnen. Der Hostname ändert den Namen in Linux. Der Container behält seine Kennung. Für DNS bei NAT bis zu drei IPv4-Adressen durch Kommas trennen oder das Feld für die Vorgabe der Engine leeren. |
+| den Gast offline verwenden | Unter **System und Netzwerk → [Netzwerkmodus](#netzwerkmodus)** zwischen NAT und Offline wählen. |
 | den Speicherverbrauch begrenzen | Auf unterstützten Kerneln im selben Menü das RAM-Limit in MiB eintragen. Das Feld leeren, um die Grenze aufzuheben. Bei Builds genügend Platz für Gradle und Compiler lassen. Nach dem Start das aktive Limit in der Übersicht prüfen. |
 | Werkzeuge installieren | **Einstellungen → Pakete und Werkzeuge** öffnen und das gewünschte System wählen. Die Gastkarte enthält einen Hinweis auf diese gemeinsame Auswahl. |
+
+### Containertyp
+
+**Ein sudo-Passwort und der Containertyp haben verschiedene Aufgaben.** Für Paketinstallationen oder Dienste reicht in der Regel `sudo` im unprivilegierten Gast. Die Umstellung betrifft den ganzen Gast, einschließlich aller darin laufenden Programme. Für den normalen Betrieb empfehlen wir den unprivilegierten Typ.
+
+| Typ | Linux-Konto und Projektzugriff |
+|---|---|
+| Unprivilegiert | Der Gast verwendet einen eigenen Benutzer-Namespace. Das verwaltete Konto hat UID 1000. Der Mount bildet den Android-Eigentümer von `~/projects` auf dieses Konto ab. |
+| Privilegiert | Der Gast teilt den UID-Bereich mit Android. Gast-Root hat mehr Zugriff auf das Gerät. Nur für vertrauenswürdige Systeme verwenden. Das verwaltete Konto erhält die UID des Projektbesitzers, auf dem Testgerät 10459. Die zusätzlichen Einstellungen für Hardware, SELinux oder den Host-Netzwerkstack bleiben ausgeschaltet. |
+
+1. Wichtige Daten extern sichern. Arbeit speichern, IDE-Verbindung trennen und den gewünschten Gast stoppen. In **Containeroptionen → Containertyp** das Ziel und den verfügbaren Platz prüfen. Der Wechsel ist für verwaltete ext4-Abbilder mit passender Kontozuordnung und unterstütztem Kernel verfügbar. Verzeichnisgäste bleiben unverändert.
+2. **Auf privilegiert umstellen** oder **Auf unprivilegiert umstellen** antippen. Den Gastnamen exakt eingeben. AntiGem benötigt zusätzlich ungefähr den belegten Platz des Abbilds und prüft auf mindestens 512 MiB Reserve. Das Telefon während der Umstellung eingeschaltet lassen.
+3. AntiGem prüft eine Kopie des gestoppten Abbilds. Nur diese Kopie wird ohne externe Freigaben eingehängt. Dort passt AntiGem die Konto- und Gruppen-IDs an. Eine bereits belegte Ziel-ID oder eine mehrdeutige Rechtezuordnung kann den Wechsel verhindern. Programme mit fest hinterlegten numerischen IDs nach dem Wechsel überprüfen.
+4. Nach Erfolg den Gast selbst starten. Mit `id`, `cat /proc/1/comm`, dem Schreibtest für Projekte und dem IDE-Test prüfen. Eine neue Shell öffnen. Dateien in `~/projects` bleiben gemeinsam und behalten ihren Android-Eigentümer.
+5. Unter **Containertyp** bleibt das Original mit seiner Konfiguration und einer eventuell schon vorhandenen lokalen Sicherung verfügbar. **Zum Original zurückkehren** prüft die gespeicherte Prüfsumme und stellt den vorigen Stand wieder aktiv. Änderungen innerhalb der umgestellten Installation sind danach nicht mehr verfügbar. Projekte und andere externe Freigaben behalten ihren aktuellen Stand.
+6. Erst nach erfolgreicher Prüfung **Vorige Kopie löschen** oder nach der Rückkehr **Arbeitskopie löschen** wählen. Das entfernt auch eine eventuell darin enthaltene lokale Sicherung. Ein weiterer Typwechsel ist erst möglich, wenn dieser Platz frei ist. Wenn AntiGem nach einem Abbruch eine ungenutzte Arbeitskopie meldet, zuerst den aktiven Stand prüfen und dann die Arbeitskopie bei gestopptem Gast entfernen.
+
+### Netzwerkmodus
+
+Unter **Containeroptionen → System und Netzwerk** ist die Ansicht im laufenden Gast schreibgeschützt. Für Änderungen den Gast stoppen, Modus wählen, die Zusammenfassung beim Speichern prüfen und den Gast starten. Der Typ und die Freigaben bleiben erhalten.
+
+| Einstellung | Verhalten nach dem Gaststart |
+|---|---|
+| NAT | Standard für neue Gäste. Eigener Netzwerkstack mit privater Adresse und Verbindung über Android. Die Gastadresse kann sich nach der Rückkehr aus dem Offline-Modus ändern. |
+| Offline | Nur Loopback. Das lokale Terminal und die Projektfreigabe bleiben nutzbar. Es gibt keine externen Verbindungen aus dem Gast. Downloads, LAN-Zugriffe und externe Paketquellen sind damit nicht verfügbar. |
+| IPv6 im Gast aktivieren | Steuert IPv6 im Netzwerk-Namespace des Gasts. Unter NAT ist die Option von der IPv6-NAT-Unterstützung der Engine abhängig. |
+
+In der Gast-Shell zeigen `ip -brief addr`, `ip route` und `ip -6 route show default` die tatsächliche Konfiguration. Im Offline-Modus können zusätzliche virtuelle Interfaces mit dem Zustand `DOWN` erscheinen. Andere Apps und Systeme mit Zugriff auf die gemeinsamen Projekte behalten ihre eigenen Netzwerkverbindungen.
 
 ### systemd-Dienste
 
@@ -110,8 +140,8 @@ Auf `standalone-dev` im Terminal neben dem Blitz auf das Sitzungssymbol tippen. 
 
 | Was möchtest du tun? | So geht es |
 | --- | --- |
-| Trotz aktivem Gast zweimal ins bisherige Ubuntu wechseln | Unter **Neue Sitzung** die Zeile mit **Chroot · ubuntu** antippen. Das Menü erneut öffnen und dieselbe Zeile wählen. Beide Fenster erscheinen unter **Offene Sitzungen**. |
-| Eine einzelne Shell im Gast starten | Auf den Containernamen mit **Droidspaces · ubuntu** tippen. Ohne bekanntes Ziel **Neue Droidspaces-Shell** wählen. |
+| Trotz aktivem Gast zweimal ins bisherige Ubuntu wechseln | Unter **Neue Sitzung → Neue Chroot-Shell** das gewünschte Ubuntu am Namen und Konto erkennen. Die Zeile oder das Plus antippen. Für ein weiteres Fenster denselben Schritt wiederholen. |
+| Eine einzelne Shell im Gast starten | **Neue Droidspaces-Shell** antippen. Bei bekanntem Ziel stehen Gastname und Konto in der zweiten Zeile. |
 | Zu einem laufenden Codex zurückkehren | Unter **Offene Sitzungen** das vorhandene Fenster wählen. Am Präfix **DS** oder **Chroot** erkennst du das System auch bei geändertem Fenstertitel. |
 | Die Arbeitsumgebung wechseln | **Arbeitsumgebung verwalten → Trennen** wählen und die Rückfrage bestätigen. Ungespeicherte Änderungen vorher sichern. Der Container und seine offenen Terminals laufen weiter. Bei Bedarf einen anderen Gast auswählen und **Als Arbeitsumgebung verwenden** antippen. |
 
