@@ -222,6 +222,8 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 
 ### Feste NAT-Adresse und Portweiterleitung
 
+**Umgesetzt am 20.12.2026.** [NAT und Ports](antigem-container-und-pakete.md#nat-und-ports) unterstützt feste und automatisch vergebene IPv4-Adressen sowie bis zu 32 einzelne TCP- und UDP-Regeln pro Gast. Ein getrennter Ubuntu-Gast beantwortete am Gerät beide Protokolle über Loopback. Nach dem Stopp waren die Regeln entfernt und nach dem Leeren des Adressfelds vergab die Engine wieder eine Adresse.
+
 1. In Schritt 8 die Netzwerkdaten im vorhandenen Root-Helfer lesen. Die Android-App zeigt die gespeicherte IPv4-Adresse des Gasts an. Ein leeres Feld überlässt die Vergabe beim nächsten Start der Engine. Ohne ausdrückliche Auswahl gibt es keine Weiterleitung.
 2. Unter den Containeroptionen eine Seite für einzelne TCP- und UDP-Ports mit Telefonport und Gastport anlegen. Im laufenden Gast bleibt diese Seite lesbar. Vor einer Freigabe den Netzwerkeffekt erklären und den Gastnamen bestätigen lassen. Die bisherigen Wege für Chroot und Termux bleiben getrennt.
 3. Die Engine verwendet in AntiGem 172.29.x.y mit x und y von 1 bis 254. Beim Speichern und Starten unter einer gemeinsamen Sperre die anderen Gastkonfigurationen sowie belegte lokale Ports prüfen. Regeln bleiben beim Typwechsel erhalten. Beim Rückweg die frühere Konfiguration berücksichtigen. Keine fremden Regeln überschreiben.
@@ -234,7 +236,7 @@ Abgleich mit [Container settings im verwendeten Dev-Stand](https://github.com/kr
 
 | Gruppe | Weitere Funktionen im Referenzprojekt | Was vorher zu prüfen ist |
 |---|---|---|
-| NAT | Feste Gast-IP, ausgehende Schnittstelle, Weiterleitung einzelner Ports oder Bereiche | Der AntiGem-Build verwendet ein eigenes Subnetz. Erst Kollisionen, nach außen erreichbare Ports und das Aufräumen beim Stopp prüfen. |
+| NAT | Ausgehende Schnittstelle, IPv6-Weiterleitungen und Portbereiche | Für Bereiche die tatsächliche Zielportauswahl prüfen. Für IPv6 Erreichbarkeit, Sperren und Aufräumen getrennt testen. Ein LAN-Test von einem anderen Gerät ist offen. |
 | Gateway | Einen zweiten Gast als Router nutzen, zum Beispiel OpenWrt | Der Router braucht ein unterstütztes Installationsprofil, ein eingerichtetes LAN und eine definierte Startreihenfolge. |
 | Macvlan | Eigene LAN-Adresse über eine kabelgebundene Schnittstelle | Der Kernelcheck auf dem Testgerät meldete `macvlan=0`. |
 | Host | Gemeinsames Netzwerk mit Android | Nur bei privilegierten Gästen möglich. Ein Dienst kann direkt Android-Ports belegen. Änderungen am Netzwerk können die Verbindung des Handys beeinträchtigen. |
@@ -248,7 +250,7 @@ Abgleich mit [Container settings im verwendeten Dev-Stand](https://github.com/kr
 | Bereich | Bisher verfügbar | Weiterer Prüfschritt |
 |---|---|---|
 | Gast verwalten | Konto, sudo, Terminal, IDE, Paketmenü, Stopp, Neustart, offene Terminalzahl | Aktive Jobs und Dienste vor dem Beenden einzeln erfassen. Abmeldung, Reparatur und Entfernen eines Gasts mit Bestandsschutz prüfen. |
-| System | RAM-Limit bei Kernelunterstützung, Hostname, NAT mit eigenen DNS-Servern, Offline-Modus, IPv6 und Containertyp bei verwalteten Abbildern | Weitere Netzwerkmodi und Ressourcenoptionen nach den genannten Geräteprüfungen. |
+| System | RAM-Limit bei Kernelunterstützung, Hostname, NAT mit eigenen DNS-Servern, Gast-IPv4 und TCP/UDP-Weiterleitungen, Offline-Modus, IPv6 und Containertyp bei verwalteten Abbildern | Weitere Netzwerkmodi und Ressourcenoptionen nach den genannten Geräteprüfungen. |
 | Speicher | Nutzung, Freigaben, lokale Abbildsicherung mit Prüfsumme und Rücksicherung | Portabler Export und Import, Verzeichnisgäste, Migration und Größenänderungen auf separater Kopie testen. |
 | Laufendes System | IP, RAM, CPU, PID, Laufzeit, Prozessliste und [systemd-Dienste](antigem-container-und-pakete.md#systemd-dienste) mit Autostart, Protokollen und bestätigten Aktionen | X11 und Audio im passenden Namespace prüfen. |
 

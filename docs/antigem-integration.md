@@ -13,6 +13,7 @@ Stand 18.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `standalone-
 - [Freigaben und Mounts](antigem-chroot-mounts.md) mit der Korrektur für mksh sowie der Unterscheidung zwischen gesichertem Eintrag und aktivem Mount.
 - [Droidspaces als weitere Linux-Umgebung](antigem-droidspaces.md) mit eigener ARM64-Engine, Ubuntu-Installer, schreibbarer Freigabe von `~/projects`, Gerätediagnose und dem [Plan für Ubuntu, IDE und Builds](antigem-droidspaces-plan.md). Referenz ist `../Droidspaces-OSS` auf `dev` mit Version 7.6.0.
 - [Weitere Container und Pakete](antigem-container-und-pakete.md) erklärt die beiden Kataloge, eigene Quellen, die Auswahl des Gasts und die Paketverwaltung für Chroot und Droidspaces.
+- [NAT und Ports](antigem-container-und-pakete.md#nat-und-ports) erklärt die feste Gastadresse, die automatische Vergabe und den Zugriff auf TCP- und UDP-Dienste.
 - [Im Sitzungsmenü das Ubuntu wählen](antigem-container-und-pakete.md#ein-fenster-im-anderen-ubuntu-öffnen) und [prüfen, wo Codex läuft](antigem-container-und-pakete.md#wo-arbeitet-codex).
 - [Die lokale Ubuntu-Installation auswählen und den Gast-Workspace verwalten](antigem-container-und-pakete.md#use-this-und-manage-workspace-verstehen).
 - [Tastaturkorrektur und Termux:X11 Dev](antigem-x11-tastatur.md) für XFCE und LXQt, gemeinsamer Build und Gerätetest.
@@ -22,7 +23,8 @@ Stand 18.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `standalone-
 | --- | --- | --- |
 | `antigem` | `standalone-dev` und `standalone` auf Basis von 2.0.9 Final bei `a2d1a86a` | Zielprojekt |
 | `../antigem_plugins` | `toolchain-dev` bei `d74a78a` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
-| `../antigem_languages` | `antigem-canary` bei `4ea6d63` | Eigenes Englisch und deutsche Teilübersetzung |
+| `../antigem_languages` | `antigem-canary` bei `59f164d` | Eigenes Englisch und deutsche Teilübersetzung |
+| `../Droidspaces-OSS` | `dev` bei `e7ccc295`, eingebettete Engine bei `863eed3c` | Containerbetrieb mit eigenem Datenverzeichnis und Subnetz |
 | `../termux-x11` | `antigem-x11-dev` bei `991b430` | Separate X11-App für `ai.antidev`, nativer X-Server und optionaler Terminalbefehl |
 | `../termux-ide-wine` | `master-x11-submodule-tmp` bei `bb525314` | IDE, Wine, Desktop und Files als Referenz. Die lokalen Notizen stehen in `docs/antigem-portierung.md` dieses Nachbarprojekts. |
 

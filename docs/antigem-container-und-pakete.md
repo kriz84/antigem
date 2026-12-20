@@ -17,6 +17,7 @@ Unter **Where agents run → Droidspaces-Engine** den Namen antippen und **Conta
 | den Containertyp wechseln | **[Containertyp](#containertyp)** öffnen. Auf einem unterstützten Image-Gast lässt sich eine geprüfte Kopie umstellen und zum Original zurückkehren. |
 | den Rechnernamen oder DNS ändern | **System und Netzwerk** öffnen. Der Hostname ändert den Namen in Linux. Der Container behält seine Kennung. Für DNS bei NAT bis zu drei IPv4-Adressen durch Kommas trennen oder das Feld für die Vorgabe der Engine leeren. |
 | den Gast offline verwenden | Unter **System und Netzwerk → [Netzwerkmodus](#netzwerkmodus)** zwischen NAT und Offline wählen. |
+| eine Gastadresse festlegen oder einen Dienst freigeben | **[NAT und Ports](#nat-und-ports)** öffnen. Die Übersicht zeigt die gespeicherte IPv4-Adresse und die Zahl der Weiterleitungen. |
 | den Speicherverbrauch begrenzen | Auf unterstützten Kerneln im selben Menü das RAM-Limit in MiB eintragen. Das Feld leeren, um die Grenze aufzuheben. Bei Builds genügend Platz für Gradle und Compiler lassen. Nach dem Start das aktive Limit in der Übersicht prüfen. |
 | Werkzeuge installieren | **Einstellungen → Pakete und Werkzeuge** öffnen und das gewünschte System wählen. Die Gastkarte enthält einen Hinweis auf diese gemeinsame Auswahl. |
 
@@ -47,6 +48,20 @@ Unter **Containeroptionen → System und Netzwerk** ist die Ansicht im laufenden
 | IPv6 im Gast aktivieren | Steuert IPv6 im Netzwerk-Namespace des Gasts. Unter NAT ist die Option von der IPv6-NAT-Unterstützung der Engine abhängig. |
 
 In der Gast-Shell zeigen `ip -brief addr`, `ip route` und `ip -6 route show default` die tatsächliche Konfiguration. Im Offline-Modus können zusätzliche virtuelle Interfaces mit dem Zustand `DOWN` erscheinen. Andere Apps und Systeme mit Zugriff auf die gemeinsamen Projekte behalten ihre eigenen Netzwerkverbindungen.
+
+### NAT und Ports
+
+Unter **Where agents run → Droidspaces-Engine → Gast → Containeroptionen → NAT und Ports** siehst du die gespeicherte Adresse und die Regeln. Beim laufenden Gast ist die Seite schreibgeschützt. Für Änderungen zuerst deine Arbeit sichern, den Gast stoppen und prüfen, ob unter **System und Netzwerk** der Modus NAT gewählt ist.
+
+1. **Adresse wählen.** Die Engine speichert auch automatisch vergebene Adressen. Du kannst den angezeigten Wert behalten, eine freie Adresse wie `172.29.2.15` eintragen oder das Feld mit dem Kreuz leeren. Bei einem leeren Feld schlägt die Engine beim nächsten Start selbst eine Adresse vor und speichert sie. Das kann dieselbe sein wie zuvor. Der AntiGem-Build verwendet `172.29.x.y`, beide letzten Zahlen müssen jeweils zwischen 1 und 254 liegen.
+2. **Bei Bedarf einen Dienst freigeben.** Tippe auf **Weiterleitung hinzufügen**. Für einen Webserver im Gast wählst du zum Beispiel TCP, am Handy `8080` und im Gast `80`. Nach dem Hinzufügen steht `TCP 8080 → 80` in der Liste. Mit dem Stift änderst du die Zuordnung, mit dem Papierkorb entfernst du sie aus dem Entwurf. Die Weiterleitung startet keinen Webserver.
+3. **Speichern und starten.** Prüfe die Plus- und Minuszeilen. Für neue oder geänderte Weiterleitungen den Namen des Gasts exakt eingeben. Erst der nächste Gaststart aktiviert die gespeicherten Regeln. Wenn der Webserver auf der Gastadresse lauscht, kannst du auf dem Handy `http://127.0.0.1:8080` öffnen. Soll eine Regel weg, den Gast stoppen, die Regel entfernen und speichern. Vor dem Wechsel zu Offline alle Weiterleitungen entfernen und speichern.
+
+**Wer den Dienst erreichen kann.** Die Weiterleitung kann auch über die IP-Adresse des Handys erreichbar sein, etwa aus deinem WLAN. Wähle nur Dienste aus, die dafür vorgesehen und passend abgesichert sind. Die Engine setzt für den lokalen Zugriff `net.ipv4.conf.all.route_localnet` auf `1`. Beim Stopp räumt sie die Portregeln auf, der geräteweite Schalter kann aktiv bleiben. AntiGem setzt diesen Wert im laufenden Betrieb nicht eigenmächtig zurück, weil andere Dienste ihn ebenfalls verwenden können.
+
+**Grenzen.** Bis zu 32 einzelne IPv4-Regeln pro Gast. TCP und UDP können dieselbe Portnummer verwenden. Pro Protokoll darf weder der Handy-Port noch der Gast-Port in derselben Liste doppelt vorkommen. Für verschiedene Gäste darf sich der Gast-Port wiederholen. AntiGem prüft beim Speichern der Netzänderung und beim Start andere Gastkonfigurationen einschließlich gestoppter Gäste sowie die aktuell belegten lokalen Ports. Android-Apps können einen Port nach der Prüfung erneut belegen. Die Prüfung umfasst die von AntiGem verwaltete Engine. Fremde Firewallregeln und die Erreichbarkeit von einem zweiten Gerät werden dabei nicht geprüft.
+
+Bei einer Rückkehr zum ursprünglichen Containertyp gelten die ursprünglichen Einstellungen einschließlich der dort gespeicherten Regeln. Prüfe deshalb auch dann die Bestätigung. Sonderregeln wie IPv6-Weiterleitungen und Bereiche bleiben bei anderen Änderungen im Gast erhalten. Sie lassen sich hier noch nicht bearbeiten und können eine Prüfung vor dem Start verhindern.
 
 ### systemd-Dienste
 

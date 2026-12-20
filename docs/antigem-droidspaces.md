@@ -232,14 +232,14 @@ account='entwicklung'
 
 ## Welches Netzwerk passt?
 
-Für den ersten eigenen Ubuntu-Gast ist NAT vorgesehen. Die Engine verwendet dafür 172.29.0.0/16, die Bridge ag-br0 oder die Variante ohne Bridge und eigene Schnittstellennamen. Vor dem Start bleibt auf Überschneidungen mit LAN, VPN und anderen Containern zu prüfen.
+AntiGem bietet NAT und Offline an. NAT ist voreingestellt. Die Engine verwendet dafür `172.29.0.0/16`, die Bridge `ag-br0` oder die Variante ohne Bridge und eigene Schnittstellennamen. Unter [NAT und Ports](antigem-container-und-pakete.md#nat-und-ports) lassen sich Adressen und einzelne IPv4-Weiterleitungen verwalten. AntiGem prüft andere Gastkonfigurationen seiner eigenen Engine. Überschneidungen mit LAN, VPN und fremden Containern bleiben separat zu prüfen.
 
 | Modus | Bedeutung für AntiGem |
 | --- | --- |
 | **Host** | Android und Gast teilen den Netzwerkstack. Einfachster direkter Weg zur Bridge auf `127.0.0.1`. Zwei freie Ports für Bridge und Hub sowie die Authentifizierung prüfen. Auch andere Gastdienste verwenden Androids Schnittstellen. |
-| **NAT** | Eigener Netzwerkstack. Terminal und Diagnose über die CLI funktionieren unabhängig von SSH. Geplant ist ein privater Transport über die CLI für die Dienste von IDE und Hub. |
+| **NAT** | Eigener Netzwerkstack. Terminal, Diagnose und IDE-Bridge funktionieren über die CLI. Für die IDE muss kein Port am Handy freigegeben werden. |
 | **Gateway** | Ein weiterer Gast wie OpenWrt übernimmt Routing und DNS. Erreichbarkeit getrennt prüfen. Zum Einstieg kein zweiter Gast nötig. |
-| **None** | Offline. Ein lokales Terminal bleibt sinnvoll. Netzwerkabhängige Funktionen offen als nicht verfügbar kennzeichnen. |
+| **None** | Offline. Das lokale Terminal und die Projektfreigabe bleiben nutzbar. Vor dem Wechsel alle Portweiterleitungen des Gasts entfernen. |
 | **Macvlan** | Auf dieser Gerätekonfiguration nicht verfügbar. Auch bei Unterstützung braucht die Verbindung vom Telefon eine eigene Prüfung. |
 
 **Vor einem Wechsel auf Host** die laufenden Dienste im Gast prüfen. Im getesteten NAT-Gast lauschte SSH auf allen Gastadressen. Bei gemeinsamem Netzwerk kann ein Dienst so auch an den Telefonschnittstellen lauschen. Ein Netzwerkmanager im Gast könnte die Android-Verbindung verändern. Für den ersten Terminaltest den bestehenden Modus beibehalten. Für getrennte Entwicklungsumgebungen ist NAT eine gute Ausgangslage. Den Host-Weg separat mit einem dafür eingerichteten Gast prüfen.
