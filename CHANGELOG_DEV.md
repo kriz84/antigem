@@ -78,6 +78,9 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Manage systemd services in running Droidspaces guests. Search names and descriptions, filter runtime and boot states, and inspect service files, resource use and dependencies without a sudo prompt.
 - Confirm each service action in the selected guest's private sudo terminal. Start, stop, restart, reload, reset failures, change autostart, mask eligible services or unmask them, and read the last 25, 100 or 250 journal lines from the current boot. Recheck the target before opening the terminal and refresh after closing it.
 - Add English and German service controls, update the Gitea language pin, and cover service parsing, command restrictions, stale targets and the virtual display preview.
+- Convert a stopped, managed ext4 image between unprivileged and privileged Droidspaces guests after confirming its name. Verify a sparse copy, map the Linux account and shared projects, and switch the image and configuration together. Restore the original and its local backup or remove a leftover copy separately.
+- Choose NAT or offline networking and control IPv6 for each supported guest under System and network. Keep NAT as the default. Preserve shared projects and the local terminal in offline mode.
+- Label the chroot and Droidspaces shell actions consistently in the terminal switcher, with one row per target, the Linux name, account and plus button. Update the English and German strings, the Gitea language pin, automated checks and preview screens.
 
 ## 2.0.9-beta.7
 

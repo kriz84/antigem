@@ -101,7 +101,7 @@ private fun SessionHeading(label: String) {
 }
 
 @Composable
-private fun DestinationRow(choice: SessionChoice, enabled: Boolean, open: (Boolean) -> Unit) {
+internal fun DestinationRow(choice: SessionChoice, enabled: Boolean, open: (Boolean) -> Unit) {
     val target = choice.target
     val termux = target is SessionTarget.Local && target.runtime === LinuxRuntime.Termux
     val icon: ImageVector
@@ -111,17 +111,17 @@ private fun DestinationRow(choice: SessionChoice, enabled: Boolean, open: (Boole
         is SessionTarget.Local -> {
             val ubuntu = target.runtime as? LinuxRuntime.Ubuntu
             icon = if (ubuntu == null) Icons.Outlined.Terminal else Icons.Outlined.Computer
-            label = ubuntu?.install?.name ?: L.common.termux
+            label = if (ubuntu == null) L.common.termux else L.droidspaces.newChrootShell
             note = when {
                 !choice.available -> L.common.notInstalled
-                ubuntu != null -> "Chroot · ${ubuntu.install.user}"
+                ubuntu != null -> "${ubuntu.install.name} · ${ubuntu.install.user}"
                 else -> L.components.localTerminal.longPressToForceBashShell
             }
         }
         is SessionTarget.Container -> {
             icon = Icons.Outlined.Dns
-            label = target.guest?.container?.name ?: L.droidspaces.newShell
-            note = target.guest?.let { "Droidspaces · ${it.user.name}" }.orEmpty()
+            label = L.droidspaces.newShell
+            note = target.guest?.let { "${it.container.name} · ${it.user.name}" }.orEmpty()
         }
         SessionTarget.Ssh -> {
             icon = Icons.Outlined.Lan

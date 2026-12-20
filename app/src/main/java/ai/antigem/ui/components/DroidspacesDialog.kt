@@ -360,7 +360,7 @@ internal fun DroidspacesDialog(
                             if (ready) Text(if (containers.isEmpty()) t.empty else t.hint)
                         } else if (guest.pid == null) {
                             Text(t.stopped, style = MaterialTheme.typography.titleMedium)
-                            guest.managed?.let { Text("${it.label} · systemd · NAT") }
+                            guest.managed?.let { Text("${it.label} · systemd") }
                             Text(t.startHint)
                             if (guest.managed != null) Text(t.shareHint)
                         } else if (info != null) {

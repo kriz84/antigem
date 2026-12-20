@@ -46,7 +46,7 @@ internal fun GuestOptionsDialog(
     })
 }
 
-private enum class Section { HOME, SYSTEM, FOLDERS, STORAGE, PROCESSES }
+private enum class Section { HOME, SYSTEM, TYPE, FOLDERS, STORAGE, PROCESSES }
 
 @Composable
 internal fun GuestOptionsPanel(
@@ -80,6 +80,8 @@ internal fun GuestOptionsPanel(
         failure = null
         working = when (action) {
             GuestAction.BACKUP, GuestAction.RESTORE -> t.optWorking
+            GuestAction.CONVERT -> t.optTypeBusy
+            GuestAction.ROLLBACK -> t.optWorking
             else -> t.loading
         }
         scope.launch {
@@ -91,6 +93,9 @@ internal fun GuestOptionsPanel(
                         GuestAction.BACKUP -> t.optBackedUp
                         GuestAction.RESTORE -> t.optRestored
                         GuestAction.DISCARD -> t.optDiscarded
+                        GuestAction.CONVERT -> t.optTypeChanged
+                        GuestAction.ROLLBACK -> t.optRolledBack
+                        GuestAction.DROPCOPY -> t.optDropped
                     }
                 }
                 val current = inspect()
@@ -117,6 +122,7 @@ internal fun GuestOptionsPanel(
                     "busy" -> t.optBusy
                     "space" -> t.optSpace
                     "unsupported" -> t.optUnsupported
+                    "account" -> t.optConflict
                     else -> when ((e as? Droidspaces.Failure)?.problem) {
                         Droidspaces.Problem.WORKSPACE -> t.workspaceFailed
                         Droidspaces.Problem.CHANGED -> t.changed
@@ -165,6 +171,7 @@ internal fun GuestOptionsPanel(
                         Text(when (section) {
                             Section.HOME -> t.containerOptions
                             Section.SYSTEM -> t.optSystem
+                            Section.TYPE -> t.optType
                             Section.FOLDERS -> t.optFolders
                             Section.STORAGE -> t.optBackup
                             Section.PROCESSES -> t.optProcesses
@@ -192,6 +199,7 @@ internal fun GuestOptionsPanel(
                                 Section.HOME -> OptionsOverview(guest, current, live, ::navigate,
                                     if (running && services != null) ({ showServices = true }) else null)
                                 Section.SYSTEM -> SystemOptions(current, edit, running) { draft = it }
+                                Section.TYPE -> TypeOptions(current, running) { pending = it }
                                 Section.FOLDERS -> FolderOptions(current, edit, running, projects,
                                     "/home/${guest.managed?.id}/projects", live) { draft = it }
                                 Section.STORAGE -> ImageOptions(current, running) { pending = it }
@@ -222,7 +230,7 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
     val running = guest.pid != null
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${guest.managed?.label} · systemd · NAT", style = MaterialTheme.typography.titleMedium)
+            Text("${guest.managed?.label} · systemd · ${settings.networkLabel()}", style = MaterialTheme.typography.titleMedium)
             Text(if (state.isolated) t.unprivileged else t.privilegedType, style = MaterialTheme.typography.bodySmall)
             if (!running && state.image > 0) {
                 HorizontalDivider()
@@ -244,7 +252,12 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
         }
     }
     if (openServices != null) MenuRow(Icons.Outlined.Settings, t.svcTitle, t.svcHint, openServices)
-    MenuRow(Icons.Outlined.Tune, t.optSystem, settings.hostname) { navigate(Section.SYSTEM) }
+    MenuRow(Icons.Outlined.Tune, t.optSystem, "${settings.hostname} · ${settings.networkLabel()}") { navigate(Section.SYSTEM) }
+    MenuRow(Icons.Outlined.Security, t.optType, when (state.typeCopy) {
+        "previous" -> t.optPrevious
+        "partial" -> t.optPartial
+        else -> state.typeLabel()
+    }) { navigate(Section.TYPE) }
     MenuRow(Icons.Outlined.Folder, t.optFolders, (listOf("~/projects") +
         settings.shares.map { GuestSettings.mount(it) }).joinToString(" · ")) { navigate(Section.FOLDERS) }
     MenuRow(Icons.Outlined.Backup, t.optBackup, if (state.image == 0L) t.diskSize
@@ -279,6 +292,79 @@ private fun Metric(label: String, value: String) {
 private fun storage(bytes: Long): String = if (bytes >= 1L shl 30) "%.2f GiB".format(bytes / 1073741824.0)
     else "%.1f MiB".format(bytes / 1048576.0)
 
+private fun GuestOptions.typeLabel() = if (isolated) L.droidspaces.unprivileged else L.droidspaces.privilegedType
+private fun GuestOptions.convertLabel() = if (isolated) L.droidspaces.optToShared else L.droidspaces.optToPrivate
+private fun GuestOptions.dropLabel() = if (typeCopy == "previous") L.droidspaces.optDropPrevious else L.droidspaces.optDropPartial
+private fun GuestSettings.networkLabel() = if (network == "none") L.droidspaces.optNetNone else "NAT"
+
+@Composable
+private fun TypeOptions(state: GuestOptions, running: Boolean, choose: (GuestAction) -> Unit) {
+    val t = L.droidspaces
+    val width = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+    Text(state.typeLabel(), style = MaterialTheme.typography.titleMedium)
+    Text(t.optTypePrivate)
+    Text(t.optTypeShared, color = MaterialTheme.colorScheme.error)
+    Text(t.optTypeAccount, style = MaterialTheme.typography.bodyMedium)
+    if (running) Text(t.optOffline, color = MaterialTheme.colorScheme.primary)
+    HorizontalDivider()
+    if (state.typeCopy.isNotEmpty()) {
+        val undo = state.typeCopy == "previous"
+        Text(if (undo) t.optPrevious else t.optPartial, style = MaterialTheme.typography.titleMedium)
+        Metric(t.optUsage, storage(state.copySize))
+        if (state.copyBackup) Text(t.optCopyBackup)
+        Text(if (undo) t.optRollbackHint else t.optPartialHint)
+        if (running) return
+        if (undo) OutlinedButton(onClick = { choose(GuestAction.ROLLBACK) }, modifier = width) { Text(t.optRollback) }
+        TextButton(onClick = { choose(GuestAction.DROPCOPY) }, modifier = width) {
+            Text(state.dropLabel(), color = MaterialTheme.colorScheme.error)
+        }
+        return
+    }
+    if (state.image <= 0L || !state.canConvert) {
+        Text(t.optTypeBlocked)
+        return
+    }
+    Text(t.optTypeHint)
+    Text(t.optTypeSave, style = MaterialTheme.typography.bodyMedium)
+    Metric(t.optUsage, storage(state.allocated))
+    Metric(t.optFree, storage(state.free))
+    if (!state.enoughForCopy) Text(t.optSpace, color = MaterialTheme.colorScheme.error)
+    if (!running) Button(onClick = { choose(GuestAction.CONVERT) }, modifier = width,
+        enabled = state.enoughForCopy) { Text(state.convertLabel()) }
+}
+
+@Composable
+private fun NetworkOptions(state: GuestOptions, edit: GuestSettings, running: Boolean, change: (GuestSettings) -> Unit) {
+    val t = L.droidspaces
+    val enabled = state.canNetwork && !running
+    Text(t.optNetMode, style = MaterialTheme.typography.titleMedium)
+    for ((mode, title) in listOf("nat" to t.optNetNat, "none" to t.optNetNone)) {
+        val selected = edit.network == mode
+        OutlinedCard(modifier = Modifier.fillMaxWidth(), enabled = enabled, onClick = {
+            change(edit.copy(network = mode, dns = if (mode == "none") state.settings.dns else edit.dns,
+                disableIpv6 = edit.disableIpv6 || mode == "nat" && !state.hasIpv6))
+        }) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RadioButton(selected = selected, onClick = null, enabled = enabled)
+                Text(title)
+            }
+        }
+    }
+    if (!state.canNetwork) Text(t.optNetLocked)
+    Text(if (edit.network == "none") t.optNetNoneHint else t.optNetNatHint,
+        style = MaterialTheme.typography.bodyMedium)
+    val ipv6 = edit.network == "none" || state.hasIpv6
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        .toggleable(value = !edit.disableIpv6, enabled = !running && ipv6, role = Role.Switch,
+            onValueChange = { change(edit.copy(disableIpv6 = !it)) }),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(t.optIpv6, Modifier.weight(1f))
+        Switch(checked = !edit.disableIpv6 && ipv6, onCheckedChange = null, enabled = !running && ipv6)
+    }
+    if (!ipv6) Text(t.optNoIpv6)
+}
+
 @Composable
 private fun SystemOptions(state: GuestOptions, edit: GuestSettings, running: Boolean, change: (GuestSettings) -> Unit) {
     val t = L.droidspaces
@@ -287,7 +373,8 @@ private fun SystemOptions(state: GuestOptions, edit: GuestSettings, running: Boo
         readOnly = running, modifier = Modifier.fillMaxWidth(), singleLine = true,
         label = { Text(t.optHostname) }, isError = !GuestSettings.host.matches(edit.hostname),
         supportingText = { Text(t.optHostHint) })
-    OutlinedTextField(edit.dns, { change(edit.copy(dns = it.split(',').joinToString(",") { part -> part.trim() })) },
+    NetworkOptions(state, edit, running, change)
+    if (edit.network == "nat") OutlinedTextField(edit.dns, { change(edit.copy(dns = it.split(',').joinToString(",") { part -> part.trim() })) },
         readOnly = running, modifier = Modifier.fillMaxWidth(), singleLine = true,
         label = { Text(t.optDns) }, placeholder = { Text(t.optDefault) },
         isError = !GuestSettings.validDns(edit.dns), supportingText = { Text(t.optDnsHint) })
@@ -360,6 +447,7 @@ private fun Access(live: GuestVitals?, path: String) {
 private fun ImageOptions(state: GuestOptions, running: Boolean, choose: (GuestAction) -> Unit) {
     val t = L.droidspaces
     Metric(t.optFree, storage(state.free))
+    if (state.copyBackup) Text("${t.optType} · ${t.optCopyBackup}")
     if (state.image <= 0L) {
         Text(t.optNoImage)
         return
@@ -401,6 +489,9 @@ private fun ConfirmOptions(
         GuestAction.RESTORE -> t.optRestore
         GuestAction.DISCARD -> t.optDiscard
         GuestAction.SAVE -> L.common.save
+        GuestAction.CONVERT -> state.convertLabel()
+        GuestAction.ROLLBACK -> t.optRollback
+        GuestAction.DROPCOPY -> state.dropLabel()
     }
     var name by remember(guest, action) { mutableStateOf("") }
     AlertDialog(onDismissRequest = dismiss, title = { Text(label) }, text = {
@@ -409,6 +500,12 @@ private fun ConfirmOptions(
             when (action) {
                 GuestAction.SAVE -> {
                     Text(t.optApplyHint)
+                    if (edit.network != state.settings.network) {
+                        Text("${t.optNetMode} · ${edit.networkLabel()}")
+                        Text(if (edit.network == "none") t.optNetNoneHint else t.optNetNatHint)
+                    }
+                    if (edit.disableIpv6 != state.settings.disableIpv6)
+                        Text("IPv6 · " + if (edit.disableIpv6) t.svcDisabled else t.svcEnabled)
                     if (edit.hostname != state.settings.hostname) Text("${t.optHostname} · ${edit.hostname}")
                     if (edit.dns != state.settings.dns) Text("DNS · ${edit.dns.ifBlank { t.optDefault }}")
                     if (edit.memoryMiB != state.settings.memoryMiB)
@@ -419,6 +516,20 @@ private fun ConfirmOptions(
                 GuestAction.BACKUP -> Text(if (state.saved > 0L) t.optOverwrite else t.optBackupHint)
                 GuestAction.RESTORE -> Text(t.optRestoreHint)
                 GuestAction.DISCARD -> Text(t.optDeleteHint)
+                GuestAction.CONVERT -> {
+                    if (state.isolated) Text(t.optTypeShared, color = MaterialTheme.colorScheme.error)
+                    else Text(t.optTypePrivate)
+                    Text(t.optTypeAccount)
+                    Text(t.optTypeSave)
+                }
+                GuestAction.ROLLBACK -> {
+                    if (state.isolated) Text(t.optTypeShared, color = MaterialTheme.colorScheme.error)
+                    Text(t.optRollbackHint)
+                }
+                GuestAction.DROPCOPY -> {
+                    if (state.copyBackup) Text(t.optCopyBackup)
+                    Text(t.optDropHint, color = MaterialTheme.colorScheme.error)
+                }
             }
             if (state.needsName(action)) OutlinedTextField(name, { name = it.take(64) }, singleLine = true,
                 label = { Text(t.optConfirmName) })

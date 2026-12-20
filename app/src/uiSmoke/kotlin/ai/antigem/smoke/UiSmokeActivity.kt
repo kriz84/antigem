@@ -4,6 +4,8 @@ import ai.antigem.data.androiddev.*
 import ai.antigem.data.androiddev.AndroidDevManager.Component
 import ai.antigem.data.daemon.ProjectItem
 import ai.antigem.data.local.LinuxRuntime
+import ai.antigem.data.local.sessionChoices
+import ai.antigem.ui.components.DestinationRow
 import ai.antigem.data.local.droidspaces.*
 import ai.antigem.ui.settings.GuestToolsDialog
 import ai.antigem.ui.components.GuestOptionsPanel
@@ -124,14 +126,24 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                     var snapshot by remember {
                         mutableStateOf(GuestOptions("sample", GuestSettings("debian-13", "", 0, listOf("sdcard")),
                             true, GuestSettings.folders, true, 64L shl 30, 2L shl 30, 130L shl 30,
-                            1L shl 30, 1797606000L))
+                            1L shl 30, 1797606000L, canConvert = true, canNetwork = true, hasIpv6 = true))
                     }
                     GuestOptionsPanel(guest, "/home/ubuntu/projects", { snapshot }, {
                         if (!running) null else GuestVitals("15m 20s", "172.29.2.15", 22440, 0, 3,
                             64000000, 60000000, "running", mapOf("/home/debian/projects" to "rw", "/sdcard" to "ro"),
                             listOf("1 systemd", "55 systemd-logind"))
                     }, { action, before, edit, _ ->
-                        if (action == GuestAction.SAVE) snapshot = before.copy(settings = edit)
+                        snapshot = when (action) {
+                            GuestAction.SAVE -> before.copy(settings = edit)
+                            GuestAction.CONVERT -> before.copy(isolated = !before.isolated, canConvert = false,
+                                typeCopy = "previous", copySize = before.allocated + before.backup,
+                                copyBackup = true, saved = 0, backup = 0)
+                            GuestAction.ROLLBACK -> before.copy(isolated = !before.isolated, typeCopy = "partial",
+                                copyBackup = false, saved = 1797606000L, backup = 1L shl 30)
+                            GuestAction.DROPCOPY -> before.copy(typeCopy = "", canConvert = true,
+                                copySize = 0, copyBackup = false)
+                            else -> before
+                        }
                         result = "UI test · $action"
                     }, home, services = { close -> ServicePreview(close) })
                 }
@@ -159,6 +171,15 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                             val snapshot = remember { inventory(GuestSystem.TRIXIE) }
                             GuestToolsDialog(tools, ToolInventory(tools.target, snapshot.environment, snapshot.catalog, null), done)
                         }
+                    }
+                }
+                "Shells" -> {
+                    val local = ChrootInstall("/data/local/antigem/ubuntu-26.04", "Ubuntu 26.04", "Ubuntu",
+                        "aarch64", "ubuntu", 10459, "test", 0, false)
+                    val target = LinuxRuntime.Guest(Droidspaces.Container("ubuntu-2404", 312),
+                        GuestSystem.NOBLE.account)
+                    for (choice in sessionChoices(listOf(local), true, target, target, false)) {
+                        DestinationRow(choice, true) { result = choice.target.javaClass.simpleName }
                     }
                 }
                 "Workspaces" -> WorkspacePreview(onLanguage)
@@ -200,7 +221,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                         TextButton(onClick = onTheme) { Text("Dark / Light") }
                         TextButton(onClick = onLanguage) { Text("EN / DE · ${LanguageManager.currentId}") }
                     }
-                    for (label in listOf("Container", "Live", "Packages", "Workspaces", "DS Tools", "Commands", "Run", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "IDE")) {
+                    for (label in listOf("Container", "Live", "Packages", "Workspaces", "DS Tools", "Commands", "Run", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "IDE", "Shells")) {
                         OutlinedButton(onClick = { page = label; result = "" }, modifier = Modifier.fillMaxWidth()) { Text(label) }
                     }
                 }

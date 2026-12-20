@@ -35,6 +35,41 @@ class GuestOptionsTest {
         }
     }
 
+    @Test fun conversionAndUndoHaveDistinctConfirmationsAndStorageGuards() {
+        val source = before.copy(canConvert = true, saved = 1)
+        val converted = source.copy(isolated = false, typeCopy = "previous", canConvert = false)
+        val partial = converted.copy(typeCopy = "partial")
+        for (action in listOf(GuestAction.CONVERT, GuestAction.ROLLBACK, GuestAction.DROPCOPY)) {
+            for (state in listOf(source, converted, partial)) {
+                assertTrue(state.needsName(action))
+                assertFalse(state.allows(action, "other", guest))
+                assertFalse(state.allows(action, guest.name, running))
+                assertFalse(state.copy(image = 0).allows(action, guest.name, guest))
+            }
+        }
+        assertTrue(source.allows(GuestAction.CONVERT, guest.name, guest))
+        assertFalse(before.allows(GuestAction.CONVERT, guest.name, guest))
+        assertFalse(source.copy(free = source.allocated).allows(GuestAction.CONVERT, guest.name, guest))
+        assertFalse(source.allows(GuestAction.ROLLBACK, guest.name, guest))
+        assertTrue(converted.allows(GuestAction.ROLLBACK, guest.name, guest))
+        assertFalse(converted.allows(GuestAction.CONVERT, guest.name, guest))
+        assertFalse(partial.allows(GuestAction.ROLLBACK, guest.name, guest))
+        assertTrue(partial.allows(GuestAction.DROPCOPY, guest.name, guest))
+        assertFalse(source.allows(GuestAction.DROPCOPY, guest.name, guest))
+    }
+
+    @Test fun networkSettingsRespectKernelAndAllowOnlyIsolatedModes() {
+        val nat = before.copy(canNetwork = true, hasIpv6 = true)
+        val offline = settings.copy(network = "none")
+        assertTrue(offline.valid(nat))
+        assertFalse(offline.valid(before))
+        for (mode in listOf("host", "gateway", "nat\nprivileged=full", "macvlan", ""))
+            assertFalse(settings.copy(network = mode).valid(nat))
+        val oldKernel = nat.copy(settings = offline, hasIpv6 = false)
+        assertFalse(settings.valid(oldKernel))
+        assertTrue(settings.copy(disableIpv6 = true).valid(oldKernel))
+    }
+
     @Test fun dnsMemoryAndHostnameInputsAreBounded() {
         for (value in listOf("a", "1.1.1.1,", "256.0.0.1", "1.1.1.1\nkey=1", "0.0.0.0", "224.1.1.1", "01.2.3.4"))
             assertFalse(settings.copy(dns = value).valid(before))

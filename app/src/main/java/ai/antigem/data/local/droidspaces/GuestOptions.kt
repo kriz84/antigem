@@ -12,7 +12,8 @@ import kotlinx.serialization.json.*
 
 @Serializable
 internal data class GuestSettings(
-    val hostname: String, val dns: String, val memoryMiB: Long, val shares: List<String>
+    val hostname: String, val dns: String, val memoryMiB: Long, val shares: List<String>,
+    val network: String = "nat", val disableIpv6: Boolean = false
 ) {
     fun withFolder(folder: String, enabled: Boolean): GuestSettings {
         require(folder in folders)
@@ -26,6 +27,9 @@ internal data class GuestSettings(
 
     fun valid(initial: GuestOptions): Boolean =
         host.matches(hostname) && validDns(dns) &&
+            network in listOf("nat", "none") && (network == initial.settings.network || initial.canNetwork) &&
+            (network != "nat" || disableIpv6 || initial.hasIpv6 ||
+                initial.settings.network == "nat" && !initial.settings.disableIpv6) &&
             (memoryMiB == initial.settings.memoryMiB || memoryMiB == 0L ||
                 initial.hasMemory && memoryMiB in 256L..65536L) &&
             shares.all { it in folders && it in initial.available } && shares.distinct() == shares &&
@@ -53,18 +57,32 @@ internal data class GuestSettings(
 internal data class GuestOptions(
     val revision: String, val settings: GuestSettings, val hasMemory: Boolean,
     val available: List<String>, val isolated: Boolean, val image: Long, val allocated: Long,
-    val free: Long, val backup: Long, val saved: Long
+    val free: Long, val backup: Long, val saved: Long,
+    val canConvert: Boolean = false, val typeCopy: String = "", val copySize: Long = 0,
+    val copyBackup: Boolean = false, val canNetwork: Boolean = false, val hasIpv6: Boolean = false
 ) {
-    fun needsName(action: GuestAction) = action == GuestAction.RESTORE || action == GuestAction.DISCARD ||
-        (action == GuestAction.BACKUP && saved > 0)
+    fun needsName(action: GuestAction) = when (action) {
+        GuestAction.SAVE -> false
+        GuestAction.BACKUP -> saved > 0
+        else -> true
+    }
+
+    val enoughForCopy get() = free >= allocated + (512L shl 20)
 
     fun allows(action: GuestAction, confirm: String, container: Droidspaces.Container): Boolean =
         container.managed != null && container.pid == null &&
-            (action == GuestAction.SAVE || image > 0 && (action == GuestAction.BACKUP || saved > 0)) &&
+            (action == GuestAction.SAVE || image > 0 && when (action) {
+                GuestAction.BACKUP -> true
+                GuestAction.RESTORE, GuestAction.DISCARD -> saved > 0
+                GuestAction.CONVERT -> canConvert && typeCopy.isEmpty() && enoughForCopy
+                GuestAction.ROLLBACK -> typeCopy == "previous"
+                GuestAction.DROPCOPY -> typeCopy == "previous" || typeCopy == "partial"
+                GuestAction.SAVE -> true
+            }) &&
             (!needsName(action) || confirm == container.name)
 }
 
-internal enum class GuestAction { SAVE, BACKUP, RESTORE, DISCARD }
+internal enum class GuestAction { SAVE, BACKUP, RESTORE, DISCARD, CONVERT, ROLLBACK, DROPCOPY }
 internal class OptionFailure(val reason: String) : Exception(reason)
 
 /** A root-only temporary copy of the APK's helper, never an executable from the guest. */
@@ -94,7 +112,7 @@ internal class GuestController(context: Context, private val guest: Droidspaces.
                 put("pid", guest.pid ?: 0)
                 put("revision", revision)
                 put("confirm", confirm)
-                if (settings != null) put("settings", Json.encodeToJsonElement(settings))
+                if (settings != null) put("settings", Json { encodeDefaults = true }.encodeToJsonElement(settings))
             }
             val file = File.createTempFile("guestctl-", ".bin", app.cacheDir)
             try {
@@ -115,7 +133,7 @@ internal class GuestController(context: Context, private val guest: Droidspaces.
                     chmod 700 "$tool"
                     "$tool" $${RunCommand.quote(json.toString())}
                 """.trimIndent()
-                val output = rootCommand(guard + script, if (action in listOf("restore", "backup")) 1_800_000 else 45_000)
+                val output = rootCommand(guard + script, if (action in listOf("restore", "backup", "convert", "rollback")) 1_800_000 else 45_000)
                 val response = Json.parseToJsonElement(output).jsonObject
                 response["error"]?.let { throw OptionFailure(it.jsonPrimitive.content) }
                 response
