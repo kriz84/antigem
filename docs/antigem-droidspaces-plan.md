@@ -199,6 +199,17 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 4. Für sparse Images eine lokale Sicherung und Wiederherstellung mit Integritätsprüfung umsetzen. Das Gastdateisystem getrennt von externen Freigaben und der Konfiguration sichern. Erst nach vollständiger Prüfung atomar ersetzen. Verzeichnisinstallationen erhalten keine Image-Aktionen.
 5. In einem entbehrlichen Gast Konfiguration, Zugriffsrechte, Neustart, geänderte Testdatei, Rücksicherung und Fehlerfälle prüfen. Die echten Installationen bleiben unangetastet. Portabler Export, weitere Netzmodi, Dienstverwaltung und Desktop folgen getrennt nach ihrem Funktionstest.
 
+### systemd-Dienste ab 20.12.2026
+
+1. Nur für einen laufenden, verwalteten Gast mit passendem Konto und systemd als PID 1 den Eintrag in den Containeroptionen zeigen. Die Chroot-Pfade von `ChrootManager` und `chrootctl.sh` verwalten Mounts und Prozesse separat. Es gibt keinen Rückfall auf das Chroot.
+2. Als normales Gastkonto installierte Dienstdateien mit geladenen Einheiten zusammenführen. Laufzustand und Autostart getrennt filtern. Die Detailansicht fragt nur ausgewählte Eigenschaften und Abhängigkeiten ab.
+3. Änderungen und das Journal jeweils für einen einzelnen Dienst bestätigen. Profil, Projekte, Gast-PID, Konto, Dienst und Zustand erneut prüfen. Das Passwort ausschließlich im privaten Terminal des Gasts eingeben. Nach dem Schließen den Zustand neu einlesen.
+4. Im separaten Debian-Testgast einen entbehrlichen Dienst für Start, Stopp, Neustart, Autostart, Protokoll und Abbruch verwenden. Die Oberfläche mit Testdaten auf einem virtuellen Bildschirm prüfen. Den Testgast und die Test-App anschließend entfernen.
+
+### Nächster eigener Schritt – Containertyp wechseln
+
+Der Wechsel zwischen unprivilegiertem und privilegiertem Betrieb hat nach der Dienstverwaltung Priorität. Dazu die Konvertierung im Droidspaces-Dev-Zweig, die Wiederaufnahme bei Abbruch und die geänderten UID/GID-Zuordnungen untersuchen. Vor jedem Wechsel eine geprüfte Sicherung und einen Rückweg vorsehen. Der gemeinsame Projektordner muss außerhalb der Eigentümerumstellung bleiben. Beide Richtungen separat mit Testdaten prüfen. Eine Änderung am bestehenden Gast erfordert die ausdrückliche Auswahl und Bestätigung in der App.
+
 **Verbleibende Unterschiede zur Droidspaces-App und zur Chroot-Verwaltung**
 
 | Bereich | Bisher verfügbar | Weiterer Prüfschritt |

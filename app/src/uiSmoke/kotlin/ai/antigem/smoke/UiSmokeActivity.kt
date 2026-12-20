@@ -7,6 +7,7 @@ import ai.antigem.data.local.LinuxRuntime
 import ai.antigem.data.local.droidspaces.*
 import ai.antigem.ui.settings.GuestToolsDialog
 import ai.antigem.ui.components.GuestOptionsPanel
+import ai.antigem.ui.components.GuestServicePanel
 import ai.antigem.ui.settings.PackageTargets
 import ai.antigem.ui.settings.LinuxPackagesDialog
 import ai.antigem.data.local.chroot.ChrootInstall
@@ -132,7 +133,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                     }, { action, before, edit, _ ->
                         if (action == GuestAction.SAVE) snapshot = before.copy(settings = edit)
                         result = "UI test · $action"
-                    }, home)
+                    }, home, services = { close -> ServicePreview(close) })
                 }
                 "Packages" -> {
                     val local = ChrootInstall("/data/local/antigem/ubuntu-26.04", "Ubuntu 26.04", "Ubuntu",
@@ -206,4 +207,32 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
             }
         }
     }
+}
+
+/** Fixture only. No real service, journal or terminal is touched by the preview APK. */
+@Composable
+private fun ServicePreview(onClose: () -> Unit) {
+    var docker by remember { mutableStateOf(ServiceUnit("docker.service", "enabled", "loaded", "active",
+        "running", "Docker Application Container Engine")) }
+    GuestServicePanel("debian@debian-13 · PID 555", {
+        listOf(ServiceUnit("sample.service", "disabled", "loaded", "failed", "failed", "Failed sample"),
+            docker, ServiceUnit("containerd.service", "enabled", "loaded", "active", "running", "Container runtime"),
+            ServiceUnit("apt-daily.service", "static", "loaded", "active", "exited", "Daily package check"),
+            ServiceUnit("ssh.service", "masked", "masked", "inactive", "dead", "OpenBSD Secure Shell server"),
+            ServiceUnit("serial-getty@.service", "disabled"))
+    }, { row ->
+        ServiceInfo(row, mapOf("CanStart" to "yes", "CanStop" to "yes", "CanReload" to "yes",
+            "FragmentPath" to "/usr/lib/systemd/system/" + row.name, "Requires" to "sysinit.target") +
+            if (row.running) mapOf("MainPID" to "123", "MemoryCurrent" to "63112644",
+                "Result" to "success", "Restart" to "always") else emptyMap())
+    }, { info, action, _ ->
+        if (info.unit == docker) docker = when (action) {
+            ServiceAction.ENABLE -> docker.copy(file = "enabled")
+            ServiceAction.DISABLE -> docker.copy(file = "disabled")
+            ServiceAction.STOP -> docker.copy(active = "inactive", sub = "dead")
+            ServiceAction.START -> docker.copy(active = "active", sub = "running")
+            else -> docker
+        }
+        null
+    }, onClose)
 }

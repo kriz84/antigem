@@ -504,12 +504,13 @@ internal fun DroidspacesDialog(
 }
 
 @Composable
-internal fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null, tools: Boolean = false, onClose: () -> Unit) {
+internal fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null, tools: Boolean = false,
+                          serviceTitle: String? = null, onClose: () -> Unit) {
     val t = L.droidspaces
     val exited by session.isExited.collectAsState()
     var abort by remember { mutableStateOf(false) }
     fun close() {
-        if (packageGuest != null && !exited) abort = true else onClose()
+        if ((packageGuest != null || serviceTitle != null) && !exited) abort = true else onClose()
     }
     DisposableEffect(session) { onDispose { if (!tools) session.close() } }
     Dialog(onDismissRequest = ::close, properties = DialogProperties(
@@ -524,11 +525,14 @@ internal fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null
         Surface(Modifier.fillMaxWidth(.96f).fillMaxHeight(.9f), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (tools) packageGuest.orEmpty() else if (packageGuest != null) "${t.packages} · $packageGuest" else t.sudoSetup,
+                    Text(serviceTitle ?: if (tools) packageGuest.orEmpty() else if (packageGuest != null) "${t.packages} · $packageGuest" else t.sudoSetup,
                         Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = ::close) { Text(if (exited) L.common.close else L.common.cancel) }
                 }
                 Text(when {
+                    serviceTitle != null && !exited -> t.svcSudo
+                    serviceTitle != null && session.terminalSession.exitStatus == 0 -> t.svcTerminalDone
+                    serviceTitle != null -> t.svcTerminalFailed
                     tools && !exited -> t.toolPrompt
                     tools && session.terminalSession.exitStatus == 0 -> t.toolDone
                     tools -> t.toolFailed
@@ -547,7 +551,8 @@ internal fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null
         }
     }
     if (abort && !exited) AlertDialog(onDismissRequest = { abort = false },
-        title = { Text(t.packages) }, text = { Text(if (tools) t.toolAbort else t.aptAbort) },
+        title = { Text(serviceTitle ?: t.packages) },
+        text = { Text(if (serviceTitle != null) t.svcAbort else if (tools) t.toolAbort else t.aptAbort) },
         confirmButton = { TextButton(onClick = onClose) { Text(L.common.stop) } },
         dismissButton = { TextButton(onClick = { abort = false }) { Text(L.common.cancel) } })
 }

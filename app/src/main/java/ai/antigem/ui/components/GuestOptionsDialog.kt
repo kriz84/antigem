@@ -35,9 +35,15 @@ internal fun GuestOptionsDialog(
 ) {
     val context = LocalContext.current
     val controller = remember(context, guest, share) { GuestController(context, guest, share) }
+    val services = remember(guest, details, share) {
+        if (details != null && details.container == guest && share != null &&
+            Droidspaces.setupAccount(details, share) != null) GuestServices(details, share) else null
+    }
     GuestOptionsPanel(guest, share?.source, { controller.inspect() }, { opts ->
         if (details == null) null else Droidspaces().vitals(details, share, opts)
-    }, controller::apply, onClose)
+    }, controller::apply, onClose, services = if (services == null) null else { close ->
+        GuestServicesDialog(services, close)
+    })
 }
 
 private enum class Section { HOME, SYSTEM, FOLDERS, STORAGE, PROCESSES }
@@ -49,11 +55,13 @@ internal fun GuestOptionsPanel(
     inspect: suspend () -> GuestOptions,
     observe: suspend (GuestOptions) -> GuestVitals?,
     apply: suspend (GuestAction, GuestOptions, GuestSettings, String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    services: (@Composable (close: () -> Unit) -> Unit)? = null
 ) {
     val t = L.droidspaces
     val scope = rememberCoroutineScope()
     var section by remember { mutableStateOf(Section.HOME) }
+    var showServices by remember(guest) { mutableStateOf(false) }
     var state by remember { mutableStateOf<GuestOptions?>(null) }
     var live by remember { mutableStateOf<GuestVitals?>(null) }
     var pending by remember { mutableStateOf<GuestAction?>(null) }
@@ -135,6 +143,10 @@ internal fun GuestOptionsPanel(
     }
 
     LaunchedEffect(guest) { update() }
+    if (showServices && running && services != null) {
+        services { showServices = false; update() }
+        return
+    }
     val current = state
     val edit = draft
     val action = pending
@@ -177,7 +189,8 @@ internal fun GuestOptionsPanel(
                         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             when (section) {
-                                Section.HOME -> OptionsOverview(guest, current, live, ::navigate)
+                                Section.HOME -> OptionsOverview(guest, current, live, ::navigate,
+                                    if (running && services != null) ({ showServices = true }) else null)
                                 Section.SYSTEM -> SystemOptions(current, edit, running) { draft = it }
                                 Section.FOLDERS -> FolderOptions(current, edit, running, projects,
                                     "/home/${guest.managed?.id}/projects", live) { draft = it }
@@ -202,7 +215,8 @@ internal fun GuestOptionsPanel(
 }
 
 @Composable
-private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, live: GuestVitals?, navigate: (Section) -> Unit) {
+private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, live: GuestVitals?,
+                            navigate: (Section) -> Unit, openServices: (() -> Unit)?) {
     val t = L.droidspaces
     val settings = state.settings
     val running = guest.pid != null
@@ -229,6 +243,7 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
             }
         }
     }
+    if (openServices != null) MenuRow(Icons.Outlined.Settings, t.svcTitle, t.svcHint, openServices)
     MenuRow(Icons.Outlined.Tune, t.optSystem, settings.hostname) { navigate(Section.SYSTEM) }
     MenuRow(Icons.Outlined.Folder, t.optFolders, (listOf("~/projects") +
         settings.shares.map { GuestSettings.mount(it) }).joinToString(" · ")) { navigate(Section.FOLDERS) }
