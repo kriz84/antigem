@@ -26,7 +26,7 @@ internal data class GuestSettings(
     val hostname: String, val dns: String, val memoryMiB: Long, val shares: List<String>,
     val network: String = "nat", val disableIpv6: Boolean = false,
     val natIp: String = "", val forwards: List<PortForward> = emptyList(),
-    val limits: ResourceLimits = ResourceLimits()
+    val limits: ResourceLimits = ResourceLimits(), val mounts: List<GuestMount> = emptyList()
 ) {
     fun withMemory(value: Long) = copy(memoryMiB = value,
         limits = if (value == 0L) limits.copy(allowSwap = false) else limits)
@@ -54,7 +54,7 @@ internal data class GuestSettings(
                 initial.settings.network == "nat" && !initial.settings.disableIpv6) &&
             (memoryMiB == initial.settings.memoryMiB || memoryMiB == 0L ||
                 initial.hasMemory && memoryMiB in 256L..65536L) &&
-            limits.valid(initial, memoryMiB) &&
+            limits.valid(initial, memoryMiB) && validMounts(initial) &&
             shares.all { it in folders && it in initial.available } && shares.distinct() == shares &&
             ("sdcard" !in shares || shares.size == 1)
 
@@ -92,10 +92,13 @@ internal data class GuestOptions(
     val canConvert: Boolean = false, val typeCopy: String = "", val copySize: Long = 0,
     val copyBackup: Boolean = false, val canNetwork: Boolean = false, val hasIpv6: Boolean = false,
     val previousForwards: List<PortForward> = emptyList(),
-    val resources: ResourceCaps = ResourceCaps()
+    val resources: ResourceCaps = ResourceCaps(),
+    val canMapOwner: Boolean = false, val missingMounts: List<String> = emptyList(),
+    val previousMounts: List<GuestMount> = emptyList()
 ) {
     fun needsName(action: GuestAction, draft: GuestSettings = settings) = when (action) {
-        GuestAction.SAVE -> draft.forwards.any { it !in settings.forwards }
+        GuestAction.SAVE -> draft.forwards.any { it !in settings.forwards } ||
+            draft.mounts.any { !it.readOnly && it !in settings.mounts }
         GuestAction.BACKUP -> saved > 0
         else -> true
     }

@@ -138,17 +138,21 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                     val running = page == "Live"
                     val guest = Droidspaces.Container("debian-13", if (running) 555 else null, profile = GuestSystem.TRIXIE)
                     var snapshot by remember {
-                        mutableStateOf(GuestOptions("sample", GuestSettings("debian-13", "", 1024, listOf("sdcard"),
+                        mutableStateOf(GuestOptions("sample", GuestSettings("debian-13", "", 1024, if (running) emptyList() else listOf("sdcard"),
+                            mounts = if (running) listOf(GuestMount("/storage/emulated/0/Download/My Music",
+                                "/mnt/My Music", owner = 1000), GuestMount("/storage/emulated/0/Documents",
+                                "/media/share", readOnly = false)) else emptyList(),
                             limits = ResourceLimits(listOf(0, 1, 3)),
                             natIp = "172.29.2.15", forwards = if (running) listOf(PortForward(8080, 80, "tcp")) else emptyList()),
                             true, GuestSettings.folders, true, 64L shl 30, 2L shl 30, 130L shl 30,
                             1L shl 30, 1797606000L, canConvert = true, canNetwork = true, hasIpv6 = true,
-                            resources = ResourceCaps(cores, pinning = true, swap = true, quota = !running, pids = !running)))
+                            canMapOwner = true, resources = ResourceCaps(cores, pinning = true, swap = true, quota = !running, pids = !running)))
                     }
                     GuestOptionsPanel(guest, "/home/ubuntu/projects", { snapshot }, {
                         if (!running) null else GuestVitals("15m 20s", "172.29.2.15", 22440, 1048576, 3,
-                            64000000, 60000000, "running", mapOf("/home/debian/projects" to "rw", "/sdcard" to "ro"),
-                            listOf("1 systemd", "55 systemd-logind"), activeCores = "0-1,3", swapAllowed = false)
+                            64000000, 60000000, "running", mapOf("/home/debian/projects" to "rw", "/mnt/My Music" to "ro", "/media/share" to "rw"),
+                            listOf("1 systemd", "55 systemd-logind"), activeCores = "0-1,3", swapAllowed = false,
+                            owners = mapOf("/mnt/My Music" to 65534, "/media/share" to 65534))
                     }, { action, before, edit, _ ->
                         snapshot = when (action) {
                             GuestAction.SAVE -> before.copy(settings = edit)

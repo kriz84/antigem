@@ -93,6 +93,11 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Offer CPU time in half-core steps and a process and thread limit where the kernel supports them. Enforce device capabilities, valid ranges and core IDs in both the editor and the root helper. Preserve existing settings during unrelated edits and container type changes.
 - Show configured and active limits separately for running guests. Highlight differences reported by the engine and explain unavailable controls. Update English, German and the pinned language pack for Gitea builds.
 - Test core selection, swap, privilege conversion, rollback and removal of limits on a disposable systemd guest. Document the remaining bind mount, NAT and gateway options from the Droidspaces installer.
+- Choose local phone or SD card folders in the Droidspaces setup wizard and in the stopped guest editor. Add, change or remove bind mounts under /mnt, /media or /srv without changing the shared projects directory. Show any preset replaced by a narrower share.
+- Default new folder mounts to read-only. Require the guest name for new write access. Validate real source directories, mount destinations, overlap and owner mapping in the Android app and guest helper. Block launch with a missing source and allow offline removal.
+- Keep custom folders during privilege changes. Remove owner mappings when switching to privileged and restore them with the original copy. Accept both the explicit and compact forms written by the Droidspaces engine after startup.
+- Show actual access and owner UID from the guest account, including a warning if Android ignores an owner mapping. Update English, German and the pinned language pack for Gitea.
+- Test Android file reads, write protection and writes with a disposable Ubuntu guest, before and after a type change and rollback. Cover missing sources, invalid paths, conflicting shares and removal without loss of files.
 
 ## 2.0.9-beta.7
 

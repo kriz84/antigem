@@ -228,8 +228,9 @@ private fun ConfigPage(target: SetupTarget, system: GuestSystem, draft: GuestSet
         }
     }
     SetupGroup(Icons.Outlined.Folder, t.optFolders) {
-        ExpandRow(t.setupProject, "/home/${system.id}/projects", folders) { folders = !folders }
-        if (folders) FolderOptions(limits, edit, false, target.share.source, "/home/${system.id}/projects",
+        val expanded = folders || !edit.validMounts(limits)
+        ExpandRow(t.setupProject, "/home/${system.id}/projects", expanded) { folders = !folders }
+        if (expanded) FolderOptions(limits, edit, false, target.share.source, "/home/${system.id}/projects",
             null, installing = true, change = change)
         else Text(edit.shareLabel(), style = MaterialTheme.typography.bodyMedium)
     }
@@ -301,8 +302,10 @@ private fun DiskPage(target: SetupTarget, draft: GuestSetup, space: Boolean, cha
 
 private fun GuestSettings.shareLabel(): String {
     val t = L.droidspaces
-    return if (shares.isEmpty()) t.optNoFolders else
+    val preset = if (shares.isEmpty()) "" else
         "${t.optReadOnly} · " + shares.joinToString(", ") { GuestSettings.mount(it) }
+    val custom = if (mounts.isEmpty()) "" else "${t.mountTitle} · ${mounts.size}"
+    return listOf(preset, custom).filter { it.isNotEmpty() }.joinToString("\n").ifBlank { t.optNoFolders }
 }
 
 @Composable
@@ -338,13 +341,18 @@ private fun ReviewPage(image: RootfsImage, target: SetupTarget, draft: GuestSetu
         ReviewField(t.setupProject, "${target.share.source}\n→ /home/${image.system.id}/projects")
         Text(t.optProjectHint, style = MaterialTheme.typography.bodySmall)
         ReviewField(t.optFolders, settings.shareLabel())
+        settings.mounts.forEach { MountDescription(it) }
+        if (settings.mounts.any { !it.readOnly }) Text(t.mountWriteHint, color = MaterialTheme.colorScheme.error)
         ReviewField(t.setupStartup, t.setupOnDemand)
     }
     if (settings.forwards.isNotEmpty()) SetupGroup(Icons.Outlined.Public, t.optPorts) {
         Text(t.optPortDirection)
         settings.forwards.forEach { Text(it.label, style = MaterialTheme.typography.titleSmall) }
         PortWarning()
-        Text(t.setupPortsConfirm)
+    }
+    if (draft.needsConfirmation) SetupGroup(Icons.Outlined.Security, t.optConfirmName) {
+        if (settings.forwards.isNotEmpty()) Text(t.setupPortsConfirm)
+        if (settings.mounts.any { !it.readOnly }) Text(t.mountConfirm)
         OutlinedTextField(draft.confirmation, confirm, label = { Text(t.optConfirmName) },
             supportingText = { Text(draft.name) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             isError = draft.confirmation.isNotEmpty() && draft.confirmation != draft.name)

@@ -9,7 +9,8 @@ internal data class GuestVitals(
     val diskKb: Long?, val freeKb: Long?, val initState: String?, val access: Map<String, String>,
     val processes: List<String>,
     val activeCores: String? = null, val swapAllowed: Boolean? = null,
-    val cpuBudget: Double? = null, val taskLimit: Long? = null
+    val cpuBudget: Double? = null, val taskLimit: Long? = null,
+    val owners: Map<String, Int> = emptyMap()
 ) {
     /** Missing fields are unknown. Do not flag them as a conflicting kernel limit. */
     fun differsFrom(saved: GuestSettings): Boolean =
@@ -27,21 +28,23 @@ internal data class GuestVitals(
             val paths = listOf("/home/${user.name}/projects") + options.settings.shares.map {
                 require(it in GuestSettings.folders)
                 GuestSettings.mount(it)
-            }
+            } + options.settings.mounts.map { require(GuestMount.validTarget(it.target)); it.target }
             val script = $$"""
                 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
                 [ "$(id -u)" = '$${user.uid}' ] && [ "$(cat /proc/1/comm)" = systemd ] || exit 45
                 df -kP / | awk 'NR==2 {print "disk",$2,$4}'
                 printf 'init %s\n' "$(systemctl is-system-running 2>/dev/null)"
-                for p in $${paths.joinToString(" ")}; do
+                mounted=$(awk '{print $5}' /proc/self/mountinfo | sed 's/\\040/ /g')
+                for p in $${paths.joinToString(" ") { RunCommand.quote(it) }}; do
                     mode=absent
-                    if grep -Fq " $p " /proc/self/mountinfo; then
+                    if printf '%s\n' "$mounted" | grep -Fxq -- "$p"; then
+                        owner=$(stat -c %u -- "$p" 2>/dev/null) && printf 'owner %s %s\n' "$owner" "$p"
                         mode=denied
                         if [ -x "$p" ] && ls -A -- "$p" >/dev/null 2>&1; then
                             if [ -w "$p" ]; then mode=rw; else mode=ro; fi
                         fi
                     fi
-                    echo "access $p $mode"
+                    printf 'access %s %s\n' "$p" "$mode"
                 done
                 ps -e -o pid=,comm= 2>/dev/null | head -n 100 | sed 's/^/pid /'
             """.trimIndent()
@@ -58,8 +61,14 @@ internal data class GuestVitals(
             val init = rows.firstOrNull { it.startsWith("init ") }?.substringAfter(' ')
                 ?.takeIf { it.matches(Regex("[a-z-]{1,24}")) }
             val permissions = rows.filter { it.startsWith("access ") }.mapNotNull { line ->
-                val parts = line.split(' ')
-                if (parts.size == 3 && parts[2] in listOf("ro", "rw", "denied", "absent")) parts[1] to parts[2] else null
+                val mode = line.substringAfterLast(' ')
+                val path = line.removePrefix("access ").substringBeforeLast(' ')
+                if (path.startsWith('/') && mode in listOf("ro", "rw", "denied", "absent")) path to mode else null
+            }.toMap()
+            val owners = rows.filter { it.startsWith("owner ") }.mapNotNull { line ->
+                val parts = line.split(' ', limit = 3)
+                if (parts.size != 3 || !parts[2].startsWith('/')) null
+                else parts[1].toIntOrNull()?.takeIf { it >= 0 }?.let { parts[2] to it }
             }.toMap()
             val proc = rows.filter { it.startsWith("pid ") }.take(100)
                 .map { it.drop(4).trim().take(32) }.filter { it.matches(Regex("[0-9]+ +[ -~]+")) }
@@ -84,6 +93,7 @@ internal data class GuestVitals(
                     quota != null && quota > 0 && period != null && period > 0 -> quota.toDouble() / period
                     else -> null
                 },
+                owners = owners,
                 taskLimit = info["pids_limit"]?.jsonPrimitive?.longOrNull?.takeIf { it >= 0 }
             )
         }

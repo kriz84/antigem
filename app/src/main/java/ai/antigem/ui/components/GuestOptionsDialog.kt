@@ -123,6 +123,7 @@ internal fun GuestOptionsPanel(
                     "address" -> t.optAddressTaken
                     "port" -> t.optPortTaken
                     "network" -> t.optNetworkUnknown
+                    "mount" -> t.mountFailure
                     "invalid" -> t.optInvalid
                     "changed" -> t.changed
                     "damaged" -> t.optDamaged
@@ -290,7 +291,7 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
         else -> state.typeLabel()
     }) { navigate(Section.TYPE) }
     MenuRow(Icons.Outlined.Folder, t.optFolders, (listOf("~/projects") +
-        settings.shares.map { GuestSettings.mount(it) }).joinToString(" · ")) { navigate(Section.FOLDERS) }
+        settings.shares.map { GuestSettings.mount(it) } + settings.mounts.map { it.target }).joinToString(" · ")) { navigate(Section.FOLDERS) }
     MenuRow(Icons.Outlined.Backup, t.optBackup, if (state.image == 0L) t.diskSize
         else "${t.optUsage} · ${storage(state.allocated)}") { navigate(Section.STORAGE) }
     if (running) MenuRow(Icons.Outlined.Memory, t.optProcesses, "PID · systemd") { navigate(Section.PROCESSES) }
@@ -434,33 +435,36 @@ internal fun FolderOptions(
     HorizontalDivider()
     Text("Android · ${t.optReadOnly}", style = MaterialTheme.typography.titleMedium)
     Text(t.optAndroidHint, style = MaterialTheme.typography.bodySmall)
-    if (edit.shares.isEmpty()) Text(t.optNoFolders)
+    if (edit.shares.isEmpty() && edit.mounts.isEmpty()) Text(t.optNoFolders)
     for (folder in GuestSettings.folders) {
         val checked = folder in edit.shares
         val path = GuestSettings.mount(folder)
         val available = folder in state.available
+        val overlaps = edit.mounts.any { it.conflictsWith(folder) }
         if (!checked && (!available || running)) continue
         if (running) {
             Text(path, style = MaterialTheme.typography.titleSmall)
             Access(live, path)
         } else {
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                .toggleable(checked, role = Role.Checkbox) { change(edit.withFolder(folder, it)) },
+                .toggleable(checked, enabled = !overlaps, role = Role.Checkbox) { change(edit.withFolder(folder, it)) },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Checkbox(checked, onCheckedChange = null)
+                Checkbox(checked, onCheckedChange = null, enabled = !overlaps)
                 Column(Modifier.weight(1f)) {
                     Text(path)
                     Text(if (folder == "sdcard") "/storage/emulated/0" else "/storage/emulated/0/$folder",
                         style = MaterialTheme.typography.bodySmall)
+                    if (overlaps) Text(t.mountPresetConflict, style = MaterialTheme.typography.bodySmall)
                     if (!available) Text(t.optUnavailable, color = MaterialTheme.colorScheme.error)
                 }
             }
         }
     }
+    if (!running || edit.mounts.isNotEmpty()) CustomMounts(state, edit, running, live, change)
 }
 
 @Composable
-private fun Access(live: GuestVitals?, path: String) {
+internal fun Access(live: GuestVitals?, path: String) {
     val t = L.droidspaces
     val value = when (live?.access?.get(path)) {
         "rw" -> t.optReadWrite
@@ -541,13 +545,20 @@ private fun ConfirmOptions(
                         Text(t.optPortDirection)
                         for (rule in state.settings.forwards - edit.forwards) Text("−  ${rule.label}")
                         for (rule in edit.forwards - state.settings.forwards) Text("+  ${rule.label}")
-                        if (state.needsName(action, edit)) PortWarning()
+                        if (edit.forwards.any { it !in state.settings.forwards }) PortWarning()
                     }
                     if (edit.hostname != state.settings.hostname) Text("${t.optHostname} · ${edit.hostname}")
                     if (edit.dns != state.settings.dns) Text("DNS · ${edit.dns.ifBlank { t.optDefault }}")
                     ResourceReview(edit, state.settings)
-                    if (edit.shares != state.settings.shares)
-                        Text(edit.shares.joinToString("\n") { GuestSettings.mount(it) }.ifBlank { t.optNoFolders })
+                    for (id in state.settings.shares - edit.shares.toSet()) Text("−  ${GuestSettings.mount(id)}")
+                    for (id in edit.shares - state.settings.shares.toSet()) Text("+  ${GuestSettings.mount(id)}")
+                    for (m in state.settings.mounts - edit.mounts.toSet()) MountDescription(m, "−  ")
+                    val added = edit.mounts - state.settings.mounts.toSet()
+                    for (m in added) MountDescription(m, "+  ")
+                    if (added.any { !it.readOnly }) {
+                        Text(t.mountWriteHint, color = MaterialTheme.colorScheme.error)
+                        Text(t.mountConfirm)
+                    }
                 }
                 GuestAction.BACKUP -> Text(if (state.saved > 0L) t.optOverwrite else t.optBackupHint)
                 GuestAction.RESTORE -> Text(t.optRestoreHint)
@@ -557,10 +568,16 @@ private fun ConfirmOptions(
                     else Text(t.optTypePrivate)
                     Text(t.optTypeAccount)
                     Text(t.optTypeSave)
+                    if (state.settings.mounts.any { it.owner != null }) Text(t.mountTypeHint)
+                    for (m in state.settings.mounts.filterNot { it.readOnly }) MountDescription(m)
                 }
                 GuestAction.ROLLBACK -> {
                     if (state.isolated) Text(t.optTypeShared, color = MaterialTheme.colorScheme.error)
                     Text(t.optRollbackHint)
+                    if (state.previousMounts.isNotEmpty()) {
+                        Text(t.mountWriteHint, color = MaterialTheme.colorScheme.error)
+                        for (m in state.previousMounts) MountDescription(m)
+                    }
                     if (state.previousForwards.isNotEmpty()) {
                         Text(t.optPortDirection)
                         for (rule in state.previousForwards) Text(rule.label)

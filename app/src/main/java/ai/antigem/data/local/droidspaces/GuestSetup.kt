@@ -25,7 +25,7 @@ internal data class SetupTarget(val share: ProjectsShare, val checks: EngineChec
         revision = "", settings = GuestSettings("", "", 0, emptyList(), disableIpv6 = !hasIPv6),
         hasMemory = "memory_limit" in checks.passed, available = storage.available,
         isolated = isolated, image = 0, allocated = 0, free = storage.free, backup = 0, saved = 0,
-        canNetwork = checks.nat, hasIpv6 = hasIPv6,
+        canNetwork = checks.nat, hasIpv6 = hasIPv6, canMapOwner = isolated && checks.mapping,
         resources = ResourceCaps(storage.online, pinning = "cpu_pinning" in checks.passed,
             swap = "swap_limit" in checks.passed && "memory_limit" in checks.passed,
             quota = "cpu_limit" in checks.passed, pids = "pids_limit" in checks.passed)
@@ -52,10 +52,11 @@ internal data class GuestSetup(
     fun validStorage(target: SetupTarget) = !sparse || target.checks.image && size in imageRange
     fun validConfig(target: SetupTarget) = effective.valid(target.limits(!privileged)) &&
         (settings.network == "nat" || settings.dns.isEmpty())
+    val needsConfirmation get() = settings.forwards.isNotEmpty() || settings.mounts.any { !it.readOnly }
     fun ready(target: SetupTarget, image: RootfsImage, installed: Set<String>) =
         image.supported && (image.source in RootfsSource.defaults || trusted) && validIdentity &&
             installed.none { it.equals(name, true) } && validType(target) && validStorage(target) &&
-            validConfig(target) && (settings.forwards.isEmpty() || confirmation == name)
+            validConfig(target) && (!needsConfirmation || confirmation == name)
 
     fun request(system: GuestSystem) = buildJsonObject {
         put("action", "install")
