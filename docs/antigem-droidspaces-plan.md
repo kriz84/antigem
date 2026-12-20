@@ -12,7 +12,7 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 |---|---|---|
 | 1 · Engine | Eigene Binary, BusyBox und optionaler Boot-Dienst | Start nach einem Neustart isoliert testen. Den neueren Stand der Engine getrennt vom laufenden Dienst erproben. |
 | 2 · Umgebung | Chroot, Termux, Gast-Workspace und getrennte Terminalfenster | Eigenständige Gast-Chats mit Anmeldung, Verlauf und Dienstzugriff. |
-| 3 · Installation | Ubuntu 22.04, 24.04 und 26.04, Debian 12 und 13, zwei Standardquellen, eigene Kataloge und schreibbares `~/projects` | Weitere Distributionen brauchen passende Konto-, Init- und Paketprofile. |
+| 3 · Installation | Ubuntu 22.04, 24.04 und 26.04, Debian 12 und 13, gemeinsamer Installationsassistent, zwei Standardquellen, eigene Kataloge und schreibbares `~/projects` | Weitere Distributionen brauchen passende Konto-, Init- und Paketprofile. |
 | 4 · Betrieb | Start, Stopp, Neustart, interaktive Shells, sudo und Prüfung der Projektfreigabe | Beim Beenden auch laufende Builds und betroffene Dienste anzeigen. |
 | 5 · IDE und Agenten | Gast-Bridge, Editor, Git, Dateien, Run und CLI-Agenten | Die Arbeitsumgebung für neue Gast-Chats mit Schritt 2 verbinden. Bestehende Chats behalten ihr Ziel. |
 | 6 · Werkzeuge | Zentrale Paketauswahl, Versionen und Installation pro Ziel | Android-Projekt vollständig im Gast bauen, danach NDK/CMake, Flutter und React Native prüfen. Dauerhafte PATH-Änderungen an das Gastkonto binden. |
@@ -22,12 +22,15 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 ### Empfohlene nächste Schritte
 
-1. **[Installationsassistent](#installationsassistent).** Die Auswahl eines Systems mit der Konfiguration, Speicherwahl und überprüfbaren Gesamtsicht vor der Installation verbinden.
-2. **Ressourcen pro Gast.** Das vorhandene RAM-Limit mit der Kernauswahl und der Swap-Option bei gesetztem RAM-Limit zusammenführen. Der aktuelle Gerätecheck meldet die Kerne 0 bis 7 online, `cpu_pinning=1` und `swap_limit=1`. Für `cpu_limit=0` und `pids_limit=0` den Grund für deaktivierte Optionen anzeigen. Die Kernauswahl bestimmt, wo der Gast laufen darf. Sie begrenzt seine CPU-Zeit nicht. Vor der Freigabe in einem eigenen Gast die wirksamen Werte nach dem Start, nach dem Zurücksetzen und nach einem Typwechsel prüfen.
-3. **Freigaben und portable Sicherung.** Zusätzliche Quellordner, Gastziele und Lese- oder Schreibzugriff einzeln prüfen. Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
-4. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
+1. **Ressourcen pro Gast.** Das vorhandene RAM-Limit mit der Kernauswahl und der Swap-Option bei gesetztem RAM-Limit zusammenführen. Der aktuelle Gerätecheck meldet die Kerne 0 bis 7 online, `cpu_pinning=1` und `swap_limit=1`. Für `cpu_limit=0` und `pids_limit=0` den Grund für deaktivierte Optionen anzeigen. Die Kernauswahl bestimmt, wo der Gast laufen darf. Sie begrenzt seine CPU-Zeit nicht. Vor der Freigabe in einem eigenen Gast die wirksamen Werte nach dem Start, nach dem Zurücksetzen und nach einem Typwechsel prüfen.
+2. **Freigaben und portable Sicherung.** Zusätzliche Quellordner, Gastziele und Lese- oder Schreibzugriff einzeln prüfen. Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
+3. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
 
 ### Installationsassistent
+
+**Auf `standalone-dev` für Ubuntu und Debian umgesetzt.** [Bedienung](antigem-container-und-pakete.md#einen-weiteren-gast-erstellen) · [Oberfläche](../app/src/main/java/ai/antigem/ui/components/GuestSetupWizard.kt) · [Eingabeprüfung](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestSetup.kt) · [Einrichtung abschließen](../agy_ide_bridge/cmd/guestctl/install.go).
+
+Der Assistent verarbeitet den gewählten Katalogeintrag und übergibt die bestätigten Einstellungen an den Installer des Gastprofils. Vor der Installation werden Kernel, Projektquelle und belegte Namen erneut geprüft. Im privaten Arbeitsverzeichnis prüft `guestctl` dieselben Einstellungen wie beim Bearbeiten. Es prüft Adress- und Portkonflikte unter derselben Sperre wie der Editor und veröffentlicht den Gast in einem Schritt ohne Überschreiben. Fehler vor der Veröffentlichung führen zur Bereinigung des Arbeitsverzeichnisses.
 
 Die fünf Bilder `DS_Container_erstellen_1.jpg` bis `DS_Container_erstellen_5.jpg` vom 20.12.2026 zeigen die Schritte **nach der Auswahl des Archivs**. Der vorhandene AntiGem-Katalog bleibt der Einstieg. Auf jeder Seite bleibt die Schaltfläche für den nächsten Schritt am unteren Rand erreichbar, auch bei geöffneter Tastatur. Zurück erhält die Eingaben. Schließen auf der ersten Seite führt zur bisherigen Katalogsuche zurück. [Referenz für die Navigation](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/navigation/DroidspacesNavigation.kt).
 
@@ -40,6 +43,8 @@ Die fünf Bilder `DS_Container_erstellen_1.jpg` bis `DS_Container_erstellen_5.jp
 | 5 · Installationsübersicht | Archiv, Name, wirksamen Hostnamen, Typ, Netzwerk, Speicher, Zielpfad und geänderte Optionen zusammenfassen. Schreibbare Projektfreigabe und erreichbare Dienste sichtbar machen. Erst auf „Container installieren“ die Auswahl erneut prüfen, das Archiv herunterladen, seine Prüfsumme abgleichen und den Gast einrichten. |
 
 **Prüfung des Ablaufs.** Einen Namen ändern, mit leerem und mit eigenem Hostnamen bis zur Übersicht gehen und zurückblättern. Nach einem Typwechsel alle abhängigen Einstellungen erneut prüfen. Abbruch darf weder eine Installation auslösen noch bestehende Container verändern. Bei einer eigenen Quelle bleibt die Vertrauensbestätigung verpflichtend.
+
+**Verbleibende Unterschiede zur Vorlage.** Die Installation nutzt den internen Speicher. Für externe Systemverzeichnisse erst Dateisystem, Geräteverfügbarkeit beim Start, UID-Zuordnung, Mount-Lebensdauer und die Sicherung prüfen. CPU- und Swap-Steuerung, eigene Init-Programme, Boot-Optionen und GPU-Zugriff bleiben separate Aufgaben.
 
 Die letzte Ansicht zeigt OpenWrt als Beispiel. Ein passendes Gastprofil muss procd, Paketverwaltung, Benutzer und Projektzugriff getrennt von Ubuntu und Debian behandeln. Ein Eintrag im Katalog allein reicht dafür nicht.
 
