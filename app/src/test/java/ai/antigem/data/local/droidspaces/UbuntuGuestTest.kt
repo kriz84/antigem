@@ -27,17 +27,20 @@ class UbuntuGuestTest {
 
     @Test fun installerRunsInItsOwnMountNamespaceAndPassesTheFullShareAsOneArgument() {
         val archive = File("/app/cache/a file's name")
-        val cmd = UbuntuGuest.Install(archive, share, 64).command("echo 'test'")
+        fun install(size: Int, privileged: Boolean = false, source: ProjectsShare = share) =
+            UbuntuGuest.Install(archive, source, GuestSetup(UbuntuGuest.NAME,
+                GuestSettings("", "", 0, emptyList()), privileged, sizeText = size.toString()), RootfsImage.fallback)
+        val cmd = install(64).command("echo 'test'")
         assertTrue(cmd.contains("unshare -m -f -- /system/bin/sh -c"))
         assertTrue(cmd.contains("'/app/cache/a file'\\''s name'"))
         assertTrue(cmd.contains("'${share.source}:/home/ubuntu/projects:rw:owner=1000'"))
         assertTrue(cmd.contains(UbuntuGuest.SHA256))
         assertTrue(cmd.contains("'isolated'"))
-        val privileged = UbuntuGuest.Install(archive, share, 64, true).command("true")
+        val privileged = install(64, true).command("true")
         assertTrue(privileged.contains("'/data/local/antigem/ubuntu-26.04/home/ubuntu/projects:/home/ubuntu/projects:rw' 'privileged'"))
-        assertTrue(runCatching { UbuntuGuest.Install(archive, share.copy(owner = 1000), 64, true) }.isFailure)
-        assertTrue(runCatching { UbuntuGuest.Install(archive, share, -1) }.isFailure)
-        assertTrue(runCatching { UbuntuGuest.Install(archive, share, 99) }.isFailure)
+        assertTrue(runCatching { install(64, true, share.copy(owner = 1000)) }.isFailure)
+        assertTrue(runCatching { install(-1) }.isFailure)
+        assertTrue(runCatching { install(513) }.isFailure)
     }
 
     @Test fun startRequiresTheSameSelectedSourceAndStopRequiresTheSamePid() = runBlocking {

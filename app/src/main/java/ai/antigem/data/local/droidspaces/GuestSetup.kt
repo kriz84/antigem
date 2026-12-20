@@ -1,0 +1,67 @@
+package ai.antigem.data.local.droidspaces
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
+
+@Serializable
+internal data class SetupStorage(val free: Long, val filesystem: String, val available: List<String>)
+
+/** One snapshot for the catalog. The installer obtains a fresh snapshot before download. */
+internal data class SetupTarget(val share: ProjectsShare, val checks: EngineChecks, val storage: SetupStorage) {
+    val canElevate get() = share.owner in 10000..65533
+    val hasIPv6 get() = "ipv6_nat" in checks.passed
+
+    fun initial(system: GuestSystem, installed: Set<String>) = GuestSetup(
+        system.suggestedName(installed), sparse = checks.image,
+        settings = GuestSettings("", "", 0, storage.available.filter { it == "sdcard" }, disableIpv6 = !hasIPv6)
+    )
+
+    fun limits(isolated: Boolean) = GuestOptions(
+        revision = "", settings = GuestSettings("", "", 0, emptyList(), disableIpv6 = !hasIPv6),
+        hasMemory = "memory_limit" in checks.passed, available = storage.available,
+        isolated = isolated, image = 0, allocated = 0, free = storage.free, backup = 0, saved = 0,
+        canNetwork = checks.nat, hasIpv6 = hasIPv6
+    )
+}
+
+/** An uncommitted draft shared by all profiles. Empty hostname follows the container name. */
+@Serializable
+internal data class GuestSetup(
+    val name: String,
+    val settings: GuestSettings,
+    val privileged: Boolean = false,
+    val sparse: Boolean = true,
+    val sizeText: String = "64",
+    val trusted: Boolean = false,
+    val confirmation: String = ""
+) {
+    val effective get() = settings.copy(hostname = settings.hostname.ifEmpty { name })
+    val size get() = if (sparse) sizeText.toIntOrNull() ?: -1 else 0
+    val destination get() = "${Droidspaces.BASE}/Containers/$name"
+    val validIdentity get() = GuestSystem.validName(name) && GuestSettings.host.matches(effective.hostname)
+    fun validType(target: SetupTarget) = target.checks.ubuntuBase &&
+        (if (privileged) target.canElevate else target.checks.ubuntuReady)
+    fun validStorage(target: SetupTarget) = !sparse || target.checks.image && size in imageRange
+    fun validConfig(target: SetupTarget) = effective.valid(target.limits(!privileged)) &&
+        (settings.network == "nat" || settings.dns.isEmpty())
+    fun ready(target: SetupTarget, image: RootfsImage, installed: Set<String>) =
+        image.supported && (image.source in RootfsSource.defaults || trusted) && validIdentity &&
+            installed.none { it.equals(name, true) } && validType(target) && validStorage(target) &&
+            validConfig(target) && (settings.forwards.isEmpty() || confirmation == name)
+
+    fun request(system: GuestSystem) = buildJsonObject {
+        put("action", "install")
+        put("profile", system.key)
+        put("name", name)
+        put("confirm", confirmation)
+        put("settings", settingsJson.encodeToJsonElement(effective))
+    }.toString()
+
+    companion object {
+        val imageRange = 4..512
+        private val settingsJson = Json { encodeDefaults = true }
+    }
+}

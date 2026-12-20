@@ -66,6 +66,12 @@ type report struct {
 
 func main() {
 	unix.Umask(0077)
+	if len(os.Args) == 2 && os.Args[1] == "setup-info" {
+		os.Exit(installExit(setupInfo()))
+	}
+	if len(os.Args) == 4 && os.Args[1] == "publish" {
+		os.Exit(installExit(publish(os.Args[2], os.Args[3])))
+	}
 	if len(os.Args) == 3 && os.Args[1] == "check-network" {
 		switch preflight(os.Args[2]) {
 		case nil:
@@ -328,12 +334,12 @@ func (g *guest) load() error {
 	if err = g.inspectCopy(); err != nil {
 		return err
 	}
-	g.state.Available = []string{}
-	for _, folder := range folders {
-		if available(folder) {
-			g.state.Available = append(g.state.Available, folder)
-		}
-	}
+	g.state.Available = availableFolders()
+	g.probe()
+	return nil
+}
+
+func (g *guest) probe() {
 	if out, e := exec.Command(engine, "--json", "check").Output(); e == nil {
 		var caps map[string]json.RawMessage
 		if json.Unmarshal(out, &caps) == nil {
@@ -344,7 +350,6 @@ func (g *guest) load() error {
 			g.state.HasIPv6 = string(caps["ipv6_nat"]) == "1"
 		}
 	}
-	return nil
 }
 
 // Repeat the state checks after long copies and immediately before publication.

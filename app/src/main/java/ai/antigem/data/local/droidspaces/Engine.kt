@@ -88,23 +88,25 @@ internal class Engine(context: Context) {
     suspend fun check() = execute("probe")
     suspend fun installConfirmedModule() = execute("module")
 
-    suspend fun installGuest(share: ProjectsShare, size: Int, privileged: Boolean, name: String,
-                             image: RootfsImage, progress: suspend (Int) -> Unit) {
-        require(GuestSystem.validName(name) && image.supported)
+    suspend fun setupTarget(status: EngineStatus): SetupTarget = withGuestTool(app) { setup ->
+        val storage = rootCommand(setup + "\"\$tool\" setup-info", 15_000)
+        SetupTarget(requireNotNull(status.projects), requireNotNull(status.checks), Json.decodeFromString(storage))
+    }
+
+    suspend fun installGuest(share: ProjectsShare, setup: GuestSetup, image: RootfsImage,
+                             progress: suspend (Int) -> Unit) {
         val before = check()
-        val checks = before.checks ?: throw Failure(Problem.FAILED)
-        if (before.projects != share || !checks.ubuntuBase ||
-            (if (privileged) share.owner !in 10000..65533 else !checks.ubuntuReady) ||
-            (size != 0 && !checks.image))
-            throw Failure(Problem.WORKSPACE)
-        if (Droidspaces().containers().any { it.name.equals(name, true) }) throw Failure(Problem.CONFLICT)
+        if (before.projects != share || before.checks == null) throw Failure(Problem.WORKSPACE)
+        val target = setupTarget(before)
+        val installed = Droidspaces().containers().map { it.name }.toSet()
+        if (!setup.ready(target, image, installed)) throw Failure(Problem.CONFLICT)
         val file = File.createTempFile("guest-", ".tar.${image.format}", app.cacheDir)
         try {
             UbuntuGuest.download(file, image, progress)
             progress(-1)
             // A configuration change can cancel the screen. Finish publication or cleanup first.
             withContext(NonCancellable) {
-                execute("status", UbuntuGuest.Install(file, share, size, privileged, name, image))
+                execute("status", UbuntuGuest.Install(file, share, setup, image))
             }
         } finally {
             file.delete()
@@ -135,12 +137,12 @@ internal class Engine(context: Context) {
                 val args = listOf(action, digest, staging?.absolutePath.orEmpty(), share?.source.orEmpty(),
                     share?.owner?.toString().orEmpty()).joinToString(" ") { RunCommand.quote(it) }
                 val control = app.assets.open("droidspaces/control.sh").bufferedReader().use { it.readText() }
-                val extra = if (install == null) "" else {
+                val prefix = "set -- $args\n$control\n"
+                val result = if (install == null) rootCommand(prefix, 45_000) else {
                     if (install.share != share) throw Failure(Problem.CHANGED)
                     val script = app.assets.open("droidspaces/ubuntu.sh").bufferedReader().use { it.readText() }
-                    "\n" + install.command(script)
+                    withGuestTool(app) { setup -> rootCommand(prefix + setup + install.command(script), 900_000) }
                 }
-                val result = rootCommand("set -- $args\n$control$extra", if (install != null) 900_000 else 45_000)
                 EngineStatus.parse(result, share, action == "deploy" || action == "probe")
             } finally {
                 staging?.deleteRecursively()

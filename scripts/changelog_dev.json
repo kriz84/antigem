@@ -156,6 +156,9 @@
     "Test the shell destination rows against the terminal menu’s actual width and editor background in the standalone preview. The preview code stays out of the main APK.",
     "Add NAT and ports to managed Droidspaces guests. Show the persisted private IPv4 address, allow a fixed assignment or automatic selection on next boot, and edit up to 32 individual IPv4 TCP or UDP forwarding rules with explicit exposure and guest-name confirmation.",
     "Check overlapping mappings, peer guest reservations and local listeners before applying NAT changes or starting a guest from the container dialog or package center. Show restored ports on container type rollback and require removing mappings before switching offline.",
-    "Include English and German network controls, network validation tests and a stopped and running container preview. Keep the 7.6.0 engine compatible with existing installations."
+    "Include English and German network controls, network validation tests and a stopped and running container preview. Keep the 7.6.0 engine compatible with existing installations.",
+    "Create Ubuntu and Debian containers with a shared five-step wizard. Set an optional hostname and compare privilege levels, review project access and confirm custom sources. Returning to a previous step keeps the draft.",
+    "Choose NAT or offline networking, DNS, IPv6, a guest address, confirmed port forwarding, read-only Android folders and RAM limits before setup. Reuse the container editor’s checks and publish each new guest without replacing an existing one.",
+    "Show internal storage, filesystem, free space and the final installation path. Choose a directory or a growing ext4 image from 4 to 512 GiB. Download and verify the archive only after reviewing the settings. Includes English and German labels."
   ]
 }

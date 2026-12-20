@@ -27,8 +27,8 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun RootfsCatalogDialog(status: EngineStatus, installed: Set<String>, onClose: () -> Unit,
-                                onInstall: (RootfsImage, String, Int, Boolean) -> Unit) {
+internal fun RootfsCatalogDialog(target: SetupTarget, installed: Set<String>, onClose: () -> Unit,
+                                onInstall: (RootfsImage, GuestSetup) -> Unit) {
     val context = LocalContext.current
     val t = L.droidspaces
     val store = remember(context) { RootfsSources(context) }
@@ -50,9 +50,10 @@ internal fun RootfsCatalogDialog(status: EngineStatus, installed: Set<String>, o
         if (active !in updated) active = null
     }
     chosen?.let { image ->
-        UbuntuSetupDialog(status, image, installed, onClose = { chosen = null }) { name, size, privileged ->
-            onInstall(image, name, size, privileged)
+        GuestSetupWizard(target, image, installed, onClose = { chosen = null }) { draft ->
+            onInstall(image, draft)
         }
+        return
     }
     val visible = sources.filter { active == null || active == it }
     val pending = visible.any { !results.containsKey(it) }

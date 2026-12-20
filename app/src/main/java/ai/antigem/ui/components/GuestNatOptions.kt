@@ -18,7 +18,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun NatOptions(state: GuestOptions, edit: GuestSettings, running: Boolean, change: (GuestSettings) -> Unit) {
+internal fun NatOptions(state: GuestOptions, edit: GuestSettings, running: Boolean, installing: Boolean = false, change: (GuestSettings) -> Unit) {
     val t = L.droidspaces
     if (!state.canNetwork || edit.network != "nat") {
         Text(if (!state.canNetwork) t.optNetLocked else t.optNatOff)
@@ -27,7 +27,7 @@ internal fun NatOptions(state: GuestOptions, edit: GuestSettings, running: Boole
 
     var editing by remember { mutableStateOf<Int?>(null) }
     val rules = edit.forwards
-    Text(if (running) t.optOffline else t.optNext, color = MaterialTheme.colorScheme.primary)
+    if (!installing) Text(if (running) t.optOffline else t.optNext, color = MaterialTheme.colorScheme.primary)
     val invalid = !GuestSettings.validNatIp(edit.natIp)
     OutlinedTextField(edit.natIp, { change(edit.copy(natIp = it.trim())) },
         modifier = Modifier.fillMaxWidth(), readOnly = running, singleLine = true,

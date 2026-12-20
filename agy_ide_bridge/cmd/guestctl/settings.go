@@ -42,6 +42,10 @@ func available(folder string) bool {
 }
 
 func (g *guest) parse(share string) error {
+	return g.parseAt(share, g.dir)
+}
+
+func (g *guest) parseAt(share, root string) error {
 	p := strings.Split(strings.TrimSuffix(share, "\n"), "\n")
 	if len(p) != 3 || !strings.HasPrefix(p[0], "/data/") || filepath.Clean(p[0]) != p[0] ||
 		!strings.HasSuffix(p[0], "/projects") || strings.ContainsAny(p[0], ":, \t") || (p[2] != "0" && p[2] != "1") {
@@ -66,7 +70,7 @@ func (g *guest) parse(share string) error {
 	case g.dir + "/rootfs.img":
 		g.state.Image = 1
 	case g.dir + "/rootfs":
-		if fi, e := os.Lstat(g.dir + "/rootfs"); e != nil || !fi.IsDir() {
+		if fi, e := os.Lstat(root + "/rootfs"); e != nil || !fi.IsDir() {
 			return invalid
 		}
 	default:

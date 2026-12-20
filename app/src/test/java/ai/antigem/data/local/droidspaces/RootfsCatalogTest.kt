@@ -6,6 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RootfsCatalogTest {
+    private val draft = GuestSetup("lab", GuestSettings("", "", 0, emptyList()))
     private val source = RootfsSource.official
     private val url = "https://example.org/ubuntu.tar.xz"
     private val ubuntu = """{"name":"Ubuntu 24.04.04 LTS - Minimal","architecture":"aarch64","download_url":"$url","size_bytes":100,"sha256":"${UbuntuGuest.SHA256}"}"""
@@ -30,7 +31,7 @@ class RootfsCatalogTest {
             ok.copy(sha256 = "abc"), ok.copy(system = null), ok.copy(url = "http://example.org/image.tar.xz"),
             ok.copy(url = "https://example.org/rootfs.zip"))) {
             assertFalse(invalid.supported)
-            assertTrue(runCatching { UbuntuGuest.Install(File("test"), share, 64, image = invalid) }.isFailure)
+            assertTrue(runCatching { UbuntuGuest.Install(File("test"), share, draft, image = invalid) }.isFailure)
         }
     }
 
@@ -42,11 +43,11 @@ class RootfsCatalogTest {
         assertEquals(1, RootfsSources.decode("""[{"name":"repo","url":"$url"},{}]""").size)
         val image = RootfsImage.fallback.copy(name = "unsafe ' text", url = "https://example.org/custom.tar.gz",
             system = GuestSystem.TRIXIE)
-        val command = UbuntuGuest.Install(File("test"), share, 64, name = "lab", image = image).command("true")
+        val command = UbuntuGuest.Install(File("test"), share, draft, image = image).command("true")
         assertFalse(command.contains("unsafe"))
         assertFalse(command.contains("example.org"))
         assertTrue(command.contains("'/data/local/antigem/ubuntu-26.04/home/ubuntu/projects:/home/debian/projects:rw:owner=1000'"))
-        assertTrue(command.endsWith("'lab' 'debian-13' '70914816' 'gz' >/dev/null"))
+        assertTrue(command.contains("'lab' 'debian-13' '70914816' 'gz' "))
     }
 
     @Test fun generateDistinctNamesAndRejectPaths() {

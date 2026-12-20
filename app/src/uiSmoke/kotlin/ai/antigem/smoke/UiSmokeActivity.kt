@@ -9,6 +9,7 @@ import ai.antigem.ui.components.DestinationRow
 import ai.antigem.data.local.droidspaces.*
 import ai.antigem.ui.settings.GuestToolsDialog
 import ai.antigem.ui.components.GuestOptionsPanel
+import ai.antigem.ui.components.GuestSetupWizard
 import ai.antigem.ui.components.GuestServicePanel
 import ai.antigem.ui.settings.PackageTargets
 import ai.antigem.ui.settings.LinuxPackagesDialog
@@ -120,6 +121,18 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
             if (result.isNotEmpty()) Text(result)
             if (page.isNotBlank()) TextButton(onClick = home) { Text("Home") }
             when (page) {
+                "Setup" -> {
+                    val checks = EngineChecks(setOf("requirements_met", "root", "kernel_version", "pid_ns",
+                        "mnt_ns", "uts_ns", "ipc_ns", "pivot_root", "procfs", "sysfs", "seccomp",
+                        "net_ns", "veth", "user_ns", "cgroup2", "cgroup_ns", "loop", "ext4", "pty",
+                        "devpts", "idmapped_binds", "memory_limit", "ipv6_nat"))
+                    val target = SetupTarget(ProjectsShare("/data/local/antigem/ubuntu-26.04", "ubuntu", 10459),
+                        checks, SetupStorage(318L shl 30, "f2fs", listOf("sdcard", "Download", "Pictures")))
+                    GuestSetupWizard(target, RootfsImage.fallback, setOf("ubuntu-2404"), home) {
+                        result = "Preview · ${it.name} · ${it.effective.hostname} · ${it.settings.network} · ${it.size} GiB"
+                        home()
+                    }
+                }
                 "Container", "Live" -> {
                     val running = page == "Live"
                     val guest = Droidspaces.Container("debian-13", if (running) 555 else null, profile = GuestSystem.TRIXIE)
@@ -226,7 +239,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                         TextButton(onClick = onTheme) { Text("Dark / Light") }
                         TextButton(onClick = onLanguage) { Text("EN / DE · ${LanguageManager.currentId}") }
                     }
-                    for (label in listOf("Container", "Live", "Packages", "Workspaces", "DS Tools", "Commands", "Run", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "IDE", "Shells")) {
+                    for (label in listOf("Setup", "Container", "Live", "Packages", "Workspaces", "DS Tools", "Commands", "Run", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "IDE", "Shells")) {
                         OutlinedButton(onClick = { page = label; result = "" }, modifier = Modifier.fillMaxWidth()) { Text(label) }
                     }
                 }

@@ -309,7 +309,7 @@ private fun Metric(label: String, value: String) {
     }
 }
 
-private fun storage(bytes: Long): String = if (bytes >= 1L shl 30) "%.2f GiB".format(bytes / 1073741824.0)
+internal fun storage(bytes: Long): String = if (bytes >= 1L shl 30) "%.2f GiB".format(bytes / 1073741824.0)
     else "%.1f MiB".format(bytes / 1048576.0)
 
 private fun GuestOptions.typeLabel() = if (isolated) L.droidspaces.unprivileged else L.droidspaces.privilegedType
@@ -396,11 +396,23 @@ private fun SystemOptions(state: GuestOptions, edit: GuestSettings, running: Boo
         readOnly = running, modifier = Modifier.fillMaxWidth(), singleLine = true,
         label = { Text(t.optHostname) }, isError = !GuestSettings.host.matches(edit.hostname),
         supportingText = { Text(t.optHostHint) })
+    NetworkFields(state, edit, running, change)
+    MemoryField(state, edit, running, change)
+}
+
+@Composable
+internal fun NetworkFields(state: GuestOptions, edit: GuestSettings, running: Boolean, change: (GuestSettings) -> Unit) {
+    val t = L.droidspaces
     NetworkOptions(state, edit, running, change)
     if (edit.network == "nat") OutlinedTextField(edit.dns, { change(edit.copy(dns = it.split(',').joinToString(",") { part -> part.trim() })) },
         readOnly = running, modifier = Modifier.fillMaxWidth(), singleLine = true,
         label = { Text(t.optDns) }, placeholder = { Text(t.optDefault) },
         isError = !GuestSettings.validDns(edit.dns), supportingText = { Text(t.optDnsHint) })
+}
+
+@Composable
+internal fun MemoryField(state: GuestOptions, edit: GuestSettings, running: Boolean, change: (GuestSettings) -> Unit) {
+    val t = L.droidspaces
     if (state.hasMemory || state.settings.memoryMiB != 0L) {
         OutlinedTextField(edit.memoryMiB.takeUnless { it == 0L }?.toString().orEmpty(), {
             if (it.isEmpty() || it.matches(Regex("[1-9][0-9]{0,4}")))
@@ -415,12 +427,12 @@ private fun SystemOptions(state: GuestOptions, edit: GuestSettings, running: Boo
 }
 
 @Composable
-private fun FolderOptions(
+internal fun FolderOptions(
     state: GuestOptions, edit: GuestSettings, running: Boolean, projects: String?,
-    target: String, live: GuestVitals?, change: (GuestSettings) -> Unit
+    target: String, live: GuestVitals?, installing: Boolean = false, change: (GuestSettings) -> Unit
 ) {
     val t = L.droidspaces
-    Text(if (running) t.optOffline else t.optNext, color = MaterialTheme.colorScheme.primary)
+    if (!installing) Text(if (running) t.optOffline else t.optNext, color = MaterialTheme.colorScheme.primary)
     Text(target, style = MaterialTheme.typography.titleMedium)
     projects?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     Text(t.optProjectHint)

@@ -9,6 +9,7 @@ import ai.antigem.data.local.droidspaces.DroidspacesTab
 import ai.antigem.i18n.L
 import ai.antigem.data.local.droidspaces.Engine
 import ai.antigem.data.local.droidspaces.EngineStatus
+import ai.antigem.data.local.droidspaces.SetupTarget
 import ai.antigem.data.local.droidspaces.GuestShortcut
 import ai.antigem.data.local.droidspaces.GuestBridge
 import ai.antigem.data.local.droidspaces.GuestIde
@@ -80,7 +81,7 @@ internal fun DroidspacesDialog(
     var sudoTarget by remember { mutableStateOf<Droidspaces.Details?>(null) }
     var sudoTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
     var confirmModule by remember { mutableStateOf(false) }
-    var setup by remember { mutableStateOf<EngineStatus?>(null) }
+    var setup by remember { mutableStateOf<SetupTarget?>(null) }
     var stop by remember { mutableStateOf<Droidspaces.Container?>(null) }
     var restart by remember { mutableStateOf(false) }
     var options by remember { mutableStateOf(false) }
@@ -161,7 +162,7 @@ internal fun DroidspacesDialog(
             refresh(null, engine::check)
             val current = requireNotNull(status)
             if (current.projects != null && current.checks?.ubuntuBase == true &&
-                (current.checks.ubuntuReady || current.projects.owner in 10000..65533)) setup = current
+                (current.checks.ubuntuReady || current.projects.owner in 10000..65533)) setup = engine.setupTarget(current)
         }
     }
 
@@ -201,13 +202,13 @@ internal fun DroidspacesDialog(
             })
     }
     setup?.let { current ->
-        RootfsCatalogDialog(current, containers.map { it.name }.toSet(), onClose = { setup = null }) { image, name, size, privileged ->
+        RootfsCatalogDialog(current, containers.map { it.name }.toSet(), onClose = { setup = null }) { image, draft ->
             setup = null
             perform(t.checking) {
-                engine.installGuest(requireNotNull(current.projects), size, privileged, name, image) {
+                engine.installGuest(current.share, draft, image) {
                     busy = if (it < 0) t.extracting else "${t.downloading} $it %"
                 }
-                refresh(name)
+                refresh(draft.name)
             }
         }
     }

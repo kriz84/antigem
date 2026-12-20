@@ -47,7 +47,13 @@ case "$mode" in
         [ "$bind" = "$projects:/home/$login/projects:rw" ] || exit 49 ;;
     *) exit 46 ;;
 esac
-case "$size" in 0|16|32|64|128) ;; *) exit 46 ;; esac
+tool=${13}
+settings=${14}
+case "$size" in
+    0) ;;
+    ''|0*|*[!0-9]*) exit 46 ;;
+    *) [ "${#size}" -le 3 ] && [ "$size" -ge 4 ] && [ "$size" -le 512 ] || exit 46 ;;
+esac
 if [ "$size" = 0 ] && [ "$isolated" = 1 ]; then
     # A mapped root must be able to walk to a directory rootfs. Do not change the chroot parent.
     case "$("$bb" stat -c %a "$base/..")" in 711|751|755) ;; *) exit 51 ;; esac
@@ -174,5 +180,7 @@ if [ "$size" = 0 ] && [ "$isolated" = 1 ]; then
     "$bb" chmod 710 "$base" "$base/Containers" "$stage" || exit 53
 fi
 [ ! -e "$dest" ] && [ ! -L "$dest" ] || exit 46
-"$bb" mv -T "$stage" "$dest"
+# Publish without replacement under the same reservation lock as the editor.
+# guestctl validates the requested options and retains the required projects bind.
+"$tool" publish "${stage##*/}" "$settings"
 stage=

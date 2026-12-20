@@ -19,7 +19,6 @@ import okhttp3.Request
 internal object UbuntuGuest {
     const val NAME = "ubuntu-2404"
     val account = Droidspaces.Account("ubuntu", 1000, "/bin/bash")
-    val sizes = listOf(16, 32, 64, 128, 0)
     private const val TAG = "v20261214-211154"
     const val URL = "https://github.com/Droidspaces/Droidspaces-rootfs-builder/releases/download/$TAG/" +
         "Ubuntu-24.04-Minimal-Droidspaces-rootfs-aarch64-20261214-$TAG.tar.xz"
@@ -76,26 +75,27 @@ internal object UbuntuGuest {
             throw Failure(Problem.ARCHIVE)
     }
 
-    data class Install(val archive: File, val share: ProjectsShare, val size: Int, val privileged: Boolean = false,
-                       val name: String = NAME, val image: RootfsImage = RootfsImage.fallback) {
+    data class Install(val archive: File, val share: ProjectsShare, val setup: GuestSetup,
+                       val image: RootfsImage) {
         init {
-            require(GuestSystem.validName(name) && image.supported)
-            require(size in sizes)
-            require(!privileged || share.owner in 10000..65533)
+            require(setup.validIdentity && image.supported)
+            require(!setup.sparse || setup.size in GuestSetup.imageRange)
+            require(!setup.privileged || share.owner in 10000..65533)
         }
 
         /** control.sh has verified $release against the APK and set a trusted system PATH. */
         fun command(installer: String): String {
             val system = requireNotNull(image.system)
-            val bind = if (privileged) "${share.source}:/home/${system.id}/projects:rw"
+            val bind = if (setup.privileged) "${share.source}:/home/${system.id}/projects:rw"
                 else share.bind(system.account).removePrefix("--bind=")
             val args = listOf(archive.absolutePath, image.sha256, share.source, share.owner.toString(),
-                size.toString(), bind, if (privileged) "privileged" else "isolated", name,
+                setup.size.toString(), bind, if (setup.privileged) "privileged" else "isolated", setup.name,
                 system.key, image.bytes.toString(), requireNotNull(image.format))
             // Use Android sh for the host helpers. Inside the jail only the bundled BusyBox may run.
             return "\"\$release/busybox\" unshare -m -f -- /system/bin/sh -c " +
                 RunCommand.quote(installer) + " setup \"\$release\" " +
-                args.joinToString(" ") { RunCommand.quote(it) } + " >/dev/null"
+                args.joinToString(" ") { RunCommand.quote(it) } +
+                " \"\$tool\" " + RunCommand.quote(setup.request(system)) + " >/dev/null"
         }
     }
 }

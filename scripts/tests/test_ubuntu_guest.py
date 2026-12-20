@@ -60,14 +60,24 @@ case "$1" in
 esac
 """)
         bb.chmod(0o700)
+        self.tool = self.bin / "guestctl"
+        self.tool.write_text("""#!/bin/sh
+set -eu
+[ "$1" = publish ] && [ "$3" = fixture ] || exit 46
+[ "${FAIL:-}" != publish ] || exit 55
+stage=$BASE/$2
+name=$(sed -n 's/^name=//p' "$stage/container.config")
+mv -T "$stage" "$BASE/Containers/$name"
+""")
+        self.tool.chmod(0o700)
         self.script = SOURCE.read_text().replace("/data/local/antigem/droidspaces", str(self.target))
         self.script = self.script.replace("/storage/emulated/0", str(self.root / "android"))
 
     def run_setup(self, fail="", code=0, mode="isolated", fake_owner="", name="ubuntu-2404",
-                  system="ubuntu-24.04", size="7", compression="xz"):
+                  system="ubuntu-24.04", size="7", compression="xz", disk="0"):
         result = subprocess.run(["/bin/sh", "-c", self.script, "guest", self.bin, self.archive,
-                                 self.expected, self.projects, fake_owner or str(os.getuid()), "0", self.bind, mode,
-                                 name, system, size, compression],
+                                 self.expected, self.projects, fake_owner or str(os.getuid()), disk, self.bind, mode,
+                                 name, system, size, compression, self.tool, "fixture"],
                                 env={"PATH": "/usr/bin:/bin", "FAIL": fail, "FAKE_OWNER": fake_owner,
                                      "LOG": str(self.trace),
                                      "BASE": str(self.target)}, timeout=10, text=True, capture_output=True)
@@ -111,7 +121,7 @@ esac
                 self.assertNotRegex(command, r'(?:&&|\|\|)\s+(?!exit |"\$b" )')
 
     def test_interrupted_setup_not_published(self):
-        for fail, code in (("tar", 52), ("ash", 52), ("shift", 53)):
+        for fail, code in (("tar", 52), ("ash", 52), ("shift", 53), ("publish", 55)):
             self.run_setup(fail, code)
             self.assertFalse(self.guest.exists())
 
@@ -145,6 +155,8 @@ esac
     def test_invalid_archive_parameters_and_paths_do_not_reach_jail(self):
         for name in ("", "a" * 33, "..", "-other", "../projects", "bad name", "bad\nname", "a-", "a;echo"):
             self.run_setup(name=name, code=46)
+        for value in ("", "00", "04", "3", "-1", "513", "4294967304", "4G", "8;false"):
+            self.run_setup(disk=value, code=46)
         self.run_setup(system="ubuntu-99", code=46)
         self.run_setup(compression="zip", code=50)
         for size in ("0", "7x", "009", "1", "2147483649"):
