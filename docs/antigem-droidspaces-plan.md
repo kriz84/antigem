@@ -4,6 +4,45 @@ Entwicklung `standalone-dev` · Freigabe `standalone` · [Gerätetest und Build]
 
 Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Builds sollen dieselbe ausgewählte Linux-Umgebung verwenden. Termux, Ubuntu-Chroot und bestehende Remote-Verbindungen bleiben erhalten. Die erste Gastdistribution ist Ubuntu 24.04 ARM64 mit systemd, eigenem Benutzer und NAT.
 
+## Was ist fertig und was kommt als Nächstes?
+
+**Stand 20.12.2026 nach dem [Netzwerk-Build](antigem-teststand.md).** Die Kernfunktionen für Ubuntu und Debian sind nutzbar. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
+
+| Schritt | In AntiGem verfügbar | Noch offen |
+|---|---|---|
+| 1 · Engine | Eigene Binary, BusyBox und optionaler Boot-Dienst | Start nach einem Neustart isoliert testen. Den neueren Stand der Engine getrennt vom laufenden Dienst erproben. |
+| 2 · Umgebung | Chroot, Termux, Gast-Workspace und getrennte Terminalfenster | Eigenständige Gast-Chats mit Anmeldung, Verlauf und Dienstzugriff. |
+| 3 · Installation | Ubuntu 22.04, 24.04 und 26.04, Debian 12 und 13, zwei Standardquellen, eigene Kataloge und schreibbares `~/projects` | Weitere Distributionen brauchen passende Konto-, Init- und Paketprofile. |
+| 4 · Betrieb | Start, Stopp, Neustart, interaktive Shells, sudo und Prüfung der Projektfreigabe | Beim Beenden auch laufende Builds und betroffene Dienste anzeigen. |
+| 5 · IDE und Agenten | Gast-Bridge, Editor, Git, Dateien, Run und CLI-Agenten | Die Arbeitsumgebung für neue Gast-Chats mit Schritt 2 verbinden. Bestehende Chats behalten ihr Ziel. |
+| 6 · Werkzeuge | Zentrale Paketauswahl, Versionen und Installation pro Ziel | Android-Projekt vollständig im Gast bauen, danach NDK/CMake, Flutter und React Native prüfen. Dauerhafte PATH-Änderungen an das Gastkonto binden. |
+| 7 · Dateien und Android | Schreibbarer Projektordner und ausgewählte Android-Freigaben mit Zugriffsprüfung | Eigene Mount-Ziele, Dateitransfer bei eingeschränkten Rechten, Android-Dienste, Desktop und Ton im Gast. |
+| 8 · Containeroptionen | Containertyp mit Rückkehr, systemd-Dienste, Prozesse, RAM-Limit, DNS, IPv6, NAT, Offline, IPv4-Weiterleitungen und lokale Abbildsicherung | [Weitere Optionen](#weitere-optionen-der-droidspaces-app), portabler Export und Import, Abbildgröße, Reparatur und sicheres Entfernen. |
+| 9 · Diagnose | Engine- und Kernelprüfung, Zugriffstest und einzelne Gerätetests | Verständliche Diagnose pro Funktion, vollständiger Ablauf von der Installation bis zum Build und erneute Tests mit Termux und Chroot. |
+
+### Empfohlene nächste Schritte
+
+1. **[Installationsassistent](#installationsassistent).** Die Auswahl eines Systems mit der Konfiguration, Speicherwahl und überprüfbaren Gesamtsicht vor der Installation verbinden.
+2. **Ressourcen pro Gast.** Das vorhandene RAM-Limit mit der Kernauswahl und der Swap-Option bei gesetztem RAM-Limit zusammenführen. Der aktuelle Gerätecheck meldet die Kerne 0 bis 7 online, `cpu_pinning=1` und `swap_limit=1`. Für `cpu_limit=0` und `pids_limit=0` den Grund für deaktivierte Optionen anzeigen. Die Kernauswahl bestimmt, wo der Gast laufen darf. Sie begrenzt seine CPU-Zeit nicht. Vor der Freigabe in einem eigenen Gast die wirksamen Werte nach dem Start, nach dem Zurücksetzen und nach einem Typwechsel prüfen.
+3. **Freigaben und portable Sicherung.** Zusätzliche Quellordner, Gastziele und Lese- oder Schreibzugriff einzeln prüfen. Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
+4. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
+
+### Installationsassistent
+
+Ziel für neue Gäste gemäß den drei Droidspaces-Bildern vom 20.12.2026 und der [Navigation in Droidspaces](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/navigation/DroidspacesNavigation.kt). Die Schaltfläche für den nächsten Schritt bleibt am unteren Rand erreichbar. Beim Zurückgehen bleiben Eingaben erhalten. Bis zur Schlussbestätigung wird kein Gast installiert.
+
+| Ansicht | Aufgaben |
+|---|---|
+| System und Name | Archiv aus dem gewählten Katalog prüfen. Quelle, System, Containername und Hostname anzeigen. Doppelte Namen ablehnen. |
+| Containertyp | Unprivilegiert voreinstellen. Die Auswirkungen eines privilegierten Gasts auf Benutzer und Projektfreigabe erklären. |
+| Konfiguration | Netzwerk, Einbindungen, Ressourcen, Start und erweiterte Optionen gruppieren. Dieselben Regeln wie beim Bearbeiten eines Gasts verwenden. Einschränkungen von Kernel, Gastprofil oder AntiGem direkt am betroffenen Punkt erklären. |
+| Speicher | Installationsort und freien Speicher zeigen. Zwischen einem Verzeichnis und einem wachsenden ext4-Abbild mit Größenobergrenze wählen. Die Ablage im privaten Bereich der AntiGem-Engine von externen Freigaben unterscheiden. |
+| Installationsübersicht | Archiv, Name, Hostname, Typ, Netzwerk, Speicher, Zielpfad und geänderte Optionen zusammenfassen. Schreibbare Projektfreigabe und erreichbare Dienste sichtbar machen. Erst auf „Container installieren“ die Auswahl erneut prüfen und die Installation ausführen. |
+
+Der abgebildete Gast ist OpenWrt. Ein passendes Gastprofil muss procd, Paketverwaltung, Benutzer und Projektzugriff getrennt von Ubuntu und Debian behandeln. Ein Eintrag im Katalog allein reicht dafür nicht.
+
+Die folgenden Abschnitte halten die bisherigen Entscheidungen und die Prüfungen pro Schritt fest. Der Vergleich unterscheidet die [Droidspaces-Konfiguration](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/ContainerConfigForm.kt), die [Verwaltung eines vorhandenen Containers](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Documentation/resources/gallery/03-container-menu.png) und AntiGems eigene Chroot-Verwaltung. Die lokale Sicherung eines gestoppten Abbilds ersetzt weder einen portablen Export noch ein separates Backup des gemeinsamen Projektordners.
+
 ## Gemeinsame Verwaltung aus dem Terminal
 
 **Umgesetzt auf `standalone-dev` am 17.12.2026.** [Bedienung und Bedeutung von „Use this“](antigem-container-und-pakete.md#use-this-und-manage-workspace-verstehen) · [gemeinsamer Dialog](../app/src/main/java/ai/antigem/ui/settings/WorkspaceManagerDialog.kt) · [Prüfung der Auswahl](../app/src/main/java/ai/antigem/data/local/WorkspaceSelection.kt) · [Teststand](antigem-teststand.md).
@@ -110,7 +149,7 @@ Auf dem Telefon sind die beiden Build-Umgebungen jetzt getrennt sichtbar. Der Ga
 
 **Mehrere Installationen auf Android geprüft.** [RootfsCatalog.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/RootfsCatalog.kt) filtert nach ARM64 und bekanntem Systemprofil. [UbuntuGuest.kt](../app/src/main/java/ai/antigem/data/local/droidspaces/UbuntuGuest.kt) lädt das ausgewählte Archiv. [ubuntu.sh](../app/src/main/assets/droidspaces/ubuntu.sh) prüft Größe, SHA-256, System und Konto, bevor der neue Gast sichtbar wird. Das bestehende Ubuntu bleibt kompatibel. Am Gerät liefen zwei Ubuntu-Gäste mit systemd und NAT. Der zweite hatte für den Test eine separate Projektfreigabe.
 
-**Geplante Erweiterungen aus Droidspaces.** Nach der Prüfung der aktuellen Terminal- und Umgebungsänderungen getrennt umsetzen. Referenz ist der Android-Code von `Droidspaces-OSS/dev` bei `863eed3c` unter `Android/app/src/main/java/com/droidspaces/app/`.
+**Abgleich mit Droidspaces.** Die Referenz für die Oberfläche ist `Droidspaces-OSS/dev` bei `e7ccc295`. Das geprüfte APK enthält die angepasste Engine bei `863eed3c`.
 
 1. **Distributionsquellen umgesetzt.** Die beiden Standardquellen und eigene HTTPS-Kataloge sind verfügbar. Weitere Init-Systeme und Paketmanager benötigen eigene Installationsprofile und Gerätetests.
 2. **Containeroptionen.** `util/ContainerConfigState.kt`, `ui/component/ContainerConfigForm.kt` und `ui/screen/SettingsScreen.kt` mit der eingebauten Engine abgleichen. Einstellungen für Netzwerk, DNS und Ports, Ordnerfreigaben, Speicher, CPU und Prozesslimits pro Gast anbieten. Optionen für Start, Init, Grafik, Ton und Gerätezugriff separat prüfen. Abhängigkeiten und nötige Neustarts vor dem Speichern anzeigen. Unprivilegierter Betrieb, NAT und Start bei Bedarf bleiben die Vorgaben. Bestehende Gastkonfigurationen bei einem Update erhalten.
@@ -232,7 +271,7 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 
 ### Weitere Optionen der Droidspaces-App
 
-Abgleich mit [Container settings im verwendeten Dev-Stand](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/Documentation/Features.md) und dem Ergebnis von `droidspaces --json check` auf dem Testgerät. Die folgenden Punkte sind noch offen.
+Abgleich mit [Container settings](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Documentation/Features.md), den Bildern für [Netzwerk](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Documentation/resources/gallery/18-wizard-network.png) und [Ressourcen](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Documentation/resources/gallery/19-wizard-limits.png) sowie `droidspaces --json check` auf dem Testgerät. Die Tabelle erfasst Unterschiede. Ob eine Option sinnvoll ist, hängt von Kernel, Gasttyp und benötigten Zugriffsrechten ab.
 
 | Gruppe | Weitere Funktionen im Referenzprojekt | Was vorher zu prüfen ist |
 |---|---|---|
@@ -242,6 +281,7 @@ Abgleich mit [Container settings im verwendeten Dev-Stand](https://github.com/kr
 | Host | Gemeinsames Netzwerk mit Android | Nur bei privilegierten Gästen möglich. Ein Dienst kann direkt Android-Ports belegen. Änderungen am Netzwerk können die Verbindung des Handys beeinträchtigen. |
 | Ressourcen | CPU-Kerne auswählen, CPU- und Prozesslimits, Swap steuern | Das Testgerät meldete Unterstützung für CPU-Pinning und Swap-Limits. CPU-Quota und PID-Limit meldete es als nicht verfügbar. |
 | Start und Prozesse | Eigene Umgebungsvariablen, Start beim Booten, temporäre Sitzung, benutzerdefiniertes Init-Programm | Die App startet standardmäßig bei Bedarf. Das Boot-Modul für die Engine ist davon getrennt. |
+| Isolation und Kompatibilität | Verschachtelte Sandboxes, zusätzliche Privilegien, SELinux-Modus und cgroup-v1-Kompatibilität | Die bestehende Wahl des Containertyps deckt diese Schalter nicht ab. Auswirkungen auf andere Gäste und Android vor einer Übernahme gesondert bewerten. |
 | Anzeige und Ton | Termux:X11, Anland, VirGL, PulseAudio, GPU und weitere Geräte | Zugriff und Lebensdauer der Sockets und Geräte für jeden Containertyp separat testen. |
 | Speicher und Freigaben | Eigene Bind-Mounts, externer Export, Migration ins Image, Größenänderung | Externe Ordner aus Abbildern heraushalten. Zugriffsrechte, Speicherbedarf und Rückkehr mit Testdaten prüfen. |
 
