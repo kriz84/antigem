@@ -2,6 +2,25 @@
 
 Stand 20.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Feste Gast-IP und TCP/UDP-Weiterleitungen auf standalone-dev
+
+**AntiGem-2.0.9-Network.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `24ca301e` · Sprachen `59f164d` · Android-Plugin `d74a78a`. Die Anleitung zu [NAT und Ports](antigem-container-und-pakete.md#nat-und-ports) beschreibt die Freigabe und das Entfernen einzelner Regeln.
+
+Die Arbeitskopie von `kriz84/Droidspaces-OSS` wurde auf `dev` bei `e7ccc295` aktualisiert. Der AntiGem-Patch passt weiterhin. Das APK enthält wie der vorherige Build die Engine bei `863eed3c` mit dem AntiGem-Subnetz. Die beiden Revisionen verwenden dieselbe Logik zum Einlesen und Speichern der Regeln. Der neue Fix für die Überwachung von `ip_forward` gehört noch nicht zum APK. Die laufende Engine und das Boot-Modul wurden auf dem Gerät nicht ersetzt.
+
+| Prüfung am 20.12.2026 | Ergebnis |
+|---|---|
+| Automatisierte Tests | 187 ausgewählte Android-Unit-Tests in 34 Gruppen, darunter 71 für Droidspaces. Außerdem 40 Python-Tests und Tests in 18 Go-Paketen einschließlich 16 Tests für den Containerhelfer. |
+| Eigener Gast | Separates Ubuntu 24.04 mit systemd, unprivilegiertem Konto, eigener Projektfreigabe und 16-GiB-Abbild. Feste IP `172.29.231.18` nach dem Start in der Engine und im Gast bestätigt. |
+| Ablehnung | Ungültige Adressen und Ports, IP eines laufenden und eines gestoppten Gasts, Überlappungen, fehlender oder falscher Gastname, veralteter Stand, laufender Gast sowie Offline-Wechsel mit Weiterleitungen. Ein lokaler TCP-Listener und ein gebundener UDP-Port blockierten das Speichern sowie einen späteren Startversuch. |
+| Weiterleitungen | Ein kurzlebiger Testdienst unter UID 1000 beantwortete auf dem Handy über `127.0.0.1` beide Anfragen mit passender Testkennung. TCP `28347 → 35323`, UDP `30365 → 38040`. Nach dem Stopp waren die Einträge für diese IP aus den NAT- und Filtertabellen entfernt. |
+| Wiederherstellung | Nach dem Stopp wurde der zuvor erfasste Android-Wert `route_localnet=0` für diesen Test wiederhergestellt. Nach dem Entfernen der Regeln und Leeren des IP-Felds vergab die Engine beim nächsten Start `172.29.25.185`. DNS und Schreibzugriff auf das separate Testprojekt funktionierten. Testgast entfernt. Das ursprüngliche Ubuntu lief mit unveränderter PID, Debian blieb gestoppt. |
+| Oberfläche | Die getrennte Vorschau mit simulierten Gastdaten lief auf einem virtuellen Bildschirm mit 1080 × 2340 Pixeln und 295 dpi. Deutsch und Englisch, schreibgeschützte Anzeige, Eingabeprüfung, Anlegen, Bearbeiten, Gastname, Speichern, Offline-Sperre und Entfernen geprüft. Vorschau-App und virtuellen Bildschirm entfernt. |
+| APK | Signatur wie beim ContainerModes-Build. X11-Paar, Archiv, DEX, beide Bridge-Binaries, Setup und 372 Droidspaces-Texte je Sprache geprüft. Der enthaltene ARM64-Helfer ist bytegleich mit dem beim Gerätetest eingesetzten. |
+| Datei | 97.809.286 Bytes · SHA-256 `b3dc5197fdc518a335c8a004ebfc26968a93f200522d9174744fac65dca6a353` |
+
+**Testgrenzen.** Das Telefon selbst war der Client. Eine Verbindung von einem zweiten Gerät im LAN steht noch aus. Einzelne Ziffern fehlten bei automatisch an den virtuellen Bildschirm gesendeten Tastendrücken. Die sichtbaren Werte wurden vor der Bestätigung kontrolliert und gegebenenfalls korrigiert. Die normale Bildschirmtastatur des Handys wurde nicht geprüft. Die Haupt-App wurde nicht installiert.
+
 ## Containertyp, Netzwerk und neue Shells auf standalone-dev
 
 **AntiGem-2.0.9-ContainerModes.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `5c3ec136` · Sprachen `8a31f44` · Android-Plugin `d74a78a`. Die Signatur entspricht dem Services-Build. X11 und das optionale Boot-Modul bleiben unverändert.
