@@ -122,6 +122,11 @@ func (g *guest) inspectCopy() error {
 			if config, e := read(dir + "/container.config"); e == nil {
 				if fields, e := configFields(config); e == nil {
 					g.state.PreviousForwards, _ = parseForwards(fields["port_forwards"])
+					for _, entry := range strings.Split(fields["bind_mounts"], ",") {
+						if m, e := parseMount(entry, !g.state.Isolated); e == nil && !m.ReadOnly {
+							g.state.PreviousMounts = append(g.state.PreviousMounts, m)
+						}
+					}
 				}
 			}
 		case directoryID(g.dir) == r.OriginalDir:
@@ -142,6 +147,9 @@ func (g *guest) typeAction(lock *os.File) error {
 	if g.Action == "convert" {
 		if !g.state.CanConvert || g.state.TypeCopy != "" {
 			return unsupported
+		}
+		if err := g.state.Settings.checkSources(); err != nil {
+			return err
 		}
 		if g.state.Free < g.state.Allocated+512*mib {
 			return space
@@ -310,6 +318,10 @@ func (g *guest) convertedSettings() (string, string) {
 			for i, entry := range mounts {
 				if entry == g.project {
 					mounts[i] = project
+				} else if g.state.Isolated {
+					// There is no user namespace on the privileged side. The
+					// rollback copy keeps the original mapping intact.
+					mounts[i], _, _ = strings.Cut(entry, ":owner")
 				}
 			}
 			line = key + "=" + strings.Join(mounts, ",")
@@ -436,6 +448,9 @@ func (g *guest) verifyOriginal(dir string) error {
 	}
 	if old.customNAT {
 		return unsupported
+	}
+	if err := old.state.Settings.checkSources(); err != nil {
+		return err
 	}
 	return checkReservations(g.Name, old.state.Settings.NatIP, old.state.Settings.Forwards)
 }

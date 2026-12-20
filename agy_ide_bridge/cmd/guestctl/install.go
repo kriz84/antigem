@@ -47,7 +47,7 @@ var stageName = regexp.MustCompile(`^\.ubuntu\.[a-zA-Z0-9]{6}$`)
 
 func installRequest(stage, raw string) (request, error) {
 	var r request
-	if !stageName.MatchString(stage) || len(raw) > 4096 || json.Unmarshal([]byte(raw), &r) != nil ||
+	if !stageName.MatchString(stage) || len(raw) > 16384 || json.Unmarshal([]byte(raw), &r) != nil ||
 		r.Action != "install" || !nameRE.MatchString(r.Name) || !profileRE.MatchString(r.Profile) || r.PID != 0 ||
 		(r.Settings.Network == "none" && (r.Settings.DNS != "" || r.Settings.NatIP != "" || len(r.Settings.Forwards) != 0)) {
 		return request{}, invalid
@@ -128,6 +128,9 @@ func publish(stage, raw string) error {
 	if err = checkReservations(r.Name, r.Settings.NatIP, r.Settings.Forwards); err != nil {
 		return err
 	}
+	if err = r.Settings.checkSources(); err != nil {
+		return err
+	}
 	return unix.Renameat2(unix.AT_FDCWD, dir, unix.AT_FDCWD, dest, unix.RENAME_NOREPLACE)
 }
 
@@ -141,6 +144,8 @@ func installExit(err error) int {
 		return 54
 	case errors.Is(err, portTaken):
 		return 55
+	case errors.Is(err, mountError):
+		return 57
 	case errors.Is(err, networkUnknown):
 		return 56
 	case errors.Is(err, unix.EEXIST):

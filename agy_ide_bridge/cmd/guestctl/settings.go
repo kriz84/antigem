@@ -11,6 +11,7 @@ import (
 )
 
 type options struct {
+	Mounts      []folderMount  `json:"mounts,omitempty"`
 	Limits      resourceLimits `json:"limits"`
 	Network     string         `json:"network"`
 	NatIP       string         `json:"natIp"`
@@ -37,9 +38,7 @@ func bind(folder string) string {
 
 func available(folder string) bool {
 	path := strings.SplitN(bind(folder), ":", 2)[0]
-	resolved, e := filepath.EvalSymlinks(path)
-	fi, err := os.Lstat(path)
-	return e == nil && resolved == path && err == nil && fi.IsDir()
+	return canonicalDir(path)
 }
 
 func (g *guest) parse(share string) error {
@@ -124,11 +123,18 @@ func (g *guest) parseAt(share, root string) error {
 			}
 		}
 		if !found {
-			return unsupported
+			m, err := parseMount(entry, g.state.Isolated)
+			if err != nil {
+				return err
+			}
+			o.Mounts = append(o.Mounts, m)
 		}
 	}
 	if g.project == "" {
 		return invalid
+	}
+	if !o.validMounts(g.state.Isolated) {
+		return mountError
 	}
 	g.state.Settings = o
 	g.fields = fields
@@ -189,6 +195,12 @@ func (g *guest) render() (string, error) {
 	if seen["sdcard"] && len(o.Shares) > 1 {
 		return "", invalid
 	}
+	if err := g.validateMounts(); err != nil {
+		return "", err
+	}
+	for _, m := range o.Mounts {
+		mounts = append(mounts, m.spec())
+	}
 	// Reproduce unrelated fields byte-for-byte, including comments and unknown keys.
 	updateLimits := g.limitsChanged() || !g.state.Resources.Custom && g.Settings.MemoryMiB != g.state.Settings.MemoryMiB
 	var b strings.Builder
@@ -238,7 +250,7 @@ func (g *guest) render() (string, error) {
 	}
 	line := "bind_mounts=" + strings.Join(mounts, ",")
 	if len(line) > 2000 {
-		return "", invalid
+		return "", mountError
 	}
 	fmt.Fprintln(&b, line)
 	return b.String(), nil

@@ -260,6 +260,9 @@ func preflight(name string) error {
 	if err != nil || fields["name"] != name {
 		return invalid
 	}
+	if err := checkStartMounts(name, dir, raw); err != nil {
+		return err
+	}
 	if fields["net_mode"] != "nat" {
 		return nil
 	}

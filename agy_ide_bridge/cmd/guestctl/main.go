@@ -1,5 +1,6 @@
 // Command guestctl is a one-shot, local Android root helper for the bundled
-// engine. It has no listener and accepts no executable, image or host path.
+// engine. It has no listener and accepts no executable or image path. User-selected
+// folders are validated independently of the Android UI.
 package main
 
 import (
@@ -45,24 +46,27 @@ type request struct {
 }
 
 type report struct {
-	Resources        resourceCaps `json:"resources"`
-	Revision         string       `json:"revision"`
-	Settings         options      `json:"settings"`
-	HasMemory        bool         `json:"hasMemory"`
-	Available        []string     `json:"available"`
-	Isolated         bool         `json:"isolated"`
-	Image            int64        `json:"image"`
-	Allocated        int64        `json:"allocated"`
-	Free             int64        `json:"free"`
-	Backup           int64        `json:"backup"`
-	Saved            int64        `json:"saved"`
-	CanConvert       bool         `json:"canConvert"`
-	CanNetwork       bool         `json:"canNetwork"`
-	HasIPv6          bool         `json:"hasIpv6"`
-	TypeCopy         string       `json:"typeCopy"`
-	CopySize         int64        `json:"copySize"`
-	CopyBackup       bool         `json:"copyBackup"`
-	PreviousForwards []forward    `json:"previousForwards,omitempty"`
+	CanMapOwner      bool          `json:"canMapOwner"`
+	MissingMounts    []string      `json:"missingMounts,omitempty"`
+	PreviousMounts   []folderMount `json:"previousMounts,omitempty"`
+	Resources        resourceCaps  `json:"resources"`
+	Revision         string        `json:"revision"`
+	Settings         options       `json:"settings"`
+	HasMemory        bool          `json:"hasMemory"`
+	Available        []string      `json:"available"`
+	Isolated         bool          `json:"isolated"`
+	Image            int64         `json:"image"`
+	Allocated        int64         `json:"allocated"`
+	Free             int64         `json:"free"`
+	Backup           int64         `json:"backup"`
+	Saved            int64         `json:"saved"`
+	CanConvert       bool          `json:"canConvert"`
+	CanNetwork       bool          `json:"canNetwork"`
+	HasIPv6          bool          `json:"hasIpv6"`
+	TypeCopy         string        `json:"typeCopy"`
+	CopySize         int64         `json:"copySize"`
+	CopyBackup       bool          `json:"copyBackup"`
+	PreviousForwards []forward     `json:"previousForwards,omitempty"`
 }
 
 func main() {
@@ -81,6 +85,8 @@ func main() {
 			os.Exit(54)
 		case portTaken:
 			os.Exit(55)
+		case mountError:
+			os.Exit(57)
 		default:
 			os.Exit(56)
 		}
@@ -97,7 +103,7 @@ func main() {
 	err := run()
 	if err != nil {
 		code := "failed"
-		for _, e := range []error{invalid, changed, busy, damaged, space, unsupported, accountConflict, addressTaken, portTaken, networkUnknown} {
+		for _, e := range []error{invalid, changed, busy, damaged, space, unsupported, accountConflict, addressTaken, portTaken, networkUnknown, mountError} {
 			if errors.Is(err, e) {
 				code = e.Error()
 			}
@@ -204,7 +210,7 @@ type guest struct {
 
 func run() error {
 	var r request
-	if os.Geteuid() != 0 || len(os.Args) != 2 || len(os.Args[1]) > 4096 || json.Unmarshal([]byte(os.Args[1]), &r) != nil ||
+	if os.Geteuid() != 0 || len(os.Args) != 2 || len(os.Args[1]) > 16384 || json.Unmarshal([]byte(os.Args[1]), &r) != nil ||
 		!nameRE.MatchString(r.Name) || !profileRE.MatchString(r.Profile) {
 		return invalid
 	}
@@ -341,10 +347,16 @@ func (g *guest) load() error {
 }
 
 func (g *guest) probe() {
+	for _, m := range g.state.Settings.Mounts {
+		if !m.available() {
+			g.state.MissingMounts = append(g.state.MissingMounts, m.Target)
+		}
+	}
 	g.state.Resources.Online = onlineCores()
 	if out, e := exec.Command(engine, "--json", "check").Output(); e == nil {
 		var caps map[string]json.RawMessage
 		if json.Unmarshal(out, &caps) == nil {
+			g.state.CanMapOwner = string(caps["idmapped_binds"]) == "1" && g.state.Isolated
 			g.state.HasMemory = string(caps["memory_limit"]) == "1"
 			g.state.Resources.Swap = string(caps["swap_limit"]) == "1" && g.state.HasMemory
 			g.state.Resources.Quota = string(caps["cpu_limit"]) == "1"
