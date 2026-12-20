@@ -75,6 +75,9 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Create, verify, restore and delete a private sparse image backup per stopped container. Check the guest, source, image and revision again before replacing files. Keep shared projects and container settings outside the backup.
 - Show open guest terminals before Stop or Restart, require disconnecting the guest IDE and lock managed starts during image operations. Include English and German options and a separate UI test fixture.
 - Size the container dialog to its content, show physical usage next to the image limit and reject invalid pasted settings. Recheck the PID after restart and report a backup lock separately from engine deployment.
+- Manage systemd services in running Droidspaces guests. Search names and descriptions, filter runtime and boot states, and inspect service files, resource use and dependencies without a sudo prompt.
+- Confirm each service action in the selected guest's private sudo terminal. Start, stop, restart, reload, reset failures, change autostart, mask eligible services or unmask them, and read the last 25, 100 or 250 journal lines from the current boot. Recheck the target before opening the terminal and refresh after closing it.
+- Add English and German service controls, update the Gitea language pin, and cover service parsing, command restrictions, stale targets and the virtual display preview.
 
 ## 2.0.9-beta.7
 
