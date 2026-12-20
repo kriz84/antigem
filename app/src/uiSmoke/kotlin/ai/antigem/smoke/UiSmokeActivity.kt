@@ -178,8 +178,12 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                         "aarch64", "ubuntu", 10459, "test", 0, false)
                     val target = LinuxRuntime.Guest(Droidspaces.Container("ubuntu-2404", 312),
                         GuestSystem.NOBLE.account)
-                    for (choice in sessionChoices(listOf(local), true, target, target, false)) {
-                        DestinationRow(choice, true) { result = choice.target.javaClass.simpleName }
+                    Surface(modifier = Modifier.width(310.dp), color = ai.antigem.theme.AppColors.editorPanel) {
+                        Column {
+                            for (choice in sessionChoices(listOf(local), true, target, target, false)) {
+                                DestinationRow(choice, true) { result = choice.target.javaClass.simpleName }
+                            }
+                        }
                     }
                 }
                 "Workspaces" -> WorkspacePreview(onLanguage)

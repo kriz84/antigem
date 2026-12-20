@@ -82,6 +82,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Choose NAT or offline networking and control IPv6 for each supported guest under System and network. Keep NAT as the default. Preserve shared projects and the local terminal in offline mode.
 - Label the chroot and Droidspaces shell actions consistently in the terminal switcher, with one row per target, the Linux name, account and plus button. Update the English and German strings, the Gitea language pin, automated checks and preview screens.
 - Recognize a missing completion record after an interrupted copy and the original Ubuntu profile without a system marker. Reject unsafe marker files and retain the original installation.
+- Test the shell destination rows against the terminal menu’s actual width and editor background in the standalone preview. The preview code stays out of the main APK.
 
 ## 2.0.9-beta.7
 
