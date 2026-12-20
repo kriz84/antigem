@@ -216,6 +216,7 @@ private fun ConfigPage(target: SetupTarget, system: GuestSystem, draft: GuestSet
     val edit = draft.settings
     var nat by rememberSaveable { mutableStateOf(false) }
     var folders by rememberSaveable { mutableStateOf(false) }
+    var resources by rememberSaveable { mutableStateOf(false) }
     SetupGroup(Icons.Outlined.Public, t.optSystem) {
         NetworkFields(limits, edit, false, change)
         if (edit.network == "nat") {
@@ -232,7 +233,12 @@ private fun ConfigPage(target: SetupTarget, system: GuestSystem, draft: GuestSet
             null, installing = true, change = change)
         else Text(edit.shareLabel(), style = MaterialTheme.typography.bodyMedium)
     }
-    SetupGroup(Icons.Outlined.Memory, t.setupResources) { MemoryField(limits, edit, false, change) }
+    SetupGroup(Icons.Outlined.Memory, t.setupResources) {
+        val expand = resources || !edit.limits.valid(limits, edit.memoryMiB) ||
+            edit.memoryMiB != 0L && edit.memoryMiB !in 256L..65536L
+        ExpandRow("RAM · CPU · Swap", edit.resourceSummary(), expand) { resources = !resources }
+        if (expand) ResourceFields(limits, edit, change = change)
+    }
     SetupGroup(Icons.Outlined.Security, t.setupSecurity) {
         Text(if (draft.privileged) t.privilegedType else t.unprivileged, style = MaterialTheme.typography.titleMedium)
         Text(t.setupOnDemand)
@@ -328,7 +334,7 @@ private fun ReviewPage(image: RootfsImage, target: SetupTarget, draft: GuestSetu
             ReviewField(t.optNatIp, settings.natIp.ifEmpty { t.optNatAuto })
             ReviewField(t.optDns, settings.dns.ifEmpty { t.optDefault })
         }
-        ReviewField(t.optMemory, if (settings.memoryMiB == 0L) t.optUnlimited else "${settings.memoryMiB} MiB")
+        ResourceReview(settings)
         ReviewField(t.setupProject, "${target.share.source}\n→ /home/${image.system.id}/projects")
         Text(t.optProjectHint, style = MaterialTheme.typography.bodySmall)
         ReviewField(t.optFolders, settings.shareLabel())

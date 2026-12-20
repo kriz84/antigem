@@ -89,6 +89,10 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Create Ubuntu and Debian containers with a shared five-step wizard. Set an optional hostname and compare privilege levels, review project access and confirm custom sources. Returning to a previous step keeps the draft.
 - Choose NAT or offline networking, DNS, IPv6, a guest address, confirmed port forwarding, read-only Android folders and RAM limits before setup. Reuse the container editor’s checks and publish each new guest without replacing an existing one.
 - Show internal storage, filesystem, free space and the final installation path. Choose a directory or a growing ext4 image from 4 to 512 GiB. Download and verify the archive only after reviewing the settings. Includes English and German labels.
+- Choose CPU cores and control swap alongside the RAM limit in the shared Droidspaces setup wizard and the resource page for stopped guests. Show online cores and their maximum clock speeds. Clearing the selection restores automatic scheduling.
+- Offer CPU time in half-core steps and a process and thread limit where the kernel supports them. Enforce device capabilities, valid ranges and core IDs in both the editor and the root helper. Preserve existing settings during unrelated edits and container type changes.
+- Show configured and active limits separately for running guests. Highlight differences reported by the engine and explain unavailable controls. Update English, German and the pinned language pack for Gitea builds.
+- Test core selection, swap, privilege conversion, rollback and removal of limits on a disposable systemd guest. Document the remaining bind mount, NAT and gateway options from the Droidspaces installer.
 
 ## 2.0.9-beta.7
 

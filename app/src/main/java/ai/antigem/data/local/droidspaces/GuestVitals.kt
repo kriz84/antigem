@@ -7,8 +7,18 @@ import kotlinx.serialization.json.*
 internal data class GuestVitals(
     val uptime: String, val ip: String, val ramKb: Long?, val limitKb: Long?, val cpuPermill: Int?,
     val diskKb: Long?, val freeKb: Long?, val initState: String?, val access: Map<String, String>,
-    val processes: List<String>
+    val processes: List<String>,
+    val activeCores: String? = null, val swapAllowed: Boolean? = null,
+    val cpuBudget: Double? = null, val taskLimit: Long? = null
 ) {
+    /** Missing fields are unknown. Do not flag them as a conflicting kernel limit. */
+    fun differsFrom(saved: GuestSettings): Boolean =
+        limitKb != null && limitKb != saved.memoryMiB * 1024 ||
+            activeCores != null && activeCores != saved.limits.cpuList ||
+            saved.memoryMiB > 0 && swapAllowed != null && swapAllowed != saved.limits.allowSwap ||
+            cpuBudget != null && cpuBudget != saved.limits.halfCores / 2.0 ||
+            taskLimit != null && taskLimit != saved.limits.tasks.toLong()
+
     companion object {
         internal fun command(details: Droidspaces.Details, share: ProjectsShare?, options: GuestOptions): String {
             val guest = details.container
@@ -53,13 +63,28 @@ internal data class GuestVitals(
             }.toMap()
             val proc = rows.filter { it.startsWith("pid ") }.take(100)
                 .map { it.drop(4).trim().take(32) }.filter { it.matches(Regex("[0-9]+ +[ -~]+")) }
+            val quota = info["cpu_quota"]?.jsonPrimitive?.longOrNull
+            val period = info["cpu_period"]?.jsonPrimitive?.longOrNull
             return GuestVitals(
                 info["uptime"]?.jsonPrimitive?.content.orEmpty().take(32),
                 info["ip"]?.jsonPrimitive?.content.orEmpty().take(48),
                 info["ram_used_kb"]?.jsonPrimitive?.longOrNull,
                 info["ram_limit_kb"]?.jsonPrimitive?.longOrNull,
                 info["cpu_permill"]?.jsonPrimitive?.intOrNull,
-                disk?.getOrNull(1)?.toLongOrNull(), disk?.getOrNull(2)?.toLongOrNull(), init, permissions, proc
+                disk?.getOrNull(1)?.toLongOrNull(), disk?.getOrNull(2)?.toLongOrNull(), init, permissions, proc,
+                activeCores = info["cpuset_cpus"]?.jsonPrimitive?.contentOrNull?.trim()
+                    ?.takeIf { it.matches(Regex("[0-9,-]{0,127}")) },
+                swapAllowed = when (info["swap_allowed"]?.jsonPrimitive?.intOrNull) {
+                    0 -> false
+                    1 -> true
+                    else -> null
+                },
+                cpuBudget = when {
+                    quota == 0L -> 0.0
+                    quota != null && quota > 0 && period != null && period > 0 -> quota.toDouble() / period
+                    else -> null
+                },
+                taskLimit = info["pids_limit"]?.jsonPrimitive?.longOrNull?.takeIf { it >= 0 }
             )
         }
     }

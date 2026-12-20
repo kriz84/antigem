@@ -46,7 +46,7 @@ internal fun GuestOptionsDialog(
     })
 }
 
-private enum class Section { HOME, SYSTEM, NAT, TYPE, FOLDERS, STORAGE, PROCESSES }
+private enum class Section { HOME, SYSTEM, RESOURCES, NAT, TYPE, FOLDERS, STORAGE, PROCESSES }
 
 @Composable
 internal fun GuestOptionsPanel(
@@ -179,6 +179,7 @@ internal fun GuestOptionsPanel(
                         Text(when (section) {
                             Section.HOME -> t.containerOptions
                             Section.SYSTEM -> t.optSystem
+                            Section.RESOURCES -> t.setupResources
                             Section.NAT -> t.optNatTitle
                             Section.TYPE -> t.optType
                             Section.FOLDERS -> t.optFolders
@@ -200,7 +201,7 @@ internal fun GuestOptionsPanel(
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(task)
                 } else if (current != null && edit != null) {
-                    val editable = !running && (section in listOf(Section.SYSTEM, Section.FOLDERS) ||
+                    val editable = !running && (section in listOf(Section.SYSTEM, Section.RESOURCES, Section.FOLDERS) ||
                         section == Section.NAT && current.canNetwork && edit.network == "nat")
                     key(section) {
                         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -209,6 +210,14 @@ internal fun GuestOptionsPanel(
                                 Section.HOME -> OptionsOverview(guest, current, live, ::navigate,
                                     if (running && services != null) ({ showServices = true }) else null)
                                 Section.SYSTEM -> SystemOptions(current, edit, running) { draft = it }
+                                Section.RESOURCES -> {
+                                    Text(if (running) t.optOffline else t.optNext, color = MaterialTheme.colorScheme.primary)
+                                    ResourceFields(current, edit, running, live) {
+                                        failure = null
+                                        success = null
+                                        draft = it
+                                    }
+                                }
                                 Section.NAT -> NatOptions(current, edit, running) {
                                     failure = null
                                     success = null
@@ -268,6 +277,8 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
     }
     if (openServices != null) MenuRow(Icons.Outlined.Settings, t.svcTitle, t.svcHint, openServices)
     MenuRow(Icons.Outlined.Tune, t.optSystem, "${settings.hostname} · ${settings.networkLabel()}") { navigate(Section.SYSTEM) }
+    MenuRow(Icons.Outlined.Memory, t.setupResources,
+        if (state.resources.custom) t.resCustom else settings.resourceSummary()) { navigate(Section.RESOURCES) }
     MenuRow(Icons.Outlined.SwapHoriz, t.optNatTitle, when {
         !state.canNetwork -> t.optNetLocked
         settings.network != "nat" -> t.optNetNone
@@ -302,7 +313,7 @@ private fun MenuRow(icon: ImageVector, label: String, hint: String, click: () ->
 }
 
 @Composable
-private fun Metric(label: String, value: String) {
+internal fun Metric(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Text(value.ifBlank { "—" }, style = MaterialTheme.typography.labelLarge)
@@ -397,7 +408,6 @@ private fun SystemOptions(state: GuestOptions, edit: GuestSettings, running: Boo
         label = { Text(t.optHostname) }, isError = !GuestSettings.host.matches(edit.hostname),
         supportingText = { Text(t.optHostHint) })
     NetworkFields(state, edit, running, change)
-    MemoryField(state, edit, running, change)
 }
 
 @Composable
@@ -408,22 +418,6 @@ internal fun NetworkFields(state: GuestOptions, edit: GuestSettings, running: Bo
         readOnly = running, modifier = Modifier.fillMaxWidth(), singleLine = true,
         label = { Text(t.optDns) }, placeholder = { Text(t.optDefault) },
         isError = !GuestSettings.validDns(edit.dns), supportingText = { Text(t.optDnsHint) })
-}
-
-@Composable
-internal fun MemoryField(state: GuestOptions, edit: GuestSettings, running: Boolean, change: (GuestSettings) -> Unit) {
-    val t = L.droidspaces
-    if (state.hasMemory || state.settings.memoryMiB != 0L) {
-        OutlinedTextField(edit.memoryMiB.takeUnless { it == 0L }?.toString().orEmpty(), {
-            if (it.isEmpty() || it.matches(Regex("[1-9][0-9]{0,4}")))
-                change(edit.copy(memoryMiB = it.toLongOrNull() ?: 0))
-        }, readOnly = running || !state.hasMemory, modifier = Modifier.fillMaxWidth(), singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            label = { Text(t.optMemory) }, placeholder = { Text(t.optUnlimited) },
-            isError = edit.memoryMiB != 0L && edit.memoryMiB !in 256L..65536L,
-            supportingText = { Text(t.optMemoryHint) })
-    }
-    if (!state.hasMemory) Text(t.optNoMemory)
 }
 
 @Composable
@@ -551,8 +545,7 @@ private fun ConfirmOptions(
                     }
                     if (edit.hostname != state.settings.hostname) Text("${t.optHostname} · ${edit.hostname}")
                     if (edit.dns != state.settings.dns) Text("DNS · ${edit.dns.ifBlank { t.optDefault }}")
-                    if (edit.memoryMiB != state.settings.memoryMiB)
-                        Text("RAM · " + if (edit.memoryMiB == 0L) t.optUnlimited else "${edit.memoryMiB} MiB")
+                    ResourceReview(edit, state.settings)
                     if (edit.shares != state.settings.shares)
                         Text(edit.shares.joinToString("\n") { GuestSettings.mount(it) }.ifBlank { t.optNoFolders })
                 }

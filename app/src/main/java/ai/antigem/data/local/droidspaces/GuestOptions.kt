@@ -25,8 +25,12 @@ internal data class PortForward(val host: Int, val guest: Int, val protocol: Str
 internal data class GuestSettings(
     val hostname: String, val dns: String, val memoryMiB: Long, val shares: List<String>,
     val network: String = "nat", val disableIpv6: Boolean = false,
-    val natIp: String = "", val forwards: List<PortForward> = emptyList()
+    val natIp: String = "", val forwards: List<PortForward> = emptyList(),
+    val limits: ResourceLimits = ResourceLimits()
 ) {
+    fun withMemory(value: Long) = copy(memoryMiB = value,
+        limits = if (value == 0L) limits.copy(allowSwap = false) else limits)
+
     fun withFolder(folder: String, enabled: Boolean): GuestSettings {
         require(folder in folders)
         val next = when {
@@ -50,6 +54,7 @@ internal data class GuestSettings(
                 initial.settings.network == "nat" && !initial.settings.disableIpv6) &&
             (memoryMiB == initial.settings.memoryMiB || memoryMiB == 0L ||
                 initial.hasMemory && memoryMiB in 256L..65536L) &&
+            limits.valid(initial, memoryMiB) &&
             shares.all { it in folders && it in initial.available } && shares.distinct() == shares &&
             ("sdcard" !in shares || shares.size == 1)
 
@@ -86,7 +91,8 @@ internal data class GuestOptions(
     val free: Long, val backup: Long, val saved: Long,
     val canConvert: Boolean = false, val typeCopy: String = "", val copySize: Long = 0,
     val copyBackup: Boolean = false, val canNetwork: Boolean = false, val hasIpv6: Boolean = false,
-    val previousForwards: List<PortForward> = emptyList()
+    val previousForwards: List<PortForward> = emptyList(),
+    val resources: ResourceCaps = ResourceCaps()
 ) {
     fun needsName(action: GuestAction, draft: GuestSettings = settings) = when (action) {
         GuestAction.SAVE -> draft.forwards.any { it !in settings.forwards }

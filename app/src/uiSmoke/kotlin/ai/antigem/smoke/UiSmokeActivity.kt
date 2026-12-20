@@ -120,14 +120,15 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
             Text("AntiGem UI Test", style = MaterialTheme.typography.titleLarge)
             if (result.isNotEmpty()) Text(result)
             if (page.isNotBlank()) TextButton(onClick = home) { Text("Home") }
+            val cores = listOf(2265, 2265, 3148, 3148, 3148, 2956, 2956, 3398).mapIndexed { i, mhz -> CpuCore(i, mhz) }
             when (page) {
                 "Setup" -> {
                     val checks = EngineChecks(setOf("requirements_met", "root", "kernel_version", "pid_ns",
                         "mnt_ns", "uts_ns", "ipc_ns", "pivot_root", "procfs", "sysfs", "seccomp",
                         "net_ns", "veth", "user_ns", "cgroup2", "cgroup_ns", "loop", "ext4", "pty",
-                        "devpts", "idmapped_binds", "memory_limit", "ipv6_nat"))
+                        "devpts", "idmapped_binds", "memory_limit", "ipv6_nat", "cpu_pinning", "swap_limit"))
                     val target = SetupTarget(ProjectsShare("/data/local/antigem/ubuntu-26.04", "ubuntu", 10459),
-                        checks, SetupStorage(318L shl 30, "f2fs", listOf("sdcard", "Download", "Pictures")))
+                        checks, SetupStorage(318L shl 30, "f2fs", listOf("sdcard", "Download", "Pictures"), cores))
                     GuestSetupWizard(target, RootfsImage.fallback, setOf("ubuntu-2404"), home) {
                         result = "Preview · ${it.name} · ${it.effective.hostname} · ${it.settings.network} · ${it.size} GiB"
                         home()
@@ -137,15 +138,17 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                     val running = page == "Live"
                     val guest = Droidspaces.Container("debian-13", if (running) 555 else null, profile = GuestSystem.TRIXIE)
                     var snapshot by remember {
-                        mutableStateOf(GuestOptions("sample", GuestSettings("debian-13", "", 0, listOf("sdcard"),
+                        mutableStateOf(GuestOptions("sample", GuestSettings("debian-13", "", 1024, listOf("sdcard"),
+                            limits = ResourceLimits(listOf(0, 1, 3)),
                             natIp = "172.29.2.15", forwards = if (running) listOf(PortForward(8080, 80, "tcp")) else emptyList()),
                             true, GuestSettings.folders, true, 64L shl 30, 2L shl 30, 130L shl 30,
-                            1L shl 30, 1797606000L, canConvert = true, canNetwork = true, hasIpv6 = true))
+                            1L shl 30, 1797606000L, canConvert = true, canNetwork = true, hasIpv6 = true,
+                            resources = ResourceCaps(cores, pinning = true, swap = true, quota = !running, pids = !running)))
                     }
                     GuestOptionsPanel(guest, "/home/ubuntu/projects", { snapshot }, {
-                        if (!running) null else GuestVitals("15m 20s", "172.29.2.15", 22440, 0, 3,
+                        if (!running) null else GuestVitals("15m 20s", "172.29.2.15", 22440, 1048576, 3,
                             64000000, 60000000, "running", mapOf("/home/debian/projects" to "rw", "/sdcard" to "ro"),
-                            listOf("1 systemd", "55 systemd-logind"))
+                            listOf("1 systemd", "55 systemd-logind"), activeCores = "0-1,3", swapAllowed = false)
                     }, { action, before, edit, _ ->
                         snapshot = when (action) {
                             GuestAction.SAVE -> before.copy(settings = edit)
