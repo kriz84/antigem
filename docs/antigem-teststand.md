@@ -2,6 +2,22 @@
 
 Stand 20.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Gemeinsamer Installationsassistent auf standalone-dev
+
+**AntiGem-2.0.9-Wizard.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `91beb6ec` · Sprachen `ab5572a` · Android-Plugin `012afd6`. [Anleitung mit den fünf Schritten](antigem-container-und-pakete.md#einen-weiteren-gast-erstellen) · [Plan und verbleibende Optionen](antigem-droidspaces-plan.md#installationsassistent).
+
+| Prüfung am 20.12.2026 | Ergebnis |
+|---|---|
+| Automatisierte Tests | 191 ausgewählte Android-Unit-Tests in 35 Gruppen, davon 75 für Droidspaces. Außerdem 40 Python-Tests und Tests in 18 Go-Paketen. Der neue Entwurf wurde mit allen fünf unterstützten Profilen geprüft. |
+| Ubuntu 24.04 | Separater unprivilegierter Gast mit systemd, UID 1000, Hostname `studio-wizard`, NAT und funktionierender Namensauflösung. IPv6 war deaktiviert. Das gemessene RAM-Limit betrug 1.536 MiB. Das wachsende Abbild hatte eine Obergrenze von 8 GiB. |
+| Debian 13 | Getrennter unprivilegierter Gast mit systemd, UID 1000, Containername als Hostname, 1.024 MiB RAM-Limit und 4-GiB-Abbild. Im Offline-Modus war nur Loopback aktiv. Die zusätzlich sichtbaren Tunnelschnittstellen waren inaktiv. Die Routentabellen enthielten keine nutzbare externe Route. |
+| Schutz bestehender Daten | Beide Testgäste hatten eigene beschreibbare Projektverzeichnisse ohne Android-Freigaben. Installation unter demselben Namen wurde jeweils verweigert. Beide Testgäste entfernt. Der bereits laufende Debian-Gast behielt seine Prozesskennung. |
+| Oberfläche | Separate Test-App mit Beispieldaten, virtueller Bildschirm mit 1080 × 2340 Pixeln und 295 dpi. Alle fünf Schritte auf Deutsch im dunklen und auf Englisch im hellen Design geprüft. Namenskonflikt, Typwechsel, Ordnerauswahl, RAM, Zurückblättern, ungültige Größe, freier Wert von 42 GiB, Namensbestätigung für die Portweiterleitung und Abbruch geprüft. Bestehenden Editor für Debian geöffnet. Anschließend den Bildschirm geschlossen und die Test-App entfernt. |
+| APK | Signatur identisch zur Network-APK. DEX mit allen 123 erwarteten Klassen und ohne alten Einrichtungsdialog oder Testaktivität geprüft. Der enthaltene Helfer ist bytegleich mit dem auf dem Gerät getesteten Programm. X11-Paar, Engine, beide Bridges, Setup und 405 Droidspaces-Texte je Sprache geprüft. Der bereits bekannte D8-Hinweis zu `com.squareup.wire.Service` im Sprachserver erscheint weiterhin. |
+| Datei | 97.809.286 Bytes · SHA-256 `69ddbfa585241348117b4f7fabf739de2a39abbefa8751b2d7cfab818f280952` |
+
+**Testgrenzen.** Oberfläche und Installation wurden getrennt geprüft. Die Gerätetests verwendeten die Installationsskripte und den Helfer mit lokal verifizierten Archivdateien. Ein kompletter Durchlauf mit Download in der persönlichen AntiGem-App bleibt offen. Der neue Assistent hat beim Gerätetest keine privilegierten Gäste angelegt und keine Ports geöffnet. Die Prüfung bestehender Portweiterleitungen steht im vorigen Testbericht.
+
 ## Feste Gast-IP und TCP/UDP-Weiterleitungen auf standalone-dev
 
 **AntiGem-2.0.9-Network.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `24ca301e` · Sprachen `59f164d` · Android-Plugin `d74a78a`. Die Anleitung zu [NAT und Ports](antigem-container-und-pakete.md#nat-und-ports) beschreibt die Freigabe und das Entfernen einzelner Regeln.
