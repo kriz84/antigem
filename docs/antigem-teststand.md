@@ -2,6 +2,26 @@
 
 Stand 20.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Containertyp, Netzwerk und neue Shells auf standalone-dev
+
+**AntiGem-2.0.9-ContainerModes.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `5c3ec136` · Sprachen `8a31f44` · Android-Plugin `d74a78a`. Die Signatur entspricht dem Services-Build. X11 und das optionale Boot-Modul bleiben unverändert.
+
+Unter **Where agents run → Droidspaces-Engine → Gast → Containeroptionen** zuerst die angezeigte Umgebung prüfen. [Containertyp](antigem-container-und-pakete.md#containertyp) und [Netzwerkmodus](antigem-container-und-pakete.md#netzwerkmodus) lassen sich im laufenden Gast ansehen. Für Änderungen den Gast nach dem Sichern der Arbeit stoppen. Das Update selbst stellt keinen Gast um.
+
+| Prüfung am 20.12.2026 | Ergebnis |
+|---|---|
+| Automatisierte Tests | 184 ausgewählte Android-Unit-Tests in 34 Gruppen, darunter 68 für Droidspaces. Außerdem 40 Python-Tests und Tests in 18 Go-Paketen einschließlich 10 Tests für den Containerhelfer bestanden. |
+| Getrennte Gerätetests | Nacheinander Debian 13 und Ubuntu 24.04 in eigenen 16-GiB-Abbildern mit eigenen Projektordnern. Beide mit systemd in beiden Richtungen umgestellt und jeweils gestartet. UID und GID wechselten zwischen 1000 und 10459. Schreibzugriff, Eigentümer im Projektordner, Hardlinks und symbolische Links geprüft. |
+| Konto | Dasselbe sudo-Passwort des Ubuntu-Testkontos funktionierte vor der Umstellung, nach dem Wechsel zur Android-UID und nach der Rückkehr zur UID 1000. Gruppenmitgliedschaft und Aufruf von apt-get geprüft. |
+| Rückkehr und Abbruch | Der Versuch bei laufendem Gast, ein veralteter Stand, ein falscher Bestätigungsname, eine belegte Ziel-ID und eine beschädigte Prüfsumme wurden abgewiesen. Die Rückkehr aktivierte das Original samt lokaler Sicherung. Nach gezieltem Abbruch des Kopiervorgangs startete das Original, die Arbeitskopie wurde erkannt und separat entfernt. |
+| Netz | Nach Umschalten auf Offline nur Loopback aktiv, keine globale Gastadresse und keine Standardroute. Lokales Terminal und gemeinsame Dateien nutzbar. Zurück auf NAT waren Standardroute und DNS wieder verfügbar. Auf Debian zusätzlich IPv6 aus- und wieder eingeschaltet und den Kernelwert im Gast geprüft. |
+| Bestand | Beide Testgäste und Zwischenkopien entfernt. Die getrennten Projektordner blieben beim Entfernen erhalten. Das vorhandene `ubuntu-2404` lief mit unveränderter PID, `debian-13` blieb gestoppt. |
+| Oberfläche | Separate Vorschau auf einem virtuellen Bildschirm mit 1080 × 2340 Pixeln bei 295 dpi. Namensbestätigung, simulierte Umstellung und Rückkehr, gestoppter und laufender Gast, Netzwerkwechsel und IPv6 geprüft. Die 310 dp breite Sitzungsansicht zeigte beide Shell-Ziele in Deutsch und Englisch und lieferte beim Antippen jeweils das passende Ziel zurück. Test-App und Bildschirme entfernt. |
+| APK | Signatur, X11-Paar, Archiv, DEX, Bridge-Binaries, Setup-Dateien und 351 Droidspaces-Texte je Sprache geprüft. Der ARM64-Helfer ist bytegleich mit dem auf dem Gerät getesteten Programm. |
+| Datei | 97.809.286 Bytes · SHA-256 `15b16fe1d30f4749a102c7db2ee6621e476a296e72072b1f9dd63b87fc06aa52` |
+
+**Grenzen der Prüfung.** Die echte Gaststeuerung und die GUI mit Testdaten wurden getrennt getestet. Die installierte Haupt-App blieb unverändert. Die Tests verwendeten frische Gäste. Bestehende Benutzerdaten, produktive Builds, ein Stromausfall während des Dateisystemaustauschs und Geräte mit anderen Kerneln wurden nicht getestet. Der [Plan](antigem-droidspaces-plan.md#weitere-optionen-der-droidspaces-app) enthält die weiteren Netzwerk- und Geräteoptionen.
+
 ## systemd-Dienste auf standalone-dev
 
 **AntiGem-2.0.9-Services.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `b17bbef6` · Sprachen `daa989c` · Android-Plugin `d74a78a`. Die Signatur entspricht dem Containers-Build. X11 und das optionale Boot-Modul bleiben unverändert.
