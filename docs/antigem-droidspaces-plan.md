@@ -26,6 +26,13 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 2. **Freigaben und portable Sicherung.** Zusätzliche Quellordner, Gastziele und Lese- oder Schreibzugriff einzeln prüfen. Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
 3. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
 
+### Ressourcen eines Gasts
+
+1. **Ein gemeinsamer Entwurf.** Die Schritte 3 und 8 verwenden dieselben Eingabefelder und dieselbe Prüfung. In den Containeroptionen bekommt „Ressourcen“ eine eigene Zeile. Der Assistent zeigt die Auswahl vor der Installation an. Bestehende Gäste ändern sich ausschließlich beim Speichern im gestoppten Zustand.
+2. **Gerät und Engine.** Der APK-Helfer liest die online gemeldeten Kernnummern und, soweit verfügbar, die maximalen Frequenzen aus dem Android-System. Er prüft die Angaben der eingebetteten Engine vor dem Schreiben erneut. Die CPU-Zeit in halben Kernen und die Prozessgrenze erhalten eigene Fähigkeitsprüfungen. Nicht verfügbare Schalter bekommen eine Erklärung.
+3. **Speichern und Rückkehr.** Die Engine verwendet `cpuset_cpus` für die Kernauswahl. Eine leere Auswahl hebt die Bindung auf. `allow_swap` gilt bei gesetztem RAM-Limit. Beim Entfernen des RAM-Limits entfällt die Wahl für Swap. Extern konfigurierte Sonderwerte bewahren. Gültige Einstellungen bei der Typumstellung und der Rückkehr zur vorherigen Kopie erhalten.
+4. **Prüfen.** Die gewünschte Zuordnung von den im laufenden Gast sichtbaren Prozessoren und Swap-Grenzen unterscheiden. In einem separaten Testgast Kerne und Swap setzen, ändern, beim Wechsel des Containertyps prüfen und zurücksetzen. Oberfläche mit Beispieldaten für unterstützte und nicht unterstützte Kernel testen. Kein Ändern der globalen Swap- oder CPU-Konfiguration des Handys.
+
 ### Installationsassistent
 
 **Auf `standalone-dev` für Ubuntu und Debian umgesetzt.** [Bedienung](antigem-container-und-pakete.md#einen-weiteren-gast-erstellen) · [Oberfläche](../app/src/main/java/ai/antigem/ui/components/GuestSetupWizard.kt) · [Eingabeprüfung](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestSetup.kt) · [Einrichtung abschließen](../agy_ide_bridge/cmd/guestctl/install.go).
