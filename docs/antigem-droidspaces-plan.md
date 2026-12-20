@@ -217,7 +217,7 @@ Der Wechsel zwischen unprivilegiertem und privilegiertem Betrieb hat nach der Di
 | Gast verwalten | Konto, sudo, Terminal, IDE, Paketmenü, Stopp, Neustart, offene Terminalzahl | Aktive Jobs und Dienste vor dem Beenden einzeln erfassen. Abmeldung, Reparatur und Entfernen eines Gasts mit Bestandsschutz prüfen. |
 | System | RAM-Limit bei Kernelunterstützung, Hostname, NAT mit eigenen DNS-Servern | CPU- und PID-Limits auf unterstützter Hardware prüfen. Auf dem Testgerät fehlen beide Freigaben im Engine-Check. Zusätzliche Netzwerkmodi separat prüfen. |
 | Speicher | Nutzung, Freigaben, lokale Abbildsicherung mit Prüfsumme und Rücksicherung | Portabler Export und Import, Verzeichnisgäste, Migration und Größenänderungen auf separater Kopie testen. |
-| Laufendes System | IP, RAM, CPU, PID, Laufzeit, systemd-Zustand und Prozessliste | systemd-Dienste einschließlich Protokollen und authentifizierten Aktionen pro Gast. X11 und Audio im passenden Namespace prüfen. |
+| Laufendes System | IP, RAM, CPU, PID, Laufzeit, Prozessliste und [systemd-Dienste](antigem-container-und-pakete.md#systemd-dienste) mit Autostart, Protokollen und bestätigten Aktionen | X11 und Audio im passenden Namespace prüfen. |
 
 Beim Beenden aktive Sitzungen, Builds und Dienste anzeigen. Gastzustand, App-Neustart und verwaiste Prozesse abgleichen. Abbildgröße, Ressourcenlimits und freien Speicher nachvollziehbar darstellen. Export, Sicherung und Wiederherstellung nur mit konsistentem Gastzustand durchführen. Beim Löschen die konkrete Installation bestätigen und fremde Mounts ausschließen.
 

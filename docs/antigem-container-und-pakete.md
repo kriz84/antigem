@@ -1,6 +1,6 @@
 # Mehrere Linux-Container und Pakete in AntiGem
 
-19.12.2026 · `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
+20.12.2026 · `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
 
 **Dein vorhandenes Ubuntu bleibt erhalten.** Unter **Where agents run → Droidspaces-Engine** hat jeder Gast eine eigene Zeile. Der Name ist entscheidend, denn zwei Instanzen derselben Ubuntu-Version können gleichzeitig laufen. Die App benötigt die separate Droidspaces-APK nicht.
 
@@ -12,10 +12,29 @@ Unter **Where agents run → Droidspaces-Engine** den Namen antippen und **Conta
 |---|---|
 | die aktuelle Auslastung sehen | Beim laufenden Gast zeigt die Übersicht PID, systemd-Zustand, Laufzeit, IPv4, RAM, wirksames RAM-Limit, CPU und freien Platz im Gast. Der runde Pfeil fragt den aktuellen Stand erneut ab. |
 | sehen, was im Gast läuft | **Prozesse** zeigt bis zu 100 PIDs und Programmnamen aus der Sicht des Linux-Kontos. Auch kurzlebige Prozesse der Abfrage können auftauchen. Befehlsargumente bleiben ausgeblendet. |
-| Änderungen vornehmen | Arbeit speichern, einen verbundenen IDE-Workspace trennen, zurück zur Gastkarte und diesen Gast stoppen. Die Bestätigung zeigt Name, PID und offene Gastterminals. Ein Stopp beendet auch laufende Dienste und Builds. **Container neu starten** verbindet Stopp und manuellen Start. |
+| einen Dienst steuern | Im laufenden Gast **[systemd-Dienste](#systemd-dienste)** öffnen. Ein einzelner Dienst lässt sich unabhängig vom Container starten oder stoppen. |
+| die Konfiguration des Containers ändern | Arbeit speichern, einen verbundenen IDE-Workspace trennen, zurück zur Gastkarte und diesen Gast stoppen. Die Bestätigung zeigt Name, PID und offene Gastterminals. Ein Stopp beendet auch laufende Dienste und Builds. **Container neu starten** verbindet Stopp und manuellen Start. |
 | den Rechnernamen oder DNS ändern | **System und Netzwerk** öffnen. Der Hostname ändert den Namen in Linux. Der Container behält seine Kennung. Bis zu drei IPv4-Adressen durch Kommas trennen oder das Feld für die Vorgabe der Engine leeren. NAT und Isolation bleiben erhalten. |
 | den Speicherverbrauch begrenzen | Auf unterstützten Kerneln im selben Menü das RAM-Limit in MiB eintragen. Das Feld leeren, um die Grenze aufzuheben. Bei Builds genügend Platz für Gradle und Compiler lassen. Nach dem Start das aktive Limit in der Übersicht prüfen. |
 | Werkzeuge installieren | **Einstellungen → Pakete und Werkzeuge** öffnen und das gewünschte System wählen. Die Gastkarte enthält einen Hinweis auf diese gemeinsame Auswahl. |
+
+### systemd-Dienste
+
+1. Unter **Where agents run → Droidspaces-Engine → Gast → Containeroptionen → systemd-Dienste** das Ziel oben prüfen. Die Anzeige nennt Linux-Konto, Gast und PID. Der Eintrag erscheint bei laufenden, verwalteten systemd-Gästen mit passendem Konto und zugeordnetem Projektordner. Der aktuelle IDE-Workspace spielt dabei keine Rolle.
+2. Einen Namen wie `ssh` oder einen Teil der Beschreibung suchen. Die Zahlen in der waagerecht verschiebbaren Filterleiste beziehen sich auf die Suche. Installierte und geladene Dienste erscheinen gemeinsam. Für noch nicht geladene Dienste liefert die Liste oft nur den Namen. Vorlagen wie `getty@.service` erfordern eine konkrete Instanz.
+3. Den Dienst antippen. Die Detailansicht fragt den aktuellen Zustand, die Dienstdatei, letzte Ergebnisse, Abhängigkeiten und, soweit verfügbar, PID und RAM ab. Die Übersicht und die Details laufen ohne Passwort. Der runde Pfeil fragt den aktuellen Stand erneut ab.
+4. Die gewünschte Aktion antippen, Ziel und Auswirkungen prüfen und **Privates Terminal öffnen** wählen. Das sudo-Passwort des Linux-Kontos im Gast eingeben. Bei Bedarf vorher auf der Gastkarte einrichten. Nach dem Schließen des Terminals liest AntiGem den Zustand neu ein. Abbrechen kann einen bereits von systemd angenommenen Auftrag nicht zurücknehmen.
+
+| Aktion | Was passiert |
+|---|---|
+| Starten, stoppen oder neu starten | Ändert den laufenden Dienst. Ein Stopp kann Verbindungen oder andere Dienste unterbrechen. Die Einstellung für den Autostart bleibt erhalten. |
+| Konfiguration neu laden | Erscheint bei einem laufenden Dienst, der diese Aktion unterstützt. |
+| Autostart aktivieren oder deaktivieren | Gilt für den Start des Gasts. Ein laufender Dienst läuft beim Deaktivieren weiter. Abhängigkeiten, Timer oder Sockets können einen Dienst auch ohne Autostart aktivieren. |
+| Fehlerstatus zurücksetzen | Löscht die Fehlermarkierung und setzt den Neustartzähler zurück. Die Fehlerursache muss gegebenenfalls separat behoben werden. |
+| Dienst sperren oder Sperre aufheben | Eine Sperre verhindert auch Starts durch andere Dienste. AntiGem bietet das Sperren nur bei gestoppten oder fehlgeschlagenen, deaktivierten oder statischen Systemdiensten an. Eigene Dienstdateien unter `/etc` bleiben erhalten. |
+| Protokoll anzeigen | Zeigt die letzten 25, 100 oder 250 Zeilen des Dienstes seit dem letzten Gaststart. Protokolle können vertrauliche Informationen enthalten. Das Terminal erscheint weder in der Sitzungsliste noch als Agentenwerkzeug. |
+
+Ein bereits laufender Dienst mit dem Zustand `active / exited` hat seine Aufgabe häufig schon abgeschlossen. Der Filter für laufende Dienste zählt nur `active / running`. Der Filter **Statisch** umfasst auch indirekt aktivierte, generierte und temporäre Dienste ohne gewöhnlichen Autostartschalter.
 
 ### Freigaben
 

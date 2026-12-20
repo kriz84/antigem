@@ -1,6 +1,25 @@
 # AntiGem Dev ausprobieren und den Build prüfen
 
-Stand 19.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+Stand 20.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+
+## systemd-Dienste auf standalone-dev
+
+**AntiGem-2.0.9-Services.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `b17bbef6` · Sprachen `daa989c` · Android-Plugin `d74a78a`. Die Signatur entspricht dem Containers-Build. X11 und das optionale Boot-Modul bleiben unverändert.
+
+Unter **Where agents run → Droidspaces-Engine → laufender Gast → Containeroptionen → [systemd-Dienste](antigem-container-und-pakete.md#systemd-dienste)** zuerst nach einem bekannten Dienst suchen. Name des Gasts und Konto im Kopf prüfen. Ein Dienst kann gleichzeitig laufen und aus dem Autostart entfernt sein. In den Details lassen sich beide Angaben mit `systemctl show NAME.service -p ActiveState -p SubState -p UnitFileState` in der Shell desselben Gasts vergleichen.
+
+| Prüfung am 20.12.2026 | Ergebnis |
+|---|---|
+| Automatisierte Tests | 182 ausgewählte Android-Unit-Tests in 34 Gruppen, darunter 66 für Droidspaces. Außerdem 40 Python-Tests und Tests in 18 Go-Paketen bestanden. |
+| Separater Gerätetest | Unprivilegierter Debian-13-Gast mit systemd, NAT, UID 1000 und eigenem Projektordner. Die Abfrage als Linux-Benutzer lieferte 129 Dienste einschließlich eines eigens erstellten Testdienstes. |
+| Bedienung über die Gastbefehle der App | Die von Gradle kompilierten Klassen erzeugten die Befehle für das echte Gastterminal. Start, Stopp, Neustart mit PID-Wechsel, Neuladen, Sperren, Entsperren, Fehlerstatus zurücksetzen und Journal mit Testmarkierung geprüft. Falsche Gast-PID und geänderter Dienstzustand wurden vor der Passwortabfrage abgefangen. Ein Abbruch an der sudo-Abfrage ließ den Dienst inaktiv. |
+| Autostart | Nach dem Aktivieren startete der Dienst beim Neustart des Gasts. Nach dem Deaktivieren lief er weiter und blieb beim zweiten Gastneustart aus. |
+| Vorhandene Installationen | Testgast entfernt, dessen separater Projektordner blieb erhalten. `ubuntu-2404` lief mit derselben PID weiter. `debian-13` blieb gestoppt. |
+| Virtueller Bildschirm | Separate Vorschau-App, 1080 × 2340 Pixel bei 295 dpi. Deutsche Ansicht im dunklen Design, englische Ansicht im hellen Design. Beschreibungssuche, Statusfilter, Vorlagen, Fehler, Sperre, Bestätigungen, Auswahl der Protokolllänge, simulierte Änderungen und Aktualisierung geprüft. Bei gestopptem Gast blieb der Menüeintrag ausgeblendet. Vorschau-App und Testbildschirm entfernt. |
+| APK | Signatur, X11-Paar, Archiv, DEX, Bridge-Binaries, Setup-Dateien, Container-Helfer und 319 Droidspaces-Texte je Sprache geprüft. |
+| Datei | 97.809.286 Bytes · SHA-256 `16c8aa8bd28df7a185caf4a3f4214f5b4d5abe8ba58740b4073039ccf562bb0f` |
+
+**Grenzen der Prüfung.** Die echte Gaststeuerung und die Oberfläche mit Testdaten wurden separat geprüft. Der vollständige Ablauf vom Antippen bis zur Passwortabfrage in der aktualisierten Haupt-App steht noch aus. Die vorhandene Haupt-App wurde nicht aktualisiert. Der Wechsel zwischen unprivilegiertem und privilegiertem Betrieb bleibt der [nächste Schritt](antigem-droidspaces-plan.md#8-lebenszyklus-und-sicherung).
 
 ## Droidspaces-Containeroptionen auf standalone-dev
 
