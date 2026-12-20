@@ -18,8 +18,33 @@ Unter **Where agents run → Droidspaces-Engine** den Namen antippen und **Conta
 | den Rechnernamen oder DNS ändern | **System und Netzwerk** öffnen. Der Hostname ändert den Namen in Linux. Der Container behält seine Kennung. Für DNS bei NAT bis zu drei IPv4-Adressen durch Kommas trennen oder das Feld für die Vorgabe der Engine leeren. |
 | den Gast offline verwenden | Unter **System und Netzwerk → [Netzwerkmodus](#netzwerkmodus)** zwischen NAT und Offline wählen. |
 | eine Gastadresse festlegen oder einen Dienst freigeben | **[NAT und Ports](#nat-und-ports)** öffnen. Die Übersicht zeigt die gespeicherte IPv4-Adresse und die Zahl der Weiterleitungen. |
-| den Speicherverbrauch begrenzen | Auf unterstützten Kerneln im selben Menü das RAM-Limit in MiB eintragen. Das Feld leeren, um die Grenze aufzuheben. Bei Builds genügend Platz für Gradle und Compiler lassen. Nach dem Start das aktive Limit in der Übersicht prüfen. |
+| CPU-Kerne, RAM und Swap festlegen | **[Ressourcengrenzen](#ressourcengrenzen)** öffnen. Beim laufenden Gast hier auch die tatsächlich gemeldeten Grenzen prüfen. |
 | Werkzeuge installieren | **Einstellungen → Pakete und Werkzeuge** öffnen und das gewünschte System wählen. Die Gastkarte enthält einen Hinweis auf diese gemeinsame Auswahl. |
+
+### Ressourcengrenzen
+
+**Neuer Gast** → Im Assistenten auf Seite 3 unter **Ressourcengrenzen** die Zeile **RAM · CPU · Swap** antippen. Vor der Installation die Zusammenfassung auf Seite 5 prüfen.
+
+**Bestehender Gast** → Arbeit sichern, Gast stoppen, **Containeroptionen → Ressourcengrenzen** öffnen. Nach dem Speichern die Änderungen bestätigen und den Gast starten. Bei einem laufenden Gast zeigt dieselbe Seite die wirksamen und die gespeicherten Grenzen. Den runden Pfeil zur Aktualisierung verwenden.
+
+| Einstellung | Wirkung im gewählten Gast |
+|---|---|
+| RAM | 256 bis 65536 MiB. Leer bedeutet keine eigene Obergrenze. Das Handy stellt weiterhin nur den tatsächlich verfügbaren Speicher bereit. Zu wenig RAM kann größere Gradle-Builds abbrechen. |
+| Swap | Bei unterstütztem Kernel und gesetztem RAM-Limit lässt sich vorhandener Swap des Handys zusätzlich erlauben. Die Einstellung erzeugt keinen neuen Swap. Beim Leeren des RAM-Felds entfällt die Wahl für diesen Gast. |
+| CPU-Kerne | Auf die erlaubten Kerne tippen. Die angegebenen MHz sind die Maximaltakte, die das Gerät meldet. Bei **Auswahl aufheben** verteilt Android die Arbeit wieder automatisch, auch auf später aktivierte Kerne. |
+| CPU-Zeit | Wenn verfügbar, legen Plus und Minus die gesamte Rechenzeit in Schritten von einem halben Kern fest. `1,5 CPU` entspricht insgesamt dem Zeitbudget von anderthalb Kernen. Welche Kerne verwendet werden dürfen, entscheidet die Kernauswahl. |
+| Prozess- und Threadlimit | Wenn verfügbar, 16 bis 4194304 oder leer für unbegrenzt. Auch die Threads von systemd, der IDE und des Compilers zählen. Eine zu niedrige Grenze kann den Start verhindern. |
+
+**Beispiel für das S24 Ultra.** Mit den Kernen 0, 1 und 3 lautet die kompakte Anzeige `0-1,3`. Mit 1024 MiB RAM-Limit und ausgeschaltetem Swap meldete der Testgast 1 GiB und keinen zusätzlichen Swap. Bei der Auswahl 2, 4 und 5 blieb die Anzeige `2,4-5` auch nach dem Wechsel des Containertyps erhalten. CPU-Zeit und Prozessanzahl lassen sich auf dem getesteten Kernel nicht begrenzen.
+
+Zum Gegencheck in der Shell **dieses Gasts** ausführen.
+
+```sh
+grep '^Cpus_allowed_list:' /proc/1/status /proc/self/status
+cat /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.swap.max
+```
+
+Die letzten beiden Dateien gelten für die cgroup-v2-Speicherverwaltung auf dem Testgerät. Die Werte sind Bytes. `max` bedeutet keine Grenze an dieser Stelle. Die tatsächlich nutzbare Swap-Menge hängt weiterhin von Android ab. Zum Zurücksetzen den Gast stoppen, die Kernauswahl aufheben, das RAM-Feld leeren, etwaige weitere Grenzen entfernen und speichern.
 
 ### Containertyp
 
@@ -108,9 +133,9 @@ Unter **Wo Agenten laufen → Droidspaces → Container erstellen** nach Systemv
 
 1. **Container einrichten.** AntiGem schlägt einen freien Namen vor. Für einen eigenen Namen wie `ubuntu-build` mit einem Kleinbuchstaben beginnen, nur Kleinbuchstaben, Zahlen und innere Bindestriche verwenden und maximal 32 Zeichen eingeben. Ein leerer Hostname übernimmt auch bei Änderungen den Containernamen. Ein eigener Hostname wie `studio` bleibt davon unabhängig. Unter **URL · SHA-256** stehen Adresse und erwartete Prüfsumme. Eine eigene Quelle verlangt eine ausdrückliche Vertrauensbestätigung.
 2. **Containertyp.** Für den üblichen Betrieb **Unprivilegiert** beibehalten. Die Erläuterungen ändern sich mit der Auswahl. Ist die Benutzerzuordnung nicht verfügbar, erklärt die Seite die Einschränkung. Privilegiert muss ausdrücklich gewählt werden. Für `sudo` ist dieser Wechsel nicht erforderlich.
-3. **Konfiguration.** NAT ist voreingestellt. Für ein System ohne externe Verbindung **Offline** wählen. Bei NAT stehen DNS, IPv6 sowie unter **NAT und Ports** eine feste Adresse und Portweiterleitungen zur Verfügung. Beim Wechsel zu Offline entfallen die eigene Adresse und DNS. Vorher alle Portregeln entfernen. Die Karte unter **Freigaben** zeigt die Projektquelle und die wählbaren schreibgeschützten Android-Ordner. Ein leeres RAM-Limit lässt den Speicher unbegrenzt. Die App zeigt nur Optionen an, die der Installer unterstützt, und erklärt weitere Einschränkungen.
+3. **Konfiguration.** NAT ist voreingestellt. Für ein System ohne externe Verbindung **Offline** wählen. Bei NAT stehen DNS, IPv6 sowie unter **NAT und Ports** eine feste Adresse und Portweiterleitungen zur Verfügung. Beim Wechsel zu Offline entfallen die eigene Adresse und DNS. Vorher alle Portregeln entfernen. Die Karte unter **Freigaben** zeigt die Projektquelle und die wählbaren schreibgeschützten Android-Ordner. Unter **[Ressourcengrenzen](#ressourcengrenzen)** RAM, Swap und CPU-Kerne für diesen Gast auswählen oder bei den Vorgaben belassen. Die App zeigt nur Optionen an, die der Installer unterstützt, und erklärt weitere Einschränkungen.
 4. **Speicher.** Zielpfad und freien Platz prüfen. Das wachsende ext4-Abbild hat standardmäßig 64 GiB als Obergrenze. Ein eigener Wert von 4 bis 512 GiB ist möglich. Der tatsächliche Platzbedarf wächst mit den Daten. Bei vollem Handyspeicher kann der Gast auch unterhalb seiner Obergrenze keine weiteren Daten schreiben. Für ein Verzeichnis den Schalter ausschalten. Der Containertyp lässt sich später nur bei einem geeigneten Abbild wechseln. Externe Installationsorte auf SD-Karten oder USB sind noch nicht verfügbar.
-5. **Installationsübersicht.** Archiv, Hostname, Typ, Ordner, Netzwerk und Zielverzeichnis prüfen. Bei Portweiterleitungen die [Erreichbarkeit](#nat-und-ports) beachten und den Containernamen zur Bestätigung eingeben. Der Zurück-Pfeil lässt die Eingaben bestehen. Das Schließen auf Seite 1 führt zur Katalogsuche zurück. Erst die letzte Schaltfläche startet den Download.
+5. **Installationsübersicht.** Archiv, Hostname, Typ, Ressourcen, Ordner, Netzwerk und Zielverzeichnis prüfen. Bei Portweiterleitungen die [Erreichbarkeit](#nat-und-ports) beachten und den Containernamen zur Bestätigung eingeben. Der Zurück-Pfeil lässt die Eingaben bestehen. Das Schließen auf Seite 1 führt zur Katalogsuche zurück. Erst die letzte Schaltfläche startet den Download.
 
 Nach der Prüfung und Einrichtung bleibt der neue Gast gestoppt. Aus seiner Zeile heraus starten. Den Schreibzugriff auf Projekte und die **IDE-Bridge in diesem Container** mit den entsprechenden Schaltflächen testen. Änderungen am aktiven Workspace sind dafür nicht erforderlich.
 

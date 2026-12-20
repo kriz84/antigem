@@ -6,7 +6,7 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 ## Was ist fertig und was kommt als Nächstes?
 
-**Stand 20.12.2026 mit dem [Installationsassistenten](antigem-teststand.md).** Die Kernfunktionen für Ubuntu und Debian sind nutzbar. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
+**Stand 20.12.2026 mit [Ressourcengrenzen pro Gast](antigem-teststand.md).** Die Kernfunktionen für Ubuntu und Debian sind nutzbar. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
 
 | Schritt | In AntiGem verfügbar | Noch offen |
 |---|---|---|
@@ -17,21 +17,27 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 | 5 · IDE und Agenten | Gast-Bridge, Editor, Git, Dateien, Run und CLI-Agenten | Die Arbeitsumgebung für neue Gast-Chats mit Schritt 2 verbinden. Bestehende Chats behalten ihr Ziel. |
 | 6 · Werkzeuge | Zentrale Paketauswahl, Versionen und Installation pro Ziel | Android-Projekt vollständig im Gast bauen, danach NDK/CMake, Flutter und React Native prüfen. Dauerhafte PATH-Änderungen an das Gastkonto binden. |
 | 7 · Dateien und Android | Schreibbarer Projektordner und ausgewählte Android-Freigaben mit Zugriffsprüfung | Eigene Mount-Ziele, Dateitransfer bei eingeschränkten Rechten, Android-Dienste, Desktop und Ton im Gast. |
-| 8 · Containeroptionen | Containertyp mit Rückkehr, systemd-Dienste, Prozesse, RAM-Limit, DNS, IPv6, NAT, Offline, IPv4-Weiterleitungen und lokale Abbildsicherung | [Weitere Optionen](#weitere-optionen-der-droidspaces-app), portabler Export und Import, Abbildgröße, Reparatur und sicheres Entfernen. |
+| 8 · Containeroptionen | Containertyp mit Rückkehr, systemd-Dienste, Prozesse, [Ressourcengrenzen](#ressourcen-eines-gasts), DNS, IPv6, NAT, Offline, IPv4-Weiterleitungen und lokale Abbildsicherung | [Weitere Optionen](#weitere-optionen-der-droidspaces-app), portabler Export und Import, Abbildgröße, Reparatur und sicheres Entfernen. |
 | 9 · Diagnose | Engine- und Kernelprüfung, Zugriffstest und einzelne Gerätetests | Verständliche Diagnose pro Funktion, vollständiger Ablauf von der Installation bis zum Build und erneute Tests mit Termux und Chroot. |
 
 ### Empfohlene nächste Schritte
 
-1. **Ressourcen pro Gast.** Das vorhandene RAM-Limit mit der Kernauswahl und der Swap-Option bei gesetztem RAM-Limit zusammenführen. Der aktuelle Gerätecheck meldet die Kerne 0 bis 7 online, `cpu_pinning=1` und `swap_limit=1`. Für `cpu_limit=0` und `pids_limit=0` den Grund für deaktivierte Optionen anzeigen. Die Kernauswahl bestimmt, wo der Gast laufen darf. Sie begrenzt seine CPU-Zeit nicht. Vor der Freigabe in einem eigenen Gast die wirksamen Werte nach dem Start, nach dem Zurücksetzen und nach einem Typwechsel prüfen.
-2. **Freigaben und portable Sicherung.** Zusätzliche Quellordner, Gastziele und Lese- oder Schreibzugriff einzeln prüfen. Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
-3. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
+1. **Eigene Bind-Mounts.** Im gemeinsamen Assistenten und im Editor eines gestoppten Gasts eine Quelle, ein Ziel und den Schreibschutz wählen. Die [vier Detailansichten](#detailansichten-des-assistenten) präzisieren die Anforderungen an Ordner und Netzwerk.
+2. **Netzwerk erweitern.** Zuerst die Uplink-Auswahl und erweiterte Portregeln für NAT getrennt prüfen. Den Gateway-Modus mit einem eigenen Routergast und einem Client erproben. Gast und Router müssen unabhängig vom aktuellen Workspace verwaltbar bleiben.
+3. **Portable Sicherung.** Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
+4. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
 
 ### Ressourcen eines Gasts
 
-1. **Ein gemeinsamer Entwurf.** Die Schritte 3 und 8 verwenden dieselben Eingabefelder und dieselbe Prüfung. In den Containeroptionen bekommt „Ressourcen“ eine eigene Zeile. Der Assistent zeigt die Auswahl vor der Installation an. Bestehende Gäste ändern sich ausschließlich beim Speichern im gestoppten Zustand.
-2. **Gerät und Engine.** Der APK-Helfer liest die online gemeldeten Kernnummern und, soweit verfügbar, die maximalen Frequenzen aus dem Android-System. Er prüft die Angaben der eingebetteten Engine vor dem Schreiben erneut. Die CPU-Zeit in halben Kernen und die Prozessgrenze erhalten eigene Fähigkeitsprüfungen. Nicht verfügbare Schalter bekommen eine Erklärung.
-3. **Speichern und Rückkehr.** Die Engine verwendet `cpuset_cpus` für die Kernauswahl. Eine leere Auswahl hebt die Bindung auf. `allow_swap` gilt bei gesetztem RAM-Limit. Beim Entfernen des RAM-Limits entfällt die Wahl für Swap. Extern konfigurierte Sonderwerte bewahren. Gültige Einstellungen bei der Typumstellung und der Rückkehr zur vorherigen Kopie erhalten.
-4. **Prüfen.** Die gewünschte Zuordnung von den im laufenden Gast sichtbaren Prozessoren und Swap-Grenzen unterscheiden. In einem separaten Testgast Kerne und Swap setzen, ändern, beim Wechsel des Containertyps prüfen und zurücksetzen. Oberfläche mit Beispieldaten für unterstützte und nicht unterstützte Kernel testen. Kein Ändern der globalen Swap- oder CPU-Konfiguration des Handys.
+**Auf `standalone-dev` umgesetzt.** [Bedienung](antigem-container-und-pakete.md#ressourcengrenzen) · [gemeinsame Felder](../app/src/main/java/ai/antigem/ui/components/GuestResourceFields.kt) · [Eingabeprüfung](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestResources.kt) · [Geräteprüfung und Konfiguration](../agy_ide_bridge/cmd/guestctl/resources.go).
+
+| Schritt | Verhalten |
+|---|---|
+| Auswahl | Der Installer und die Containeroptionen teilen sich Eingabefelder und Prüfung. Die Übersichten zeigen die gewählten Grenzen. Bestehende Gäste ändern sich ausschließlich beim Speichern im gestoppten Zustand. |
+| Gerät | Der Helfer ermittelt aktive Kernnummern und die verfügbaren Maximaltakte aus sysfs. Die Engine liefert die unterstützten Controller. Der Helfer prüft neue Angaben beim Speichern erneut. Für die CPU-Zeit gelten Schritte von einem halben Kern und eine Periode von 100 ms. Der Prozessgrenzwert zählt auch Threads. |
+| Speichern | `cpuset_cpus` enthält eine kompakte Kernliste. Eine leere Auswahl hebt die Bindung auf. `allow_swap` gilt bei gesetztem RAM-Limit. Beim Entfernen des RAM-Limits entfällt die Wahl für Swap. Externe Sonderwerte bleiben beim Bearbeiten anderer Felder erhalten und sperren inkompatible Typwechsel. |
+| Prüfen | `GuestVitals` vergleicht gemeldete Werte aus `--json info` mit den gespeicherten Werten. Unbekannte Werte gelten nicht als Widerspruch. Bei Gasttypwechsel, Rückkehr zur Kopie und Zurücksetzen wurden die erlaubten Kerne und Speichergrenzen im Testgast geprüft. Die globalen Android-Einstellungen bleiben unverändert. |
+| Offener Gerätetest | Das S24 Ultra unterstützt die Kernauswahl und Swap mit RAM-Grenze. Für CPU-Zeit und Prozesslimit fehlen die Controller. Beide Fälle mit einem weiteren Kernel einschließlich erneuter Abfrage nach dem Start prüfen. |
 
 ### Installationsassistent
 
@@ -51,9 +57,27 @@ Die fünf Bilder `DS_Container_erstellen_1.jpg` bis `DS_Container_erstellen_5.jp
 
 **Prüfung des Ablaufs.** Einen Namen ändern, mit leerem und mit eigenem Hostnamen bis zur Übersicht gehen und zurückblättern. Nach einem Typwechsel alle abhängigen Einstellungen erneut prüfen. Abbruch darf weder eine Installation auslösen noch bestehende Container verändern. Bei einer eigenen Quelle bleibt die Vertrauensbestätigung verpflichtend.
 
-**Verbleibende Unterschiede zur Vorlage.** Die Installation nutzt den internen Speicher. Für externe Systemverzeichnisse erst Dateisystem, Geräteverfügbarkeit beim Start, UID-Zuordnung, Mount-Lebensdauer und die Sicherung prüfen. CPU- und Swap-Steuerung, eigene Init-Programme, Boot-Optionen und GPU-Zugriff bleiben separate Aufgaben.
+**Verbleibende Unterschiede zur Vorlage.** Die Installation nutzt den internen Speicher. Für externe Systemverzeichnisse erst Dateisystem, Geräteverfügbarkeit beim Start, UID-Zuordnung, Mount-Lebensdauer und die Sicherung prüfen. Eigene Init-Programme, Boot-Optionen und GPU-Zugriff bleiben separate Aufgaben.
 
-Die letzte Ansicht zeigt OpenWrt als Beispiel. Ein passendes Gastprofil muss procd, Paketverwaltung, Benutzer und Projektzugriff getrennt von Ubuntu und Debian behandeln. Ein Eintrag im Katalog allein reicht dafür nicht.
+### Detailansichten des Assistenten
+
+Die vier Ergänzungen vom 20.12.2026 betreffen Schritt 3 nach der Auswahl einer Distribution. Sie gelten für den gemeinsamen Assistenten und die spätere Bearbeitung. Die Bilder bleiben lokal. Die folgenden Verweise zeigen den zugehörigen Quellstand des Droidspaces-Entwicklungszweigs.
+
+| Ansicht der Vorlage | Heute in AntiGem | Nächste Umsetzung und Abnahme |
+|---|---|---|
+| [Bind-Mount hinzufügen](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/BindMountsPage.kt) | Fest zugeordnete, schreibbare Projekte und ausgewählte Android-Ordner mit Schreibschutz. | Quellordner auf dem Handy wählen, absolutes Gastziel wie `/mnt/music` angeben und Schreibschutz pro Eintrag steuern. Die Vorlage bietet bei unprivilegierten Gästen mit idmapped binds zusätzlich eine optionale Besitzerzuordnung. Echte Rechte mit dem normalen Gastkonto nachweisen. Prüfen, ob ein über eine zweite Freigabe erreichbarer Quellordner den Schreibschutz unterläuft. |
+| [NAT und Upstream-Schnittstellen](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkSheets.kt) | Automatische Uplink-Wahl. Für eine statische Adresse akzeptiert die AntiGem-Engine `172.29.x.y`, die Vorlage zeigt `172.28.x.y`. | Schnittstellen auf dem Gerät ermitteln, Liste aktualisieren, per Tipp priorisieren, manuelle Namen und unterstützte Platzhalter prüfen, Reihenfolge ändern. Bei leerer Liste automatische Auswahl erhalten. Ausfall und Rückkehr eines Uplinks mit einem Testgast prüfen. Die bestehende AntiGem-Adresswahl beibehalten. |
+| [NAT und Portweiterleitung](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkSheets.kt) | Einzelne IPv4-Regeln für TCP und UDP. | Host- und Gastport oder Portbereich, leeres Ziel für dieselben Ports. TCP6 und UDP6 nur bei aktivem IPv6 und entsprechender Unterstützung. Beide Bereichsenden auf Konflikte mit vorhandenen Regeln und anderen Gästen prüfen. Bei verschobenen Bereichen die Zuordnung jedes Zielports prüfen. Erreichbarkeit, Aufräumen und erneuten Start getrennt testen. |
+| [Gateway und LAN](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkModePage.kt) | NAT und Offline. Aktuell kein Routerprofil. | Anderen Gast als Router wählen. Schnittstelle im Router (Vorgabe `eth1`), LAN-Name (`lan`) und optionale Android-Bridge (bis 15 Zeichen) bearbeiten. Selbstbezug, Zyklen und Namenskonflikte abfangen. Startreihenfolge, DHCP, getrennte LANs, Routerausfall und Abbau mit zwei Testgästen prüfen. OpenWrt ist ein mögliches Routerprofil. Der Host-Modus teilt das Android-Netz direkt und erfordert eine eigene Prüfung. |
+
+**Reihenfolge für eigene Ordner**
+
+1. `GuestSettings` um strukturierte Einträge ergänzen. Bestehende Konfigurationen weiter lesen. `~/projects` und die bisherigen Android-Freigaben unverändert erkennen. In `GuestSetupWizard` und `GuestOptionsDialog` denselben Ordnereditor mit Hinzufügen, Ändern und Entfernen verwenden. In der Bestätigung Quelle, Ziel und Schreibzugriff sichtbar machen.
+2. In `guestctl/settings.go` und beim Start die kanonische Quelle prüfen. Die Wurzel, interne Engine- und Systempfade, Pfadwechsel über symbolische Links, reservierte Gastziele und sich überschneidende Einträge ausschließen. Nur der Helfer erzeugt den Eintrag für `bind_mounts`. Das Feld darf keine freien Engine-Optionen übernehmen.
+3. `GuestVitals` mit sicher quotierten Pfaden und der Auswertung von Mount-Informationen ergänzen. Schreibzugriff mit einem Testordner und der Gast-UID erproben. Bei Verweigerung durch Android verständlich erklären, welcher Zugriff möglich ist. Keine pauschalen Änderungen an Rechten oder Besitzern auf dem Handy.
+4. Inhalt von Freigaben aus lokalen und portablen Abbildern heraushalten. Bei Typwechsel und Rückkehr die Besitzerzuordnung erneut prüfen. Abbruch, fehlende Quelle und doppelte Ziele müssen die zuvor gültige Konfiguration intakt lassen.
+
+Die letzte Ansicht der fünf Installationsbilder zeigt OpenWrt als Beispiel. Ein passendes Gastprofil muss procd, Paketverwaltung, Benutzer und Projektzugriff getrennt von Ubuntu und Debian behandeln. Ein Eintrag im Katalog allein reicht dafür nicht.
 
 Die folgenden Abschnitte halten die bisherigen Entscheidungen und die Prüfungen pro Schritt fest. Der Vergleich unterscheidet die [Droidspaces-Konfiguration](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/ContainerConfigForm.kt), die [Verwaltung eines vorhandenen Containers](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Documentation/resources/gallery/03-container-menu.png) und AntiGems eigene Chroot-Verwaltung. Die lokale Sicherung eines gestoppten Abbilds ersetzt weder einen portablen Export noch ein separates Backup des gemeinsamen Projektordners.
 
@@ -293,7 +317,7 @@ Abgleich mit [Container settings](https://github.com/kriz84/Droidspaces-OSS/blob
 | Gateway | Einen zweiten Gast als Router nutzen, zum Beispiel OpenWrt | Der Router braucht ein unterstütztes Installationsprofil, ein eingerichtetes LAN und eine definierte Startreihenfolge. |
 | Macvlan | Eigene LAN-Adresse über eine kabelgebundene Schnittstelle | Der Kernelcheck auf dem Testgerät meldete `macvlan=0`. |
 | Host | Gemeinsames Netzwerk mit Android | Nur bei privilegierten Gästen möglich. Ein Dienst kann direkt Android-Ports belegen. Änderungen am Netzwerk können die Verbindung des Handys beeinträchtigen. |
-| Ressourcen | CPU-Kerne auswählen, CPU- und Prozesslimits, Swap steuern | Das Testgerät meldete Unterstützung für CPU-Pinning und Swap-Limits. CPU-Quota und PID-Limit meldete es als nicht verfügbar. |
+| Ressourcen | [Kernauswahl, RAM und Swap umgesetzt](#ressourcen-eines-gasts) | CPU-Zeit und Prozesslimit auf einem unterstützten Kernel praktisch prüfen. |
 | Start und Prozesse | Eigene Umgebungsvariablen, Start beim Booten, temporäre Sitzung, benutzerdefiniertes Init-Programm | Die App startet standardmäßig bei Bedarf. Das Boot-Modul für die Engine ist davon getrennt. |
 | Isolation und Kompatibilität | Verschachtelte Sandboxes, zusätzliche Privilegien, SELinux-Modus und cgroup-v1-Kompatibilität | Die bestehende Wahl des Containertyps deckt diese Schalter nicht ab. Auswirkungen auf andere Gäste und Android vor einer Übernahme gesondert bewerten. |
 | Anzeige und Ton | Termux:X11, Anland, VirGL, PulseAudio, GPU und weitere Geräte | Zugriff und Lebensdauer der Sockets und Geräte für jeden Containertyp separat testen. |
@@ -304,7 +328,7 @@ Abgleich mit [Container settings](https://github.com/kriz84/Droidspaces-OSS/blob
 | Bereich | Bisher verfügbar | Weiterer Prüfschritt |
 |---|---|---|
 | Gast verwalten | Konto, sudo, Terminal, IDE, Paketmenü, Stopp, Neustart, offene Terminalzahl | Aktive Jobs und Dienste vor dem Beenden einzeln erfassen. Abmeldung, Reparatur und Entfernen eines Gasts mit Bestandsschutz prüfen. |
-| System | RAM-Limit bei Kernelunterstützung, Hostname, NAT mit eigenen DNS-Servern, Gast-IPv4 und TCP/UDP-Weiterleitungen, Offline-Modus, IPv6 und Containertyp bei verwalteten Abbildern | Weitere Netzwerkmodi und Ressourcenoptionen nach den genannten Geräteprüfungen. |
+| System | RAM-Limit, Swap, CPU-Kerne und je nach Kernel CPU-Zeit und Prozesslimit, Hostname, NAT mit eigenen DNS-Servern, Gast-IPv4 und TCP/UDP-Weiterleitungen, Offline-Modus, IPv6 und Containertyp bei verwalteten Abbildern | Weitere Netzwerkmodi und Gerätetest auf einem Kernel mit CPU-Zeit und Prozesslimit. |
 | Speicher | Nutzung, Freigaben, lokale Abbildsicherung mit Prüfsumme und Rücksicherung | Portabler Export und Import, Verzeichnisgäste, Migration und Größenänderungen auf separater Kopie testen. |
 | Laufendes System | IP, RAM, CPU, PID, Laufzeit, Prozessliste und [systemd-Dienste](antigem-container-und-pakete.md#systemd-dienste) mit Autostart, Protokollen und bestätigten Aktionen | X11 und Audio im passenden Namespace prüfen. |
 
