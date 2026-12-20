@@ -151,6 +151,7 @@
     "Add English and German service controls, update the Gitea language pin, and cover service parsing, command restrictions, stale targets and the virtual display preview.",
     "Convert a stopped, managed ext4 image between unprivileged and privileged Droidspaces guests after confirming its name. Verify a sparse copy, map the Linux account and shared projects, and switch the image and configuration together. Restore the original and its local backup or remove a leftover copy separately.",
     "Choose NAT or offline networking and control IPv6 for each supported guest under System and network. Keep NAT as the default. Preserve shared projects and the local terminal in offline mode.",
-    "Label the chroot and Droidspaces shell actions consistently in the terminal switcher, with one row per target, the Linux name, account and plus button. Update the English and German strings, the Gitea language pin, automated checks and preview screens."
+    "Label the chroot and Droidspaces shell actions consistently in the terminal switcher, with one row per target, the Linux name, account and plus button. Update the English and German strings, the Gitea language pin, automated checks and preview screens.",
+    "Recognize a missing completion record after an interrupted copy and the original Ubuntu profile without a system marker. Reject unsafe marker files and retain the original installation."
   ]
 }

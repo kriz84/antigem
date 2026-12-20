@@ -109,7 +109,12 @@ func regular(path string) (os.FileInfo, error) {
 
 func read(path string) (string, error) {
 	fi, err := regular(path)
-	if err != nil || fi.Size() > 65536 {
+	// Interrupted staging and the first Ubuntu profile legitimately lack a
+	// marker. Callers must distinguish ENOENT from an unsafe existing file.
+	if err != nil {
+		return "", err
+	}
+	if fi.Size() > 65536 {
 		return "", invalid
 	}
 	b, err := os.ReadFile(path)

@@ -7,6 +7,19 @@ import (
 	"testing"
 )
 
+func TestMissingMarkerIsDistinctFromUnsafeMarker(t *testing.T) {
+	path := t.TempDir() + "/record"
+	if _, err := read(path); !os.IsNotExist(err) {
+		t.Fatal("an interrupted copy has no completed record", err)
+	}
+	if err := os.Symlink("missing", path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := read(path); err != invalid {
+		t.Fatal("a symlink cannot stand in for an absent marker", err)
+	}
+}
+
 func TestAccountIDMapping(t *testing.T) {
 	for _, entry := range []struct {
 		row    string
