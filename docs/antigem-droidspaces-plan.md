@@ -206,9 +206,17 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 3. Änderungen und das Journal jeweils für einen einzelnen Dienst bestätigen. Profil, Projekte, Gast-PID, Konto, Dienst und Zustand erneut prüfen. Das Passwort ausschließlich im privaten Terminal des Gasts eingeben. Nach dem Schließen den Zustand neu einlesen.
 4. Im separaten Debian-Testgast einen entbehrlichen Dienst für Start, Stopp, Neustart, Autostart, Protokoll und Abbruch verwenden. Die Oberfläche mit Testdaten auf einem virtuellen Bildschirm prüfen. Den Testgast und die Test-App anschließend entfernen.
 
-### Nächster eigener Schritt – Containertyp wechseln
+### Containertyp wechseln
 
-Der Wechsel zwischen unprivilegiertem und privilegiertem Betrieb hat nach der Dienstverwaltung Priorität. Dazu die Konvertierung im Droidspaces-Dev-Zweig, die Wiederaufnahme bei Abbruch und die geänderten UID/GID-Zuordnungen untersuchen. Vor jedem Wechsel eine geprüfte Sicherung und einen Rückweg vorsehen. Der gemeinsame Projektordner muss außerhalb der Eigentümerumstellung bleiben. Beide Richtungen separat mit Testdaten prüfen. Eine Änderung am bestehenden Gast erfordert die ausdrückliche Auswahl und Bestätigung in der App.
+1. Wie in Droidspaces `dev` zwischen Containertyp und zusätzlichen privilegierten Optionen unterscheiden. Die Umstellung nur nach Namensbestätigung bei gestopptem, verwaltetem Image-Gast anbieten. Verzeichnisgäste, aktive Mounts und unerwartete Profile ausschließen. Chroot, Termux und das Root-Modul bleiben unverändert.
+2. Den Gast sperren. Im privaten Bereich der Engine eine sparse Kopie erstellen und die Prüfsumme vergleichen. Nur diese Kopie im eigenen Mount-Namespace ohne Bind-Mounts einhängen. Keine Programme aus dem Gast ausführen.
+3. Die UID/GID des AntiGem-Kontos und den Projekt-Bind an die Zielumgebung anpassen. UID 1000 mit Eigentümerabbildung im unprivilegierten Gast, Android-UID des Projektbesitzers im privilegierten Gast. Bei widersprüchlicher Belegung abbrechen. Die mitgelieferte BusyBox verschiebt die Namespace-IDs. Keine Eigentümer auf Android oder in `~/projects` ändern.
+4. Abbild, Konfiguration und Projektmarker gemeinsam atomar austauschen. Das alte Verzeichnis samt vorhandener manueller Sicherung für die Rückkehr aufbewahren. Einen abgebrochenen Versuch getrennt vom aktiven Stand erkennen und nur nach Bestätigung bereinigen. Das System bleibt gestoppt.
+5. In einem entbehrlichen Gast beide Richtungen, Rückkehr, falsche Bestätigung, Dateirechte, Symlinks und Schreibzugriff auf ein separates Testprojekt prüfen. Die echten Installationen bleiben unverändert.
+
+### Netzwerk pro Gast
+
+Nach dem Typwechsel den bestehenden NAT-Modus durch den Offline-Modus mit Loopback ergänzen. Netzmodus und IPv6 in den Systemoptionen anzeigen, Änderungen nur im Stillstand speichern und am Testgast mit Neustart prüfen. Den Host-Stack, physische Interfaces und Router-Gäste bei diesen Tests unangetastet lassen.
 
 **Verbleibende Unterschiede zur Droidspaces-App und zur Chroot-Verwaltung**
 

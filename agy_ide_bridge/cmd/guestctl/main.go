@@ -23,14 +23,15 @@ const engine = base + "/bin/droidspaces"
 const android = "/storage/emulated/0"
 
 var (
-	invalid     = errors.New("invalid")
-	changed     = errors.New("changed")
-	busy        = errors.New("busy")
-	damaged     = errors.New("damaged")
-	space       = errors.New("space")
-	unsupported = errors.New("unsupported")
-	nameRE      = regexp.MustCompile("^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$")
-	profileRE   = regexp.MustCompile("^(ubuntu-(22|24|26)\\.04|debian-1[23])$")
+	invalid         = errors.New("invalid")
+	changed         = errors.New("changed")
+	busy            = errors.New("busy")
+	damaged         = errors.New("damaged")
+	space           = errors.New("space")
+	unsupported     = errors.New("unsupported")
+	accountConflict = errors.New("account")
+	nameRE          = regexp.MustCompile("^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$")
+	profileRE       = regexp.MustCompile("^(ubuntu-(22|24|26)\\.04|debian-1[23])$")
 )
 
 type request struct {
@@ -44,24 +45,39 @@ type request struct {
 }
 
 type report struct {
-	Revision  string   `json:"revision"`
-	Settings  options  `json:"settings"`
-	HasMemory bool     `json:"hasMemory"`
-	Available []string `json:"available"`
-	Isolated  bool     `json:"isolated"`
-	Image     int64    `json:"image"`
-	Allocated int64    `json:"allocated"`
-	Free      int64    `json:"free"`
-	Backup    int64    `json:"backup"`
-	Saved     int64    `json:"saved"`
+	Revision   string   `json:"revision"`
+	Settings   options  `json:"settings"`
+	HasMemory  bool     `json:"hasMemory"`
+	Available  []string `json:"available"`
+	Isolated   bool     `json:"isolated"`
+	Image      int64    `json:"image"`
+	Allocated  int64    `json:"allocated"`
+	Free       int64    `json:"free"`
+	Backup     int64    `json:"backup"`
+	Saved      int64    `json:"saved"`
+	CanConvert bool     `json:"canConvert"`
+	CanNetwork bool     `json:"canNetwork"`
+	HasIPv6    bool     `json:"hasIpv6"`
+	TypeCopy   string   `json:"typeCopy"`
+	CopySize   int64    `json:"copySize"`
+	CopyBackup bool     `json:"copyBackup"`
 }
 
 func main() {
 	unix.Umask(0077)
+	if len(os.Args) == 3 && os.Args[1] == "shift-copy" {
+		if err := shiftCopy(os.Args[2]); err != nil {
+			if errors.Is(err, accountConflict) {
+				os.Exit(41)
+			}
+			os.Exit(42)
+		}
+		return
+	}
 	err := run()
 	if err != nil {
 		code := "failed"
-		for _, e := range []error{invalid, changed, busy, damaged, space, unsupported} {
+		for _, e := range []error{invalid, changed, busy, damaged, space, unsupported, accountConflict} {
 			if errors.Is(err, e) {
 				code = e.Error()
 			}
@@ -153,6 +169,10 @@ func offline(dir string) error {
 type guest struct {
 	request
 	dir, raw, identity, project string
+	owner                       int
+	source, original            string
+	fields                      map[string]string
+	typeLock                    *os.File
 	state                       report
 }
 
@@ -180,7 +200,15 @@ func run() error {
 	if unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
 		return busy
 	}
+	if !lockedPath(lock, dir) {
+		return changed
+	}
 	g := guest{request: r, dir: dir}
+	defer func() {
+		if g.typeLock != nil {
+			g.typeLock.Close()
+		}
+	}()
 	if err = checkPID(r); err != nil {
 		return err
 	}
@@ -202,7 +230,11 @@ func run() error {
 	if _, err = os.Stat("/system/bin/flock"); err != nil {
 		return unsupported
 	}
-	if r.Action == "save" {
+	if r.Action == "convert" || r.Action == "rollback" || r.Action == "dropcopy" {
+		if err = g.typeAction(lock); err != nil {
+			return err
+		}
+	} else if r.Action == "save" {
 		if err = g.save(); err != nil {
 			return err
 		}
@@ -263,7 +295,10 @@ func (g *guest) load() error {
 			return invalid
 		}
 	}
-	g.state.Revision = digest(key)
+	g.original = digest(key)
+	if err = g.inspectCopy(); err != nil {
+		return err
+	}
 	g.state.Available = []string{}
 	for _, folder := range folders {
 		if available(folder) {
@@ -271,10 +306,14 @@ func (g *guest) load() error {
 		}
 	}
 	if out, e := exec.Command(engine, "--json", "check").Output(); e == nil {
-		var caps struct {
-			Memory int `json:"memory_limit"`
+		var caps map[string]json.RawMessage
+		if json.Unmarshal(out, &caps) == nil {
+			g.state.HasMemory = string(caps["memory_limit"]) == "1"
+			g.state.CanConvert = g.canConvert(caps)
+			g.state.CanNetwork = string(caps["net_ns"]) == "1" && string(caps["veth"]) == "1" &&
+				g.fields["port_forwards"] == "" && g.fields["upstream_interfaces"] == ""
+			g.state.HasIPv6 = string(caps["ipv6_nat"]) == "1"
 		}
-		g.state.HasMemory = json.Unmarshal(out, &caps) == nil && caps.Memory == 1
 	}
 	return nil
 }
@@ -288,7 +327,8 @@ func (g *guest) unchanged() error {
 		return err
 	}
 	fresh := guest{request: g.request, dir: g.dir}
-	if e := fresh.load(); e != nil || fresh.state.Revision != g.Revision {
+	if e := fresh.load(); e != nil || fresh.original != g.original ||
+		(g.Action != "convert" && fresh.state.Revision != g.Revision) {
 		return changed
 	}
 	return nil

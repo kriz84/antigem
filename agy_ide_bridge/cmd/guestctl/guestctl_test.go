@@ -33,7 +33,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 	if !g.state.Isolated || len(g.state.Settings.Shares) != 1 || g.state.Settings.Shares[0] != "sdcard" {
 		t.Fatal("unexpected share")
 	}
-	g.Settings = options{Hostname: "qa-guest", DNS: "192.168.1.1,1.1.1.1", MemoryMiB: 1024}
+	g.Settings = options{Network: "nat", Hostname: "qa-guest", DNS: "192.168.1.1,1.1.1.1", MemoryMiB: 1024}
 	if _, err := g.render(); err == nil {
 		t.Fatal("unsupported memory limit allowed")
 	}
@@ -75,6 +75,7 @@ func TestRejectInvalidInputs(t *testing.T) {
 	for _, o := range []options{{Hostname: "x\nrun_at_boot=1"}, {Hostname: "-x"}, {Hostname: "ok", DNS: "1.2.3.4,evil"},
 		{Hostname: "ok", MemoryMiB: 255}, {Hostname: "ok", MemoryMiB: 65537}, {Hostname: "ok", Shares: []string{"../Download"}},
 		{Hostname: "ok", Shares: []string{"/data/adb"}}, {Hostname: "ok", Shares: []string{"Download:/tmp:rw"}}} {
+		o.Network = "nat"
 		g.Settings = o
 		if _, err := g.render(); err == nil {
 			t.Fatal("accepted invalid settings")

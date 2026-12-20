@@ -11,10 +11,12 @@ import (
 )
 
 type options struct {
-	Hostname  string   `json:"hostname"`
-	DNS       string   `json:"dns"`
-	MemoryMiB int64    `json:"memoryMiB"`
-	Shares    []string `json:"shares"`
+	Network     string   `json:"network"`
+	DisableIPv6 bool     `json:"disableIpv6"`
+	Hostname    string   `json:"hostname"`
+	DNS         string   `json:"dns"`
+	MemoryMiB   int64    `json:"memoryMiB"`
+	Shares      []string `json:"shares"`
 }
 
 const mib = 1024 * 1024
@@ -43,9 +45,11 @@ func (g *guest) parse(share string) error {
 		!strings.HasSuffix(p[0], "/projects") || strings.ContainsAny(p[0], ":, \t") || (p[2] != "0" && p[2] != "1") {
 		return invalid
 	}
-	if uid, err := strconv.Atoi(p[1]); err != nil || uid <= 0 {
+	uid, err := strconv.Atoi(p[1])
+	if err != nil || uid <= 0 || strconv.Itoa(uid) != p[1] {
 		return invalid
 	}
+	g.owner, g.source = uid, p[0]
 	fields := map[string]string{}
 	for _, line := range strings.Split(g.raw, "\n") {
 		if len(line) > 2000 {
@@ -60,7 +64,9 @@ func (g *guest) parse(share string) error {
 		}
 		fields[k] = v
 	}
-	if fields["name"] != g.Name || fields["unprivileged"] != p[2] || fields["net_mode"] != "nat" ||
+	if fields["name"] != g.Name || fields["unprivileged"] != p[2] ||
+		(fields["net_mode"] != "nat" && fields["net_mode"] != "none") ||
+		(fields["disable_ipv6"] != "" && fields["disable_ipv6"] != "0" && fields["disable_ipv6"] != "1") ||
 		fields["enable_android_storage"] != "0" || fields["run_at_boot"] != "0" {
 		return unsupported
 	}
@@ -76,6 +82,7 @@ func (g *guest) parse(share string) error {
 	}
 	g.state.Isolated = p[2] == "1"
 	o := options{Hostname: fields["hostname"], DNS: fields["dns_servers"], Shares: []string{}}
+	o.Network, o.DisableIPv6 = fields["net_mode"], fields["disable_ipv6"] == "1"
 	if v := fields["memory_limit"]; v != "" {
 		n, e := strconv.ParseInt(v, 10, 64)
 		if e != nil || n < 0 || n%mib != 0 {
@@ -113,11 +120,24 @@ func (g *guest) parse(share string) error {
 		return invalid
 	}
 	g.state.Settings = o
+	g.fields = fields
 	return nil
 }
 
 func (g *guest) render() (string, error) {
 	o := g.Settings
+	if o.Network != "nat" && o.Network != "none" {
+		return "", invalid
+	}
+	if o.Network != g.state.Settings.Network {
+		if !g.state.CanNetwork || g.fields["port_forwards"] != "" || g.fields["upstream_interfaces"] != "" {
+			return "", unsupported
+		}
+	}
+	if o.Network == "nat" && !o.DisableIPv6 && !g.state.HasIPv6 &&
+		(g.state.Settings.DisableIPv6 || g.state.Settings.Network != "nat") {
+		return "", unsupported
+	}
 	if !hostname.MatchString(o.Hostname) {
 		return "", invalid
 	}
@@ -162,12 +182,22 @@ func (g *guest) render() (string, error) {
 	for _, line := range strings.Split(strings.TrimSuffix(g.raw, "\n"), "\n") {
 		k, _, _ := strings.Cut(line, "=")
 		switch k {
-		case "hostname", "dns_servers", "memory_limit", "bind_mounts":
+		case "hostname", "dns_servers", "memory_limit", "bind_mounts", "net_mode", "disable_ipv6":
 			continue
+		case "static_nat_ip":
+			if o.Network == "none" {
+				continue
+			}
 		}
 		fmt.Fprintln(&b, line)
 	}
 	fmt.Fprintln(&b, "hostname="+o.Hostname)
+	fmt.Fprintln(&b, "net_mode="+o.Network)
+	if o.DisableIPv6 {
+		fmt.Fprintln(&b, "disable_ipv6=1")
+	} else {
+		fmt.Fprintln(&b, "disable_ipv6=0")
+	}
 	if o.DNS != "" {
 		fmt.Fprintln(&b, "dns_servers="+o.DNS)
 	}
