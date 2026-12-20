@@ -45,26 +45,39 @@ type request struct {
 }
 
 type report struct {
-	Revision   string   `json:"revision"`
-	Settings   options  `json:"settings"`
-	HasMemory  bool     `json:"hasMemory"`
-	Available  []string `json:"available"`
-	Isolated   bool     `json:"isolated"`
-	Image      int64    `json:"image"`
-	Allocated  int64    `json:"allocated"`
-	Free       int64    `json:"free"`
-	Backup     int64    `json:"backup"`
-	Saved      int64    `json:"saved"`
-	CanConvert bool     `json:"canConvert"`
-	CanNetwork bool     `json:"canNetwork"`
-	HasIPv6    bool     `json:"hasIpv6"`
-	TypeCopy   string   `json:"typeCopy"`
-	CopySize   int64    `json:"copySize"`
-	CopyBackup bool     `json:"copyBackup"`
+	Revision         string    `json:"revision"`
+	Settings         options   `json:"settings"`
+	HasMemory        bool      `json:"hasMemory"`
+	Available        []string  `json:"available"`
+	Isolated         bool      `json:"isolated"`
+	Image            int64     `json:"image"`
+	Allocated        int64     `json:"allocated"`
+	Free             int64     `json:"free"`
+	Backup           int64     `json:"backup"`
+	Saved            int64     `json:"saved"`
+	CanConvert       bool      `json:"canConvert"`
+	CanNetwork       bool      `json:"canNetwork"`
+	HasIPv6          bool      `json:"hasIpv6"`
+	TypeCopy         string    `json:"typeCopy"`
+	CopySize         int64     `json:"copySize"`
+	CopyBackup       bool      `json:"copyBackup"`
+	PreviousForwards []forward `json:"previousForwards,omitempty"`
 }
 
 func main() {
 	unix.Umask(0077)
+	if len(os.Args) == 3 && os.Args[1] == "check-network" {
+		switch preflight(os.Args[2]) {
+		case nil:
+			return
+		case addressTaken:
+			os.Exit(54)
+		case portTaken:
+			os.Exit(55)
+		default:
+			os.Exit(56)
+		}
+	}
 	if len(os.Args) == 3 && os.Args[1] == "shift-copy" {
 		if err := shiftCopy(os.Args[2]); err != nil {
 			if errors.Is(err, accountConflict) {
@@ -77,7 +90,7 @@ func main() {
 	err := run()
 	if err != nil {
 		code := "failed"
-		for _, e := range []error{invalid, changed, busy, damaged, space, unsupported, accountConflict} {
+		for _, e := range []error{invalid, changed, busy, damaged, space, unsupported, accountConflict, addressTaken, portTaken, networkUnknown} {
 			if errors.Is(err, e) {
 				code = e.Error()
 			}
@@ -177,6 +190,7 @@ type guest struct {
 	owner                       int
 	source, original            string
 	fields                      map[string]string
+	customNAT                   bool
 	typeLock                    *os.File
 	state                       report
 }
@@ -234,6 +248,16 @@ func run() error {
 	}
 	if _, err = os.Stat("/system/bin/flock"); err != nil {
 		return unsupported
+	}
+	if r.Action == "save" && g.natChanged() || r.Action == "rollback" {
+		parent, e := os.Open(base + "/Containers")
+		if e != nil {
+			return e
+		}
+		defer parent.Close()
+		if unix.Flock(int(parent.Fd()), unix.LOCK_EX|unix.LOCK_NB) != nil {
+			return busy
+		}
 	}
 	if r.Action == "convert" || r.Action == "rollback" || r.Action == "dropcopy" {
 		if err = g.typeAction(lock); err != nil {
@@ -316,7 +340,7 @@ func (g *guest) load() error {
 			g.state.HasMemory = string(caps["memory_limit"]) == "1"
 			g.state.CanConvert = g.canConvert(caps)
 			g.state.CanNetwork = string(caps["net_ns"]) == "1" && string(caps["veth"]) == "1" &&
-				g.fields["port_forwards"] == "" && g.fields["upstream_interfaces"] == ""
+				!g.customNAT && g.fields["upstream_interfaces"] == ""
 			g.state.HasIPv6 = string(caps["ipv6_nat"]) == "1"
 		}
 	}

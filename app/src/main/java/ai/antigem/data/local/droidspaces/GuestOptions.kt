@@ -11,9 +11,21 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
 @Serializable
+internal data class PortForward(val host: Int, val guest: Int, val protocol: String) {
+    val label get() = "${protocol.uppercase()}  $host → $guest"
+    fun overlaps(other: PortForward) = protocol == other.protocol && (host == other.host || guest == other.guest)
+    fun valid() = protocol in listOf("tcp", "udp") && host in 1..65535 && guest in 1..65535
+
+    companion object {
+        const val MAX_RULES = 32
+    }
+}
+
+@Serializable
 internal data class GuestSettings(
     val hostname: String, val dns: String, val memoryMiB: Long, val shares: List<String>,
-    val network: String = "nat", val disableIpv6: Boolean = false
+    val network: String = "nat", val disableIpv6: Boolean = false,
+    val natIp: String = "", val forwards: List<PortForward> = emptyList()
 ) {
     fun withFolder(folder: String, enabled: Boolean): GuestSettings {
         require(folder in folders)
@@ -27,7 +39,13 @@ internal data class GuestSettings(
 
     fun valid(initial: GuestOptions): Boolean =
         host.matches(hostname) && validDns(dns) &&
-            network in listOf("nat", "none") && (network == initial.settings.network || initial.canNetwork) &&
+            network in listOf("nat", "none") && validNatIp(natIp) &&
+            (initial.canNetwork || network == initial.settings.network &&
+                natIp == initial.settings.natIp && forwards == initial.settings.forwards) &&
+            (network == "nat" || natIp.isEmpty() && forwards.isEmpty() && initial.settings.forwards.isEmpty()) &&
+            forwards.size <= PortForward.MAX_RULES && forwards.withIndex().all { (i, rule) ->
+                rule.valid() && forwards.take(i).none(rule::overlaps)
+            } &&
             (network != "nat" || disableIpv6 || initial.hasIpv6 ||
                 initial.settings.network == "nat" && !initial.settings.disableIpv6) &&
             (memoryMiB == initial.settings.memoryMiB || memoryMiB == 0L ||
@@ -39,6 +57,14 @@ internal data class GuestSettings(
         val folders = listOf("sdcard", "Download", "Documents", "DCIM", "Pictures", "Music", "Movies")
         fun mount(folder: String) = if (folder == "sdcard") "/sdcard" else "/mnt/$folder"
         val host = Regex("[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
+        fun validNatIp(value: String): Boolean {
+            if (value.isEmpty()) return true
+            val parts = value.split('.')
+            return parts.size == 4 && parts[0] == "172" && parts[1] == "29" && parts.drop(2).all {
+                val n = it.toIntOrNull()
+                n != null && n in 1..254 && n.toString() == it
+            }
+        }
         fun validDns(value: String): Boolean {
             if (value.isEmpty()) return true
             val addresses = value.split(',')
@@ -59,17 +85,18 @@ internal data class GuestOptions(
     val available: List<String>, val isolated: Boolean, val image: Long, val allocated: Long,
     val free: Long, val backup: Long, val saved: Long,
     val canConvert: Boolean = false, val typeCopy: String = "", val copySize: Long = 0,
-    val copyBackup: Boolean = false, val canNetwork: Boolean = false, val hasIpv6: Boolean = false
+    val copyBackup: Boolean = false, val canNetwork: Boolean = false, val hasIpv6: Boolean = false,
+    val previousForwards: List<PortForward> = emptyList()
 ) {
-    fun needsName(action: GuestAction) = when (action) {
-        GuestAction.SAVE -> false
+    fun needsName(action: GuestAction, draft: GuestSettings = settings) = when (action) {
+        GuestAction.SAVE -> draft.forwards.any { it !in settings.forwards }
         GuestAction.BACKUP -> saved > 0
         else -> true
     }
 
     val enoughForCopy get() = free >= allocated + (512L shl 20)
 
-    fun allows(action: GuestAction, confirm: String, container: Droidspaces.Container): Boolean =
+    fun allows(action: GuestAction, confirm: String, container: Droidspaces.Container, draft: GuestSettings = settings): Boolean =
         container.managed != null && container.pid == null &&
             (action == GuestAction.SAVE || image > 0 && when (action) {
                 GuestAction.BACKUP -> true
@@ -79,11 +106,12 @@ internal data class GuestOptions(
                 GuestAction.DROPCOPY -> typeCopy == "previous" || typeCopy == "partial"
                 GuestAction.SAVE -> true
             }) &&
-            (!needsName(action) || confirm == container.name)
+            (!needsName(action, draft) || confirm == container.name)
 }
 
 internal enum class GuestAction { SAVE, BACKUP, RESTORE, DISCARD, CONVERT, ROLLBACK, DROPCOPY }
 internal class OptionFailure(val reason: String) : Exception(reason)
+private val settingsJson = Json { encodeDefaults = true }
 
 /** A root-only temporary copy of the APK's helper, never an executable from the guest. */
 internal class GuestController(context: Context, private val guest: Droidspaces.Container, private val share: ProjectsShare?) {
@@ -92,7 +120,7 @@ internal class GuestController(context: Context, private val guest: Droidspaces.
     suspend fun inspect(): GuestOptions = Json.decodeFromJsonElement(request("inspect"))
 
     suspend fun apply(action: GuestAction, before: GuestOptions, settings: GuestSettings, confirm: String) {
-        require(before.allows(action, confirm, guest))
+        require(before.allows(action, confirm, guest, settings))
         if (action == GuestAction.SAVE) require(settings.valid(before))
         withContext(NonCancellable) {
             val result = request(action.name.lowercase(), before.revision, confirm, settings.takeIf { action == GuestAction.SAVE })
@@ -112,33 +140,39 @@ internal class GuestController(context: Context, private val guest: Droidspaces.
                 put("pid", guest.pid ?: 0)
                 put("revision", revision)
                 put("confirm", confirm)
-                if (settings != null) put("settings", Json { encodeDefaults = true }.encodeToJsonElement(settings))
+                if (settings != null) put("settings", settingsJson.encodeToJsonElement(settings))
             }
-            val file = File.createTempFile("guestctl-", ".bin", app.cacheDir)
-            try {
-                val sha = MessageDigest.getInstance("SHA-256")
-                app.assets.open("droidspaces/guestctl").use { input ->
-                    java.security.DigestInputStream(input, sha).use { verified ->
-                        file.outputStream().use { verified.copyTo(it) }
-                    }
-                }
-                val digest = sha.digest().joinToString("") { "%02x".format(it) }
-                val script = $$"""
-                    set -eu
-                    umask 077
-                    tool=$(mktemp '$${Droidspaces.BASE}/.guestctl.XXXXXXXX') || exit 46
-                    trap 'rm -- "$tool"' EXIT
-                    cat $${RunCommand.quote(file.absolutePath)} > "$tool"
-                    test "$(sha256sum "$tool" | cut -d ' ' -f1)" = '$$digest' || exit 46
-                    chmod 700 "$tool"
-                    "$tool" $${RunCommand.quote(json.toString())}
-                """.trimIndent()
-                val output = rootCommand(guard + script, if (action in listOf("restore", "backup", "convert", "rollback")) 1_800_000 else 45_000)
-                val response = Json.parseToJsonElement(output).jsonObject
-                response["error"]?.let { throw OptionFailure(it.jsonPrimitive.content) }
-                response
-            } finally {
-                file.delete()
+            val output = withGuestTool(app) { setup ->
+                val script = guard + setup + "\"\$tool\" ${RunCommand.quote(json.toString())}"
+                rootCommand(script, if (action in listOf("restore", "backup", "convert", "rollback")) 1_800_000 else 45_000)
+            }
+            val response = Json.parseToJsonElement(output).jsonObject
+            response["error"]?.let { throw OptionFailure(it.jsonPrimitive.content) }
+            response
+        }
+}
+
+internal suspend fun <T> withGuestTool(app: Context, run: suspend (String) -> T): T = withContext(Dispatchers.IO) {
+    val file = File.createTempFile("guestctl-", ".bin", app.cacheDir)
+    try {
+        val sha = MessageDigest.getInstance("SHA-256")
+        app.assets.open("droidspaces/guestctl").use { input ->
+            java.security.DigestInputStream(input, sha).use { verified ->
+                file.outputStream().use { verified.copyTo(it) }
             }
         }
+        val digest = sha.digest().joinToString("") { "%02x".format(it) }
+        val setup = $$"""
+            set -eu
+            umask 077
+            tool=$(mktemp '$${Droidspaces.BASE}/.guestctl.XXXXXXXX') || exit 46
+            trap 'rm -- "$tool"' EXIT
+            cat $${RunCommand.quote(file.absolutePath)} > "$tool"
+            test "$(sha256sum "$tool" | cut -d ' ' -f1)" = '$$digest' || exit 46
+            chmod 700 "$tool"
+        """.trimIndent()
+        run(setup + "\n")
+    } finally {
+        file.delete()
+    }
 }

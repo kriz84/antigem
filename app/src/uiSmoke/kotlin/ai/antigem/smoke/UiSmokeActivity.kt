@@ -124,7 +124,8 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                     val running = page == "Live"
                     val guest = Droidspaces.Container("debian-13", if (running) 555 else null, profile = GuestSystem.TRIXIE)
                     var snapshot by remember {
-                        mutableStateOf(GuestOptions("sample", GuestSettings("debian-13", "", 0, listOf("sdcard")),
+                        mutableStateOf(GuestOptions("sample", GuestSettings("debian-13", "", 0, listOf("sdcard"),
+                            natIp = "172.29.2.15", forwards = if (running) listOf(PortForward(8080, 80, "tcp")) else emptyList()),
                             true, GuestSettings.folders, true, 64L shl 30, 2L shl 30, 130L shl 30,
                             1L shl 30, 1797606000L, canConvert = true, canNetwork = true, hasIpv6 = true))
                     }
@@ -137,7 +138,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                             GuestAction.SAVE -> before.copy(settings = edit)
                             GuestAction.CONVERT -> before.copy(isolated = !before.isolated, canConvert = false,
                                 typeCopy = "previous", copySize = before.allocated + before.backup,
-                                copyBackup = true, saved = 0, backup = 0)
+                                copyBackup = true, previousForwards = before.settings.forwards, saved = 0, backup = 0)
                             GuestAction.ROLLBACK -> before.copy(isolated = !before.isolated, typeCopy = "partial",
                                 copyBackup = false, saved = 1797606000L, backup = 1L shl 30)
                             GuestAction.DROPCOPY -> before.copy(typeCopy = "", canConvert = true,

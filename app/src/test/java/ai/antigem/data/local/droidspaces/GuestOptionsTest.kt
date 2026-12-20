@@ -70,6 +70,50 @@ class GuestOptionsTest {
         assertTrue(settings.copy(disableIpv6 = true).valid(oldKernel))
     }
 
+    @Test fun natAddressesAreOptionalAndUseOnlyTheAntiGemSubnet() {
+        val nat = before.copy(canNetwork = true)
+        for (ip in listOf("", "172.29.1.1", "172.29.254.254", "172.29.5.10"))
+            assertTrue(ip, settings.copy(natIp = ip).valid(nat))
+        for (ip in listOf("172.28.1.1", "172.29.0.1", "172.29.255.1", "172.29.1.0", "172.29.1.255",
+            "172.29.02.1", "172.29.1.1/16", "172.29.2.3\nrun_at_boot=1", "::1"))
+            assertFalse(ip, settings.copy(natIp = ip).valid(nat))
+        val fixed = settings.copy(natIp = "172.29.3.116")
+        assertFalse(fixed.valid(before))
+        assertFalse(fixed.copy(network = "none").valid(nat))
+        assertTrue(fixed.copy(hostname = "new").valid(before.copy(settings = fixed)))
+    }
+
+    @Test fun portNumbersAndBothEndsOfEachProtocolMustBeUnique() {
+        val nat = before.copy(canNetwork = true)
+        val rule = PortForward(8080, 80, "tcp")
+        val mapped = settings.copy(forwards = listOf(rule))
+        assertTrue(mapped.copy(forwards = listOf(rule, rule.copy(protocol = "udp"))).valid(nat))
+        for (bad in listOf(rule, rule.copy(guest = 81), rule.copy(host = 8081), rule.copy(host = 0),
+            rule.copy(guest = 65536), rule.copy(protocol = "tcp6"), rule.copy(protocol = "udp\n"))) {
+            assertFalse(settings.copy(forwards = listOf(rule, bad)).valid(nat))
+        }
+        val max = (1..32).map { PortForward(it, 65536 - it, "tcp") }
+        assertTrue(settings.copy(forwards = max).valid(nat))
+        assertFalse(settings.copy(forwards = max + rule).valid(nat))
+        assertFalse(mapped.valid(before))
+        assertFalse(mapped.copy(network = "none").valid(nat))
+        assertFalse(settings.copy(network = "none").valid(nat.copy(settings = mapped)))
+    }
+
+    @Test fun onlyPublishingNewOrChangedPortsRequiresTheGuestName() {
+        val nat = before.copy(canNetwork = true)
+        val mapped = settings.copy(forwards = listOf(PortForward(2222, 22, "tcp")))
+        assertFalse(nat.allows(GuestAction.SAVE, "", guest, mapped))
+        assertFalse(nat.allows(GuestAction.SAVE, "other", guest, mapped))
+        assertTrue(nat.allows(GuestAction.SAVE, guest.name, guest, mapped))
+        assertFalse(nat.allows(GuestAction.SAVE, guest.name, running, mapped))
+        val stored = nat.copy(settings = mapped)
+        assertTrue(stored.allows(GuestAction.SAVE, "", guest, settings))
+        assertTrue(stored.allows(GuestAction.SAVE, "", guest, mapped.copy(hostname = "other")))
+        assertFalse(stored.allows(GuestAction.SAVE, "", guest,
+            mapped.copy(forwards = listOf(PortForward(2222, 2223, "tcp")))))
+    }
+
     @Test fun dnsMemoryAndHostnameInputsAreBounded() {
         for (value in listOf("a", "1.1.1.1,", "256.0.0.1", "1.1.1.1\nkey=1", "0.0.0.0", "224.1.1.1", "01.2.3.4"))
             assertFalse(settings.copy(dns = value).valid(before))
@@ -111,7 +155,8 @@ pid   33 sh
     @Test fun managedStartAndImageChangesUseTheSameLock() = runBlocking {
         val ds = Droidspaces { command, _ ->
             assertTrue(command.contains("flock -n 9 || exit 48"))
-            assertTrue(command.contains("start >/dev/null 9<&-"))
+            assertTrue(command.contains("flock -n 8 || exit 48"))
+            assertTrue(command.contains("start >/dev/null 9<&- 8<&-"))
             assertTrue(command.endsWith("9<'${Droidspaces.BASE}/Containers/debian-13'"))
             ""
         }

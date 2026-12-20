@@ -11,12 +11,14 @@ import (
 )
 
 type options struct {
-	Network     string   `json:"network"`
-	DisableIPv6 bool     `json:"disableIpv6"`
-	Hostname    string   `json:"hostname"`
-	DNS         string   `json:"dns"`
-	MemoryMiB   int64    `json:"memoryMiB"`
-	Shares      []string `json:"shares"`
+	Network     string    `json:"network"`
+	NatIP       string    `json:"natIp"`
+	Forwards    []forward `json:"forwards"`
+	DisableIPv6 bool      `json:"disableIpv6"`
+	Hostname    string    `json:"hostname"`
+	DNS         string    `json:"dns"`
+	MemoryMiB   int64     `json:"memoryMiB"`
+	Shares      []string  `json:"shares"`
 }
 
 const mib = 1024 * 1024
@@ -50,19 +52,9 @@ func (g *guest) parse(share string) error {
 		return invalid
 	}
 	g.owner, g.source = uid, p[0]
-	fields := map[string]string{}
-	for _, line := range strings.Split(g.raw, "\n") {
-		if len(line) > 2000 {
-			return invalid
-		}
-		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		k, v, ok := strings.Cut(line, "=")
-		if _, dup := fields[k]; dup || !ok || k == "" || strings.TrimSpace(k) != k {
-			return invalid
-		}
-		fields[k] = v
+	fields, err := configFields(g.raw)
+	if err != nil {
+		return err
 	}
 	if fields["name"] != g.Name || fields["unprivileged"] != p[2] ||
 		(fields["net_mode"] != "nat" && fields["net_mode"] != "none") ||
@@ -83,6 +75,12 @@ func (g *guest) parse(share string) error {
 	g.state.Isolated = p[2] == "1"
 	o := options{Hostname: fields["hostname"], DNS: fields["dns_servers"], Shares: []string{}}
 	o.Network, o.DisableIPv6 = fields["net_mode"], fields["disable_ipv6"] == "1"
+	o.NatIP = fields["static_nat_ip"]
+	o.Forwards, err = parseForwards(fields["port_forwards"])
+	g.customNAT = err != nil || !validIP(o.NatIP) || o.Network != "nat" && (o.NatIP != "" || len(o.Forwards) > 0)
+	if g.customNAT {
+		o.NatIP, o.Forwards = "", []forward{}
+	}
 	if v := fields["memory_limit"]; v != "" {
 		n, e := strconv.ParseInt(v, 10, 64)
 		if e != nil || n < 0 || n%mib != 0 {
@@ -129,10 +127,8 @@ func (g *guest) render() (string, error) {
 	if o.Network != "nat" && o.Network != "none" {
 		return "", invalid
 	}
-	if o.Network != g.state.Settings.Network {
-		if !g.state.CanNetwork || g.fields["port_forwards"] != "" || g.fields["upstream_interfaces"] != "" {
-			return "", unsupported
-		}
+	if err := g.validateNAT(); err != nil {
+		return "", err
 	}
 	if o.Network == "nat" && !o.DisableIPv6 && !g.state.HasIPv6 &&
 		(g.state.Settings.DisableIPv6 || g.state.Settings.Network != "nat") {
@@ -184,8 +180,8 @@ func (g *guest) render() (string, error) {
 		switch k {
 		case "hostname", "dns_servers", "memory_limit", "bind_mounts", "net_mode", "disable_ipv6":
 			continue
-		case "static_nat_ip":
-			if o.Network == "none" {
+		case "static_nat_ip", "port_forwards":
+			if !g.customNAT {
 				continue
 			}
 		}
@@ -193,6 +189,18 @@ func (g *guest) render() (string, error) {
 	}
 	fmt.Fprintln(&b, "hostname="+o.Hostname)
 	fmt.Fprintln(&b, "net_mode="+o.Network)
+	if !g.customNAT && o.Network == "nat" {
+		if o.NatIP != "" {
+			fmt.Fprintln(&b, "static_nat_ip="+o.NatIP)
+		}
+		if len(o.Forwards) > 0 {
+			rows := make([]string, len(o.Forwards))
+			for i, rule := range o.Forwards {
+				rows[i] = rule.String()
+			}
+			fmt.Fprintln(&b, "port_forwards="+strings.Join(rows, ","))
+		}
+	}
 	if o.DisableIPv6 {
 		fmt.Fprintln(&b, "disable_ipv6=1")
 	} else {
@@ -231,6 +239,11 @@ func (g *guest) save() error {
 	}
 	if err = g.unchanged(); err != nil {
 		return err
+	}
+	if g.Settings.Network == "nat" && g.natChanged() {
+		if err = checkReservations(g.Name, g.Settings.NatIP, g.Settings.Forwards); err != nil {
+			return err
+		}
 	}
 	return os.Rename(tmp.Name(), g.dir+"/container.config")
 }

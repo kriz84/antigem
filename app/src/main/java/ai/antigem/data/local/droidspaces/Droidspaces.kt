@@ -6,6 +6,7 @@ import ai.antigem.data.ide.RunCommand
 import ai.antigem.data.local.LinuxRuntime
 import ai.antigem.data.local.destroyForciblyCompat
 import ai.antigem.data.local.waitForCompat
+import android.content.Context
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -38,13 +39,14 @@ class DroidspacesTab internal constructor(
 
 /** Host metadata and the guest login are separate. No config is sourced and no image is mounted here. */
 internal class Droidspaces(
+    private val context: Context? = null,
     private val execute: suspend (String, Long) -> String = { command, timeout ->
         rootCommand("[ -x $BINARY ] || exit 44; $command", timeout)
     }
 ) {
     enum class Problem {
         UNBUNDLED, MISSING, OUTDATED, CONFLICT, IN_USE, DENIED, TIMEOUT, FAILED, CHANGED, START_FAILED,
-        WORKSPACE, ARCHIVE, DOWNLOAD, SPACE, IMAGE, EXTRACT, SHIFT
+        WORKSPACE, ARCHIVE, DOWNLOAD, SPACE, IMAGE, EXTRACT, SHIFT, ADDRESS_TAKEN, PORT_TAKEN, NETWORK_UNKNOWN
     }
     class Failure(val problem: Problem) : Exception(problem.name)
 
@@ -76,14 +78,24 @@ internal class Droidspaces(
         // The user explicitly chose Start. Let Droidspaces load its stored settings.
         try {
             val start = "${named(container)} start >/dev/null"
-            val command = if (container.managed == null) "exec $start" else {
-                val check = workspaceGuard(container, share)
-                // guestctl locks the same directory throughout an offline edit or snapshot.
-                // Keep the lock in this shell only, never in the long-lived monitor.
-                check + "{ if [ -x /system/bin/flock ]; then /system/bin/flock -n 9 || exit 48; fi; " +
-                    "$start 9<&-; } 9<'$BASE/Containers/${container.name}'"
+            if (container.managed == null) {
+                execute("exec $start", 60_000)
+                return
             }
-            execute(command, 60_000)
+            val guard = workspaceGuard(container, share)
+            val dir = "$BASE/Containers/${container.name}"
+            // Guest edits lock the same directories. Close both descriptors before
+            // starting the monitor, while this parent shell holds them until start returns.
+            suspend fun launch(setup: String) {
+                val preflight = if (setup.isNotEmpty()) "\"\$tool\" check-network '${container.name}' || exit \$?; "
+                else "if grep -q '^port_forwards=' '$dir/container.config'; then exit 56; else [ \$? = 1 ] || exit 56; fi; "
+                val command = "{ if [ -x /system/bin/flock ]; then /system/bin/flock -n 9 || exit 48; " +
+                    "/system/bin/flock -n 8 || exit 48; fi; " +
+                    "[ '$dir' -ef /proc/self/fd/9 ] || exit 45; " + guard + preflight +
+                    "$start 9<&- 8<&-; } 8<'$BASE/Containers' 9<'$dir'"
+                execute(setup + command, 60_000)
+            }
+            if (context == null) launch("") else withGuestTool(context.applicationContext, ::launch)
         } catch (e: Failure) {
             if (e.problem == Problem.FAILED) throw Failure(Problem.START_FAILED)
             throw e
@@ -398,6 +410,9 @@ internal suspend fun rootCommand(command: String, timeout: Long): String = runIn
             51 -> throw Droidspaces.Failure(Droidspaces.Problem.IMAGE)
             52 -> throw Droidspaces.Failure(Droidspaces.Problem.EXTRACT)
             53 -> throw Droidspaces.Failure(Droidspaces.Problem.SHIFT)
+            54 -> throw Droidspaces.Failure(Droidspaces.Problem.ADDRESS_TAKEN)
+            55 -> throw Droidspaces.Failure(Droidspaces.Problem.PORT_TAKEN)
+            56 -> throw Droidspaces.Failure(Droidspaces.Problem.NETWORK_UNKNOWN)
             else -> throw Droidspaces.Failure(if (result.contains("denied", true))
                 Droidspaces.Problem.DENIED else Droidspaces.Problem.FAILED)
         }

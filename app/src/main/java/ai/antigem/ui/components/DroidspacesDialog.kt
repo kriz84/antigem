@@ -74,7 +74,7 @@ internal fun DroidspacesDialog(
 ) {
     val context = LocalContext.current
     val t = L.droidspaces
-    val client = remember { Droidspaces() }
+    val client = remember { Droidspaces(context.applicationContext) }
     val engine = remember(context) { Engine(context) }
     var status by remember { mutableStateOf<EngineStatus?>(null) }
     var sudoTarget by remember { mutableStateOf<Droidspaces.Details?>(null) }
@@ -321,6 +321,9 @@ internal fun DroidspacesDialog(
                                 Droidspaces.Problem.CHANGED -> t.changed
                                 Droidspaces.Problem.TIMEOUT -> t.timeout
                                 Droidspaces.Problem.START_FAILED -> t.startFailed
+                                Droidspaces.Problem.ADDRESS_TAKEN -> t.optAddressTaken
+                                Droidspaces.Problem.PORT_TAKEN -> t.optPortTaken
+                                Droidspaces.Problem.NETWORK_UNKNOWN -> t.optNetworkUnknown
                                 Droidspaces.Problem.FAILED -> t.failed
                             }, color = MaterialTheme.colorScheme.error)
                         } else if (guest == null) {

@@ -57,7 +57,7 @@ internal fun PackageCenter(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCon
     val phone = remember(path, installs) { LinuxRuntime.phone(context) }
     val workspace by GuestIde.active.collectAsState()
     val engine = remember { Engine(context) }
-    val client = remember { Droidspaces() }
+    val client = remember { Droidspaces(context) }
     val guests = remember { PackageGuests(client) { engine.status().projects } }
     val scope = rememberCoroutineScope()
     val showGuests = BuildConfig.HAS_CHROOT && BuildConfig.TARGET_ABI == "arm64"
@@ -78,6 +78,9 @@ internal fun PackageCenter(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCon
         Droidspaces.Problem.UNBUNDLED -> t.unbundled
         Droidspaces.Problem.DENIED -> t.denied
         Droidspaces.Problem.START_FAILED -> t.startFailed
+        Droidspaces.Problem.ADDRESS_TAKEN -> t.optAddressTaken
+        Droidspaces.Problem.PORT_TAKEN -> t.optPortTaken
+        Droidspaces.Problem.NETWORK_UNKNOWN -> t.optNetworkUnknown
         Droidspaces.Problem.WORKSPACE -> t.workspaceFailed
         Droidspaces.Problem.CHANGED -> t.packageChanged
         else -> t.failed

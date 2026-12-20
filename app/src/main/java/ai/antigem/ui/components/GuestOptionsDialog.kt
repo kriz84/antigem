@@ -46,7 +46,7 @@ internal fun GuestOptionsDialog(
     })
 }
 
-private enum class Section { HOME, SYSTEM, TYPE, FOLDERS, STORAGE, PROCESSES }
+private enum class Section { HOME, SYSTEM, NAT, TYPE, FOLDERS, STORAGE, PROCESSES }
 
 @Composable
 internal fun GuestOptionsPanel(
@@ -111,11 +111,18 @@ internal fun GuestOptionsPanel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // A failed refresh must never leave the old confirmation enabled.
-                state = null
-                live = null
-                draft = null
-                failure = when ((e as? OptionFailure)?.reason) {
+                // A rejected mapping can be corrected in place. A failed refresh
+                // must never leave the old confirmation enabled.
+                val reason = (e as? OptionFailure)?.reason
+                if (action != GuestAction.SAVE || reason !in listOf("address", "port")) {
+                    state = null
+                    live = null
+                    draft = null
+                }
+                failure = when (reason) {
+                    "address" -> t.optAddressTaken
+                    "port" -> t.optPortTaken
+                    "network" -> t.optNetworkUnknown
                     "invalid" -> t.optInvalid
                     "changed" -> t.changed
                     "damaged" -> t.optDamaged
@@ -140,6 +147,7 @@ internal fun GuestOptionsPanel(
     fun navigate(next: Section) {
         draft = state?.settings
         success = null
+        failure = null
         section = next
     }
 
@@ -171,6 +179,7 @@ internal fun GuestOptionsPanel(
                         Text(when (section) {
                             Section.HOME -> t.containerOptions
                             Section.SYSTEM -> t.optSystem
+                            Section.NAT -> t.optNatTitle
                             Section.TYPE -> t.optType
                             Section.FOLDERS -> t.optFolders
                             Section.STORAGE -> t.optBackup
@@ -191,7 +200,8 @@ internal fun GuestOptionsPanel(
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(task)
                 } else if (current != null && edit != null) {
-                    val editable = !running && section in listOf(Section.SYSTEM, Section.FOLDERS)
+                    val editable = !running && (section in listOf(Section.SYSTEM, Section.FOLDERS) ||
+                        section == Section.NAT && current.canNetwork && edit.network == "nat")
                     key(section) {
                         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -199,6 +209,11 @@ internal fun GuestOptionsPanel(
                                 Section.HOME -> OptionsOverview(guest, current, live, ::navigate,
                                     if (running && services != null) ({ showServices = true }) else null)
                                 Section.SYSTEM -> SystemOptions(current, edit, running) { draft = it }
+                                Section.NAT -> NatOptions(current, edit, running) {
+                                    failure = null
+                                    success = null
+                                    draft = it
+                                }
                                 Section.TYPE -> TypeOptions(current, running) { pending = it }
                                 Section.FOLDERS -> FolderOptions(current, edit, running, projects,
                                     "/home/${guest.managed?.id}/projects", live) { draft = it }
@@ -253,6 +268,11 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
     }
     if (openServices != null) MenuRow(Icons.Outlined.Settings, t.svcTitle, t.svcHint, openServices)
     MenuRow(Icons.Outlined.Tune, t.optSystem, "${settings.hostname} · ${settings.networkLabel()}") { navigate(Section.SYSTEM) }
+    MenuRow(Icons.Outlined.SwapHoriz, t.optNatTitle, when {
+        !state.canNetwork -> t.optNetLocked
+        settings.network != "nat" -> t.optNetNone
+        else -> "${settings.natIp.ifEmpty { t.optNatAuto }} · ${t.optPorts} (${settings.forwards.size})"
+    }) { navigate(Section.NAT) }
     MenuRow(Icons.Outlined.Security, t.optType, when (state.typeCopy) {
         "previous" -> t.optPrevious
         "partial" -> t.optPartial
@@ -340,18 +360,21 @@ private fun NetworkOptions(state: GuestOptions, edit: GuestSettings, running: Bo
     Text(t.optNetMode, style = MaterialTheme.typography.titleMedium)
     for ((mode, title) in listOf("nat" to t.optNetNat, "none" to t.optNetNone)) {
         val selected = edit.network == mode
-        OutlinedCard(modifier = Modifier.fillMaxWidth(), enabled = enabled, onClick = {
+        val selectable = enabled && (mode != "none" || edit.forwards.isEmpty())
+        OutlinedCard(modifier = Modifier.fillMaxWidth(), enabled = selectable, onClick = {
             change(edit.copy(network = mode, dns = if (mode == "none") state.settings.dns else edit.dns,
+                natIp = if (mode == "none") "" else state.settings.natIp,
                 disableIpv6 = edit.disableIpv6 || mode == "nat" && !state.hasIpv6))
         }) {
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RadioButton(selected = selected, onClick = null, enabled = enabled)
+                RadioButton(selected = selected, onClick = null, enabled = selectable)
                 Text(title)
             }
         }
     }
     if (!state.canNetwork) Text(t.optNetLocked)
+    if (!running && edit.forwards.isNotEmpty()) Text(t.optNatRemoveFirst)
     Text(if (edit.network == "none") t.optNetNoneHint else t.optNetNatHint,
         style = MaterialTheme.typography.bodyMedium)
     val ipv6 = edit.network == "none" || state.hasIpv6
@@ -506,6 +529,14 @@ private fun ConfirmOptions(
                     }
                     if (edit.disableIpv6 != state.settings.disableIpv6)
                         Text("IPv6 · " + if (edit.disableIpv6) t.svcDisabled else t.svcEnabled)
+                    if (edit.natIp != state.settings.natIp)
+                        Text("${t.optNatIp} · ${edit.natIp.ifBlank { t.optNatAuto }}")
+                    if (edit.forwards != state.settings.forwards) {
+                        Text(t.optPortDirection)
+                        for (rule in state.settings.forwards - edit.forwards) Text("−  ${rule.label}")
+                        for (rule in edit.forwards - state.settings.forwards) Text("+  ${rule.label}")
+                        if (state.needsName(action, edit)) PortWarning()
+                    }
                     if (edit.hostname != state.settings.hostname) Text("${t.optHostname} · ${edit.hostname}")
                     if (edit.dns != state.settings.dns) Text("DNS · ${edit.dns.ifBlank { t.optDefault }}")
                     if (edit.memoryMiB != state.settings.memoryMiB)
@@ -525,16 +556,21 @@ private fun ConfirmOptions(
                 GuestAction.ROLLBACK -> {
                     if (state.isolated) Text(t.optTypeShared, color = MaterialTheme.colorScheme.error)
                     Text(t.optRollbackHint)
+                    if (state.previousForwards.isNotEmpty()) {
+                        Text(t.optPortDirection)
+                        for (rule in state.previousForwards) Text(rule.label)
+                        PortWarning()
+                    }
                 }
                 GuestAction.DROPCOPY -> {
                     if (state.copyBackup) Text(t.optCopyBackup)
                     Text(t.optDropHint, color = MaterialTheme.colorScheme.error)
                 }
             }
-            if (state.needsName(action)) OutlinedTextField(name, { name = it.take(64) }, singleLine = true,
+            if (state.needsName(action, edit)) OutlinedTextField(name, { name = it.take(64) }, singleLine = true,
                 label = { Text(t.optConfirmName) })
         }
     }, confirmButton = {
-        Button(onClick = { confirm(name) }, enabled = state.allows(action, name, guest)) { Text(label) }
+        Button(onClick = { confirm(name) }, enabled = state.allows(action, name, guest, edit)) { Text(label) }
     }, dismissButton = { TextButton(onClick = dismiss) { Text(L.common.cancel) } })
 }

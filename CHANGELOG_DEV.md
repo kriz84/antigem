@@ -83,6 +83,9 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Label the chroot and Droidspaces shell actions consistently in the terminal switcher, with one row per target, the Linux name, account and plus button. Update the English and German strings, the Gitea language pin, automated checks and preview screens.
 - Recognize a missing completion record after an interrupted copy and the original Ubuntu profile without a system marker. Reject unsafe marker files and retain the original installation.
 - Test the shell destination rows against the terminal menu’s actual width and editor background in the standalone preview. The preview code stays out of the main APK.
+- Add NAT and ports to managed Droidspaces guests. Show the persisted private IPv4 address, allow a fixed assignment or automatic selection on next boot, and edit up to 32 individual IPv4 TCP or UDP forwarding rules with explicit exposure and guest-name confirmation.
+- Check overlapping mappings, peer guest reservations and local listeners before applying NAT changes or starting a guest from the container dialog or package center. Show restored ports on container type rollback and require removing mappings before switching offline.
+- Include English and German network controls, network validation tests and a stopped and running container preview. Keep the 7.6.0 engine compatible with existing installations.
 
 ## 2.0.9-beta.7
 

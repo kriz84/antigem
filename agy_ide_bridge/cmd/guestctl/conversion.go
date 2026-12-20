@@ -40,7 +40,7 @@ func directoryID(dir string) string {
 }
 
 func (g *guest) canConvert(caps map[string]json.RawMessage) bool {
-	if g.state.Image == 0 || g.owner < 10000 || g.owner > 65533 || g.state.TypeCopy != "" {
+	if g.state.Image == 0 || g.owner < 10000 || g.owner > 65533 || g.state.TypeCopy != "" || g.customNAT {
 		return false
 	}
 	for _, k := range []string{"requirements_met", "loop", "ext4", "user_ns", "idmapped_binds", "seccomp", "cgroup2", "mnt_ns"} {
@@ -52,7 +52,7 @@ func (g *guest) canConvert(caps map[string]json.RawMessage) bool {
 	// should become active as a side effect of changing the user namespace.
 	for k, v := range g.fields {
 		switch k {
-		case "name", "hostname", "rootfs_path", "unprivileged", "net_mode", "static_nat_ip",
+		case "name", "hostname", "rootfs_path", "unprivileged", "net_mode", "static_nat_ip", "port_forwards",
 			"uuid", "bind_mounts", "memory_limit", "dns_servers", "disable_ipv6":
 		case "run_at_boot", "enable_android_storage", "enable_hw_access", "enable_gpu_mode",
 			"selinux_permissive", "force_cgroupv1", "enable_anland", "enable_virgl", "enable_x11",
@@ -118,6 +118,11 @@ func (g *guest) inspectCopy() error {
 		switch {
 		case directoryID(g.dir) == r.ConvertedDir && directoryID(dir) == r.OriginalDir:
 			g.state.TypeCopy = "previous"
+			if config, e := read(dir + "/container.config"); e == nil {
+				if fields, e := configFields(config); e == nil {
+					g.state.PreviousForwards, _ = parseForwards(fields["port_forwards"])
+				}
+			}
 		case directoryID(g.dir) == r.OriginalDir:
 			// Original still live, before publication or after undo.
 		default:
@@ -428,5 +433,8 @@ func (g *guest) verifyOriginal(dir string) error {
 	if err != nil || fmt.Sprintf("%x", sum) != r.Checksum {
 		return damaged
 	}
-	return nil
+	if old.customNAT {
+		return unsupported
+	}
+	return checkReservations(g.Name, old.state.Settings.NatIP, old.state.Settings.Forwards)
 }

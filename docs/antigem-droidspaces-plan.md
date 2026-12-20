@@ -220,6 +220,14 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 
 **Umgesetzt am 20.12.2026.** Unter [System und Netzwerk](antigem-container-und-pakete.md#netzwerkmodus) gibt es NAT, Offline und IPv6. Der Testgast hatte im Offline-Modus nur Loopback als aktive Schnittstelle. NAT funktionierte anschließend sowohl mit als auch ohne IPv6. Die Auswahl im Terminal zeigt die beiden Shell-Aktionen mit Systemname und Konto je Ziel. Sie verändert den Workspace nicht.
 
+### Feste NAT-Adresse und Portweiterleitung
+
+1. In Schritt 8 die Netzwerkdaten im vorhandenen Root-Helfer lesen. Die Android-App zeigt die gespeicherte IPv4-Adresse des Gasts an. Ein leeres Feld überlässt die Vergabe beim nächsten Start der Engine. Ohne ausdrückliche Auswahl gibt es keine Weiterleitung.
+2. Unter den Containeroptionen eine Seite für einzelne TCP- und UDP-Ports mit Telefonport und Gastport anlegen. Im laufenden Gast bleibt diese Seite lesbar. Vor einer Freigabe den Netzwerkeffekt erklären und den Gastnamen bestätigen lassen. Die bisherigen Wege für Chroot und Termux bleiben getrennt.
+3. Die Engine verwendet in AntiGem 172.29.x.y mit x und y von 1 bis 254. Beim Speichern und Starten unter einer gemeinsamen Sperre die anderen Gastkonfigurationen sowie belegte lokale Ports prüfen. Regeln bleiben beim Typwechsel erhalten. Beim Rückweg die frühere Konfiguration berücksichtigen. Keine fremden Regeln überschreiben.
+4. Die bisherige Engine 7.6.0 bei `863eed3c` und die lokal nachgezogene `dev` bei `e7ccc295` haben dieselbe Syntax. Der Austausch der laufenden Engine bleibt ein separater Schritt, da er den inaktiven Dienst und gestoppte Gäste voraussetzt.
+5. In einem separaten Gast mit eigener Projektfreigabe feste Adresse, Konflikte, Weiterleitungen, Stopp und Rückkehr zur automatischen Vergabe prüfen. Die Engine kann geräteweit `route_localnet` aktiv lassen. Bei einem Gerätetest den Ausgangszustand erfassen und nach dem Aufräumen wiederherstellen, sofern keine weitere Weiterleitung aktiv ist.
+
 ### Weitere Optionen der Droidspaces-App
 
 Abgleich mit [Container settings im verwendeten Dev-Stand](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/Documentation/Features.md) und dem Ergebnis von `droidspaces --json check` auf dem Testgerät. Die folgenden Punkte sind noch offen.
