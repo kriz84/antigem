@@ -2,6 +2,34 @@
 
 Stand 21.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## OpenWrt als Gateway
+
+**AntiGem-3.0.0-beta.1-Gateway.apk** · ARM64-Debug · `ai.antidev` · Code 172 · `main-dev` · Build aus `95d02f06` · Sprachen `94ca832`. [Router einrichten, prüfen und wieder trennen](antigem-container-und-pakete.md#openwrt-als-gateway)
+
+SHA-256 der APK · `a87330a0474096086a34c28c8b308f4331ab543c3d55568c26a9685e274a1494`
+
+### Gerätetest auf dem S24 Ultra
+
+Die beiden Testgäste wurden über den Installer und die Droidspaces-Engine auf dem Gerät angelegt und anschließend wieder entfernt. Getestet wurden ein eigener OpenWrt-Router und ein Ubuntu-24.04-Client, beide unprivilegiert. Für den Client diente ein temporärer Projektordner als Freigabe. Die laufende Ubuntu-Installation behielt ihre PID, das vorhandene Debian blieb gestoppt.
+
+| Prüfung | Beobachtung |
+|---|---|
+| Installation | OpenWrt 24.10.7 ARM64, 3.003.596 Bytes, SHA-256 `4289f44b25b25dc03ea26380ddab07bbdb79aa3e55be0d0e55b8df7cc9212115`. Keine Android-Freigaben im Router. |
+| Konsole | `procd` als PID 1, Gast-UID 0 auf Host-UID 1024000000 abgebildet. Interaktives PTY mit `ash`, `/root`, `uci` und `opkg`. SSH und HTTP waren beim Start geschlossen. |
+| IPv4 | Router-WAN über `eth0` im AntiGem-NAT. `eth1` mit `192.168.41.1/24`. Ubuntu mit systemd und UID 1000 bekam per DHCP `192.168.41.204` und den Router als Standardgateway und DNS. HTTPS zu `example.org` lieferte HTTP/2 200. |
+| IPv6 | Adressen und Routen im LAN vorhanden. Die NAT-Zähler stiegen. Externes HTTPS über IPv6 scheiterte auch im Chroot außerhalb des Routers. Ursache offen. |
+| Schutz und Wechsel | Clientstart vor dem Router und Routerstopp bei laufendem Client wurden abgelehnt. Wechsel zu direktem NAT mit Gateway `172.29.0.1` und wieder zu OpenWrt funktionierte einschließlich erneutem DHCP und HTTPS. |
+| Abbau | Ein früher Wechsel des letzten Clients hinterließ im ersten Versuch eine leere Brücke. Nach der Korrektur wurde der Wechsel bis zum Routerstopp abgelehnt. Die Engine entfernte die Brücke beim geordneten Stopp. |
+| Sicherung | Abbild des gestoppten Routers gesichert, wiederhergestellt, lokale Sicherung verworfen und Router wieder erfolgreich gestartet. Anschließend beide Testgäste und die temporäre Brücke entfernt. |
+
+### APK und Oberfläche
+
+- `:app:testDebugUnitTest` mit sieben bestandenen Gateway-Tests. Insgesamt 784 bestanden und zwei OpenCode-Tests übersprungen. Die neun Codex-Tests mit den fünf fehlenden Aufzeichnungen wurden für diesen Lauf lokal ausgenommen. Im Repository gibt es dafür keine neue Filterregel.
+- Alle 20 Go-Pakete mit Tests und 43 Python-Tests in sieben Skripten bestanden. Der deutsche Sprachstand umfasst 2170 von 14238 Texten, darunter alle 521 Droidspaces-Texte. Die sechs Android-Setup-Dateien, die deutsche Übersetzung und die getestete `guestctl`-Binary stimmen bytegenau mit der APK überein. Alle 139 geprüften Klassen sind im DEX vorhanden. Signaturvergleich zur installierten Dev-App und X11-Paarprüfung erfolgreich.
+- Die separate Test-App zeigte die Oberflächen mit Beispieldaten auf einem virtuellen Bildschirm mit 1080 × 2340 Pixeln und 295 dpi. Im dunklen Design auf Deutsch wurden der Routerassistent, die 4-GiB-Vorgabe, der WAN-Dialog, die Clientliste und der Wechsel eines Debian-Gasts zu Gateway samt Bestätigung geprüft. Im hellen Design auf Englisch wurden die Routeransicht, die Gateway-Auswahl für ein neues Ubuntu und die Portregeln bei direktem NAT geprüft.
+- Die erste Ansicht nannte beim Router auch Ports, obwohl keine Portregeln bearbeitet werden können. Der korrigierte Build zeigt dort nur WAN und bietet die 4-GiB-Vorgabe direkt an. Beide Änderungen wurden erneut geprüft. Test-App und virtueller Bildschirm wurden entfernt. Die installierte Dev-APK blieb unverändert.
+- Offen bleiben der vollständige Ablauf in der installierten Haupt-App mit vorhandenen Daten, mehrere gleichzeitig verbundene Clients, Debian als echter Client, getrennte Router, unerwarteter Routerausfall und IPv6 ins Internet. Für diesen Test wurden weder WLAN noch USB oder Hotspot in die Brücke aufgenommen.
+
 ## AntiGem V3 Beta 1 auf main und main-dev
 
 **AntiGem-3.0.0-beta.1-Dev.apk** · ARM64-Debug · `ai.antidev` · Code 172 · Build aus [1c528e5c](https://github.com/kriz84/antigem/commit/1c528e5ca87eedb221d97661268e3288b83890c7) · Sprachen `8b446ec`. [Wechsel von V2 und neue Menüpfade](antigem-v3-migration.md)
