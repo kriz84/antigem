@@ -169,6 +169,11 @@
     "Keep custom folders during privilege changes. Remove owner mappings when switching to privileged and restore them with the original copy. Accept both the explicit and compact forms written by the Droidspaces engine after startup.",
     "Show actual access and owner UID from the guest account, including a warning if Android ignores an owner mapping. Update English, German and the pinned language pack for Gitea.",
     "Test Android file reads, write protection and writes with a disposable Ubuntu guest, before and after a type change and rollback. Cover missing sources, invalid paths, conflicting shares and removal without loss of files.",
-    "Document folder sharing and the S24 Ultra kernel and runtime checks for future comparisons. Verify the app-generated installation request and live mount report with a folder containing a space, an apostrophe and an umlaut."
+    "Document folder sharing and the S24 Ultra kernel and runtime checks for future comparisons. Verify the app-generated installation request and live mount report with a folder containing a space, an apostrophe and an umlaut.",
+    "Choose and order Android uplinks in the Droidspaces setup wizard and NAT editor. List IPv4 and IPv6 default routes on demand, refresh without losing edits and add interface names or wildcard patterns.",
+    "Keep automatic routing as the default. Review the saved order, keep it through privilege changes and show the original selection before rollback. Require an explicit reset before switching to offline mode.",
+    "Validate the ordered list in Kotlin and guestctl. Preserve unknown settings. Block incompatible simultaneous NAT starts because Android policy rules are shared by all guests on the AntiGem subnet.",
+    "Translate the interface picker and routing conflicts into English and German and pin the updated language index in Gitea builds.",
+    "Test wildcard matching, unavailable interfaces, automatic routing, type changes, rollback and concurrent guest preflight on an S24 Ultra. Document the distinction between detected routes and actual traffic."
   ]
 }

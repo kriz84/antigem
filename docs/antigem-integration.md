@@ -14,7 +14,7 @@ Stand 18.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `standalone-
 - [Droidspaces als weitere Linux-Umgebung](antigem-droidspaces.md) mit eigener ARM64-Engine, Ubuntu-Installer, schreibbarer Freigabe von `~/projects`, Gerätediagnose und dem [Plan für Ubuntu, IDE und Builds](antigem-droidspaces-plan.md). Referenz ist `../Droidspaces-OSS` auf `dev` mit Version 7.6.0.
 - [Weitere Container und Pakete](antigem-container-und-pakete.md) erklärt die beiden Kataloge, eigene Quellen, die Auswahl des Gasts und die Paketverwaltung für Chroot und Droidspaces.
 - [Eigene Bind-Mounts](antigem-container-und-pakete.md#eigene-bind-mounts) für Android-Ordner mit wählbarem Gastziel, Schreibschutz und Besitzerzuordnung. [Kernel-Vergleich für das S24 Ultra](antigem-droidspaces.md#s24-ultra-als-vergleich-für-einen-anderen-kernel).
-- [NAT und Ports](antigem-container-und-pakete.md#nat-und-ports) erklärt die feste Gastadresse, die automatische Vergabe und den Zugriff auf TCP- und UDP-Dienste.
+- [NAT und Ports](antigem-container-und-pakete.md#nat-und-ports) erklärt die [Wahl der Internetverbindung](antigem-container-und-pakete.md#internetverbindung-auswählen), die Gastadresse und den Zugriff auf TCP- und UDP-Dienste.
 - [Im Sitzungsmenü das Ubuntu wählen](antigem-container-und-pakete.md#ein-fenster-im-anderen-ubuntu-öffnen) und [prüfen, wo Codex läuft](antigem-container-und-pakete.md#wo-arbeitet-codex).
 - [Die lokale Ubuntu-Installation auswählen und den Gast-Workspace verwalten](antigem-container-und-pakete.md#use-this-und-manage-workspace-verstehen).
 - [Tastaturkorrektur und Termux:X11 Dev](antigem-x11-tastatur.md) für XFCE und LXQt, gemeinsamer Build und Gerätetest.
