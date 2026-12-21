@@ -46,31 +46,35 @@ type request struct {
 }
 
 type report struct {
-	CanMapOwner      bool          `json:"canMapOwner"`
-	MissingMounts    []string      `json:"missingMounts,omitempty"`
-	PreviousMounts   []folderMount `json:"previousMounts,omitempty"`
-	Resources        resourceCaps  `json:"resources"`
-	Revision         string        `json:"revision"`
-	Settings         options       `json:"settings"`
-	HasMemory        bool          `json:"hasMemory"`
-	Available        []string      `json:"available"`
-	Isolated         bool          `json:"isolated"`
-	Image            int64         `json:"image"`
-	Allocated        int64         `json:"allocated"`
-	Free             int64         `json:"free"`
-	Backup           int64         `json:"backup"`
-	Saved            int64         `json:"saved"`
-	CanConvert       bool          `json:"canConvert"`
-	CanNetwork       bool          `json:"canNetwork"`
-	HasIPv6          bool          `json:"hasIpv6"`
-	TypeCopy         string        `json:"typeCopy"`
-	CopySize         int64         `json:"copySize"`
-	CopyBackup       bool          `json:"copyBackup"`
-	PreviousForwards []forward     `json:"previousForwards,omitempty"`
+	CanMapOwner       bool          `json:"canMapOwner"`
+	MissingMounts     []string      `json:"missingMounts,omitempty"`
+	PreviousMounts    []folderMount `json:"previousMounts,omitempty"`
+	Resources         resourceCaps  `json:"resources"`
+	Revision          string        `json:"revision"`
+	Settings          options       `json:"settings"`
+	HasMemory         bool          `json:"hasMemory"`
+	Available         []string      `json:"available"`
+	Isolated          bool          `json:"isolated"`
+	Image             int64         `json:"image"`
+	Allocated         int64         `json:"allocated"`
+	Free              int64         `json:"free"`
+	Backup            int64         `json:"backup"`
+	Saved             int64         `json:"saved"`
+	CanConvert        bool          `json:"canConvert"`
+	CanNetwork        bool          `json:"canNetwork"`
+	HasIPv6           bool          `json:"hasIpv6"`
+	TypeCopy          string        `json:"typeCopy"`
+	CopySize          int64         `json:"copySize"`
+	CopyBackup        bool          `json:"copyBackup"`
+	PreviousUpstreams []string      `json:"previousUpstreams,omitempty"`
+	PreviousForwards  []forward     `json:"previousForwards,omitempty"`
 }
 
 func main() {
 	unix.Umask(0077)
+	if len(os.Args) == 2 && os.Args[1] == "uplinks" {
+		os.Exit(installExit(listUplinks()))
+	}
 	if len(os.Args) == 2 && os.Args[1] == "setup-info" {
 		os.Exit(installExit(setupInfo()))
 	}
@@ -87,6 +91,8 @@ func main() {
 			os.Exit(55)
 		case mountError:
 			os.Exit(57)
+		case uplinkConflict:
+			os.Exit(58)
 		default:
 			os.Exit(56)
 		}
@@ -364,7 +370,7 @@ func (g *guest) probe() {
 			g.state.Resources.Pids = string(caps["pids_limit"]) == "1"
 			g.state.CanConvert = g.canConvert(caps)
 			g.state.CanNetwork = string(caps["net_ns"]) == "1" && string(caps["veth"]) == "1" &&
-				!g.customNAT && g.fields["upstream_interfaces"] == ""
+				!g.customNAT
 			g.state.HasIPv6 = string(caps["ipv6_nat"]) == "1"
 		}
 	}

@@ -11,6 +11,7 @@ import (
 )
 
 type options struct {
+	Upstreams   []string       `json:"upstreams,omitempty"`
 	Mounts      []folderMount  `json:"mounts,omitempty"`
 	Limits      resourceLimits `json:"limits"`
 	Network     string         `json:"network"`
@@ -81,9 +82,12 @@ func (g *guest) parseAt(share, root string) error {
 	o.Network, o.DisableIPv6 = fields["net_mode"], fields["disable_ipv6"] == "1"
 	o.NatIP = fields["static_nat_ip"]
 	o.Forwards, err = parseForwards(fields["port_forwards"])
-	g.customNAT = err != nil || !validIP(o.NatIP) || o.Network != "nat" && (o.NatIP != "" || len(o.Forwards) > 0)
+	upstreams, uplinkErr := parseUplinks(fields["upstream_interfaces"])
+	o.Upstreams = upstreams
+	g.customNAT = err != nil || uplinkErr != nil || !validIP(o.NatIP) ||
+		o.Network != "nat" && (o.NatIP != "" || len(o.Forwards) > 0 || len(o.Upstreams) > 0)
 	if g.customNAT {
-		o.NatIP, o.Forwards = "", []forward{}
+		o.NatIP, o.Forwards, o.Upstreams = "", []forward{}, nil
 	}
 	if v := fields["memory_limit"]; v != "" {
 		n, e := strconv.ParseInt(v, 10, 64)
@@ -213,7 +217,7 @@ func (g *guest) render() (string, error) {
 			if updateLimits {
 				continue
 			}
-		case "static_nat_ip", "port_forwards":
+		case "static_nat_ip", "port_forwards", "upstream_interfaces":
 			if !g.customNAT {
 				continue
 			}
@@ -223,6 +227,9 @@ func (g *guest) render() (string, error) {
 	fmt.Fprintln(&b, "hostname="+o.Hostname)
 	fmt.Fprintln(&b, "net_mode="+o.Network)
 	if !g.customNAT && o.Network == "nat" {
+		if len(o.Upstreams) > 0 {
+			fmt.Fprintln(&b, "upstream_interfaces="+strings.Join(o.Upstreams, ","))
+		}
 		if o.NatIP != "" {
 			fmt.Fprintln(&b, "static_nat_ip="+o.NatIP)
 		}

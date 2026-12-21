@@ -49,7 +49,7 @@ func installRequest(stage, raw string) (request, error) {
 	var r request
 	if !stageName.MatchString(stage) || len(raw) > 16384 || json.Unmarshal([]byte(raw), &r) != nil ||
 		r.Action != "install" || !nameRE.MatchString(r.Name) || !profileRE.MatchString(r.Profile) || r.PID != 0 ||
-		(r.Settings.Network == "none" && (r.Settings.DNS != "" || r.Settings.NatIP != "" || len(r.Settings.Forwards) != 0)) {
+		(r.Settings.Network == "none" && (r.Settings.DNS != "" || r.Settings.NatIP != "" || len(r.Settings.Forwards) != 0 || len(r.Settings.Upstreams) != 0)) {
 		return request{}, invalid
 	}
 	return r, nil
@@ -91,6 +91,7 @@ func publish(stage, raw string) error {
 		return err
 	}
 	if g.customNAT || g.state.Settings.Network != "nat" || g.state.Settings.NatIP != "" || len(g.state.Settings.Forwards) != 0 ||
+		len(g.state.Settings.Upstreams) != 0 ||
 		g.fields["enable_hw_access"] != "0" || g.fields["selinux_permissive"] != "0" {
 		return invalid
 	}

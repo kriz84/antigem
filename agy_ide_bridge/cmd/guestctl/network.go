@@ -89,7 +89,8 @@ func parseForwards(raw string) ([]forward, error) {
 
 func (g *guest) natChanged() bool {
 	old, next := g.state.Settings, g.Settings
-	return next.Network != old.Network || next.NatIP != old.NatIP || !slices.Equal(next.Forwards, old.Forwards)
+	return next.Network != old.Network || next.NatIP != old.NatIP ||
+		!slices.Equal(next.Upstreams, old.Upstreams) || !slices.Equal(next.Forwards, old.Forwards)
 }
 
 func (g *guest) validateNAT() error {
@@ -97,14 +98,16 @@ func (g *guest) validateNAT() error {
 	if !g.natChanged() {
 		return nil
 	}
-	if g.customNAT || !g.state.CanNetwork || g.fields["upstream_interfaces"] != "" {
+	if g.customNAT || !g.state.CanNetwork {
 		return unsupported
 	}
-	if !validIP(next.NatIP) || !validForwards(next.Forwards) ||
+	if !validIP(next.NatIP) || !validForwards(next.Forwards) || !validUplinks(next.Upstreams) ||
+		(len(old.Upstreams) > 0 && next.Upstreams == nil) ||
 		(len(old.Forwards) > 0 && next.Forwards == nil) {
 		return invalid
 	}
-	if next.Network == "none" && (len(old.Forwards) > 0 || len(next.Forwards) > 0 || next.NatIP != "" && next.NatIP != old.NatIP) {
+	if next.Network == "none" && (len(old.Upstreams) > 0 || len(next.Upstreams) > 0 ||
+		len(old.Forwards) > 0 || len(next.Forwards) > 0 || next.NatIP != "" && next.NatIP != old.NatIP) {
 		return invalid
 	}
 	for _, r := range next.Forwards {
@@ -267,8 +270,12 @@ func preflight(name string) error {
 		return nil
 	}
 	rules, err := parseForwards(fields["port_forwards"])
-	if err != nil || !validIP(fields["static_nat_ip"]) {
+	pins, uplinkErr := parseUplinks(fields["upstream_interfaces"])
+	if err != nil || uplinkErr != nil || !validIP(fields["static_nat_ip"]) {
 		return networkUnknown
+	}
+	if err := checkRunningUplinks(pins); err != nil {
+		return err
 	}
 	return checkReservations(name, fields["static_nat_ip"], rules)
 }

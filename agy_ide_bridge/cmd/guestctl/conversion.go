@@ -52,7 +52,7 @@ func (g *guest) canConvert(caps map[string]json.RawMessage) bool {
 	// should become active as a side effect of changing the user namespace.
 	for k, v := range g.fields {
 		switch k {
-		case "name", "hostname", "rootfs_path", "unprivileged", "net_mode", "static_nat_ip", "port_forwards",
+		case "name", "hostname", "rootfs_path", "unprivileged", "net_mode", "static_nat_ip", "port_forwards", "upstream_interfaces",
 			"uuid", "bind_mounts", "memory_limit", "dns_servers", "disable_ipv6",
 			"cpuset_cpus", "allow_swap", "cpu_period", "cpu_quota", "pids_limit":
 		case "run_at_boot", "enable_android_storage", "enable_hw_access", "enable_gpu_mode",
@@ -122,6 +122,7 @@ func (g *guest) inspectCopy() error {
 			if config, e := read(dir + "/container.config"); e == nil {
 				if fields, e := configFields(config); e == nil {
 					g.state.PreviousForwards, _ = parseForwards(fields["port_forwards"])
+					g.state.PreviousUpstreams, _ = parseUplinks(fields["upstream_interfaces"])
 					for _, entry := range strings.Split(fields["bind_mounts"], ",") {
 						if m, e := parseMount(entry, !g.state.Isolated); e == nil && !m.ReadOnly {
 							g.state.PreviousMounts = append(g.state.PreviousMounts, m)
