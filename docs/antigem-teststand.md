@@ -2,6 +2,24 @@
 
 Stand 21.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## NAT-Schnittstellen auf standalone-dev
+
+**AntiGem-2.0.9-Uplink.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `6102b4a6` · Sprachen `c815bff` · Android-Plugin `012afd6`. [Internetverbindung auswählen](antigem-container-und-pakete.md#internetverbindung-auswählen) · [Routing und Grenzen](antigem-droidspaces-plan.md#nat-verbindung-pro-gast).
+
+| Prüfung am 21.12.2026 | Ergebnis |
+|---|---|
+| Automatisierte Tests | Alle 207 ausgewählten Android-Unit-Tests in 38 Gruppen bestanden, davon 91 für Droidspaces. Außerdem 40 Python-Tests, Tests in 18 Go-Paketen und `go vet` für `guestctl`. |
+| Übergabe | Kotlin las 34 echte Zustandsmeldungen, das Ergebnis der Android-Routenabfrage und die früheren Einstellungen der Rückkehrkopie. Der erzeugte Installationsauftrag stimmte mit den Testdaten überein. 102.630 Vergleiche der Anzeige für `*` und `?` mit `fnmatchcase` stimmten überein. |
+| Getrennte Testgäste | Zwei temporäre Ubuntu-24.04-Minimal-Installationen auf dem S24 Ultra, jeweils mit eigenem Projektordner und wachsendem 8-GiB-Abbild. Der erste Gast startete mit systemd. Der zweite blieb für die Startprüfungen gestoppt. Beide wurden entfernt. |
+| Verbindung | Android meldete eine IPv4-Standardroute über `wlan0` und eine IPv6-Standardroute über `rmnet_data8`. Mit einem fehlenden ersten Eintrag und `wlan?` als zweitem stand die Regel für `172.29.0.0/16` auf `lookup wlan0`. Bei ausschließlich fehlendem Eintrag gab es keine Ausgangsregel mit Priorität 6080. |
+| Gleichzeitige Nutzung | Während der erste Gast lief, lehnte der Startcheck des zweiten Gasts Automatik und eine abweichende Reihenfolge jeweils mit Status 58 ab. Die gleiche Liste und ein Offline-Gast bestanden die Prüfung. Der erste Gast behielt seine PID. |
+| Änderung und Typwechsel | Der Helfer lehnte Speichern im Betrieb, ausgelassene, doppelte und zu lange Einträge, Trennzeichen und 33 Einträge ab. Der Wechsel zu privilegiert übernahm die Liste. Nach einer Änderung brachte die Rückkehr zur Kopie die ursprüngliche Reihenfolge zurück. Das Leeren der Liste entfernte `upstream_interfaces`. Die Automatik nutzte wieder `wlan0`. Nach dem Stopp entsprachen die IPv4-Regeln für das Gastnetz dem Ausgangszustand. |
+| Oberfläche | Getrennte Test-App auf dem virtuellen Bildschirm mit 1080 × 2340 Pixeln und 295 dpi. Auf Deutsch im dunklen Design eine Schnittstelle wählen, aktualisieren, neu ordnen, einen fehlenden Namen hinzufügen, Eintrag entfernen und Installationsübersicht prüfen. Doppelte und ungültige Eingaben blockiert. Auf Englisch im hellen Design die Musteranzeige im laufenden Gast, das Speichern, Abbrechen und Zurücksetzen des gestoppten Gasts geprüft. Die eigene Gastadresse blieb erhalten. |
+| APK | Signatur der vorherigen Mounts-APK bestätigt. Alle 135 geprüften Klassen vorhanden, Testaktivität ausgeschlossen. Beide Sprachen enthalten 489 Droidspaces-Texte. Der eingebettete Helfer stimmt bytegenau mit dem Gerätetest überein. |
+| Datei | 97.809.286 Bytes · SHA-256 `776c24d469c9e1807e85b8e887056608b28bfe8ff7c959505112d7c4af3b1606` |
+
+**Testgrenzen.** Die echte Engine und die Bedienoberfläche mit Beispieldaten wurden getrennt getestet. Die App auf dem Hauptbildschirm blieb unverändert. Test-App und virtuelle Anzeige wurden entfernt. Die Prüfung kontrollierte Androids Regeln und die gespeicherten Werte. Ein realer Ausfall und die Rückkehr einer Funkverbindung im laufenden Betrieb, Internetverkehr über Mobilfunk und zwei gleichzeitig gestartete NAT-Gäste mit identischer Auswahl stehen noch aus.
+
 ## Eigene Bind-Mounts auf standalone-dev
 
 **AntiGem-2.0.9-Mounts.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `3291b6d0` · Sprachen `e5fcc88` · Android-Plugin `012afd6`. [Anleitung mit Beispiel](antigem-container-und-pakete.md#eigene-bind-mounts) · [Plan für den Assistenten](antigem-droidspaces-plan.md#detailansichten-des-assistenten).
