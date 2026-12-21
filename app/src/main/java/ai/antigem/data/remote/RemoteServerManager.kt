@@ -601,9 +601,7 @@ object RemoteServerManager {
                     if (runCatching { serverLoopbackHealthy(s, p.bridgePort) }.getOrDefault(false)) {
                         _detail.value = ""
                         LocalServerManager.publishRemoteStatus(LocalServerStatus.Error(
-                            "The bridge is running on the server (port ${p.bridgePort}) but the app cannot reach " +
-                                "${AuthPreferences.currentBridgeHttpUrl}. ${unreachableHint()} " +
-                                "(Restart relaunches the bridge)."
+                            L.remote.serverManager.theBridgeIsRunningOnThe(p.bridgePort, AuthPreferences.currentBridgeHttpUrl, unreachableHint())
                         ))
                         refreshLogInternal(context, s)
                         return@withContext
@@ -993,9 +991,9 @@ object RemoteServerManager {
     }
 
     /** One-shot checks for the Settings "Test" buttons (works before the server is started). */
-    suspend fun testSsh(host: String, port: Int, user: String, pass: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun testSsh(host: String, port: Int, user: String, pass: String, key: String? = null, phrase: String? = null): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val s = SshSessionFactory.open(host, port, user, pass, connectTimeoutMs = 10_000)
+            val s = SshSessionFactory.open(host, port, user, pass, connectTimeoutMs = 10_000, privateKey = key, keyPassphrase = phrase)
             try {
                 val (_, out) = exec(s, "uname -srm; id -un; command -v tmux >/dev/null && echo 'tmux: yes' || echo 'tmux: no'", 10_000)
                 Result.success(out)

@@ -1,5 +1,6 @@
 package ai.antigem.ui.claude
 
+import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.data.clipboard.SafeClipboard
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -43,7 +44,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -96,6 +96,9 @@ import ai.antigem.theme.QuotaGreen
 import ai.antigem.theme.QuotaRed
 import ai.antigem.ui.components.ClaudeAccent
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.agents.ProviderPart
+import ai.antigem.ui.settings.agents.ProviderParts
+import ai.antigem.ui.settings.agents.rememberEditorClose
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 import androidx.compose.ui.semantics.Role
@@ -168,7 +171,7 @@ fun ProvidersPage(deps: ClaudeSettingsDeps) {
     var restarting by remember { mutableStateOf(false) }
     val testing = remember { mutableStateMapOf<String, Boolean>() }
     val results = remember { mutableStateMapOf<String, ClaudeProviderTestResult>() }
-    LaunchedEffect(Unit) {
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
         backend.refreshProviders()
         deps.config.loadSettings()
     }
@@ -183,7 +186,7 @@ fun ProvidersPage(deps: ClaudeSettingsDeps) {
         seconds = deps.config.apiTimeoutSec(claudeSettings),
         presets = listOf(0, 90, 180, 300, 900, 1800),
         zeroLabel = L.agents.timeout.default10Min,
-        accent = ClaudeAccent,
+        accent = MaterialTheme.colorScheme.primary,
         subtitle = L.claude.providers.responseTimeoutHint,
         saving = savingTimeout || (claudeSettings == null && settingsError == null),
         onSelect = { deps.config.setApiTimeoutSec(it) },
@@ -233,16 +236,18 @@ fun ProvidersPage(deps: ClaudeSettingsDeps) {
         )
     }
 
-    // quick start
-    Text(
-        L.claude.providers.addAProvider, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
-        modifier = Modifier.searchableSetting(
-            SettingsSection.CLAUDE_PAGE, L.claude.providers.addAProvider, keywords = "openrouter kimi deepseek api endpoint", page = "PROVIDERS"
+    ClaudeCard {
+        // quick start
+        Text(
+            L.claude.providers.addAProvider, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+            modifier = Modifier.searchableSetting(
+                SettingsSection.CLAUDE_PAGE, L.claude.providers.addAProvider, keywords = "openrouter kimi deepseek api endpoint", page = "PROVIDERS"
+            )
         )
-    )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        PRESETS.filter { it.label != "OpenRouter" || providers.none { p -> p.openrouter } }.forEach { preset ->
-            OutlinedButton(onClick = { editing = preset.provider }) { Text("+ ${preset.label}") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PRESETS.filter { it.label != "OpenRouter" || providers.none { p -> p.openrouter } }.forEach { preset ->
+                OutlinedButton(onClick = { editing = preset.provider }) { Text("+ ${preset.label}") }
+            }
         }
     }
 
@@ -318,7 +323,7 @@ fun ProvidersPage(deps: ClaudeSettingsDeps) {
     toDelete?.let { p ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Remove ${p.name}?", fontWeight = FontWeight.Bold) },
+            title = { Text(L.settings.agents.remove(p.name), fontWeight = FontWeight.Bold) },
             text = { Text(L.claude.providers.itsKeyHeadersAndModelsAre, fontSize = 13.5.sp) },
             confirmButton = { TextButton(onClick = { backend.deleteProvider(p.id); toDelete = null }) { Text(L.common.remove, color = QuotaRed) } },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text(L.common.cancel) } }
@@ -351,13 +356,13 @@ private fun ProviderCard(
             p.api_key_hint?.let { Badge(L.claude.providers.keyValue(it)) }
             Badge(if (p.auth_mode == "x-api-key") "x-api-key" else "Bearer token")
             Badge(if (p.thinking_budget > 0) L.claude.providers.thinkingTokenlabel(tokenLabel(p.thinking_budget.toLong())) else L.claude.providers.noThinkingBudget)
-            if (p.headers.isNotEmpty()) Badge("${p.headers.size} header${if (p.headers.size == 1) "" else "s"}")
-            if (p.extra_env.isNotEmpty()) Badge("${p.extra_env.size} env")
+            if (p.headers.isNotEmpty()) Badge(L.settings.agents.headerCount(p.headers.size))
+            if (p.extra_env.isNotEmpty()) Badge(L.settings.agents.envCount(p.extra_env.size))
             if (p.timeout_sec > 0) Badge(L.claude.providers.timeoutSecSTimeout(p.timeout_sec))
             if (p.disable_betas) Badge(L.claude.providers.noBetas)
         }
         Spacer(Modifier.size(8.dp))
-        Text("Models (${p.models.size})", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+        Text(L.settings.agents.modelsFound(p.models.size), fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
         if (p.models.isEmpty()) {
             Text(L.claude.providers.noneYetOpenEditToAdd, fontSize = 11.5.sp, color = muted)
         }
@@ -375,6 +380,8 @@ private fun ProviderCard(
                 Text(if (expanded) L.claude.providers.showFewer else L.claude.providers.showAllModelscount(p.models.size), color = ClaudeAccent, fontSize = 12.sp)
             }
         }
+        Text(L.settings.agents.testRequest(p.models.firstOrNull()?.id ?: L.codex.providers.theFirstModel),
+            style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(enabled = !testing, onClick = onTest) {
                 Icon(Icons.Outlined.NetworkCheck, null, Modifier.size(16.dp), tint = ClaudeAccent)
@@ -573,11 +580,19 @@ private fun ProviderEditor(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    var part by remember { mutableStateOf(ProviderPart.CONNECTION) }
+    // Retain only in composition. This list can contain keys and private request headers.
+    val inputs = listOf(
+        name, baseUrl, key, authMode, modelsUrl, smallModel, models, sendThinking, budgetText, timeoutText,
+        disableBetas, retriesText, defaultCtxText, defaultOutText, headers, env, newModel, mapping
+    )
+    val baseline = remember { inputs }
+    val closeEditor = rememberEditorClose(inputs != baseline, saving, onDismiss, L.settings.agents.discardProvider)
+    Dialog(onDismissRequest = closeEditor, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, L.common.close) }
+                    IconButton(onClick = closeEditor) { Icon(Icons.Outlined.Close, L.common.close) }
                     Text(if (isNew) L.claude.providers.addProvider else L.claude.providers.editName(initial.name), fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
                     TextButton(
                         enabled = !saving && name.isNotBlank() && baseUrl.isNotBlank() && (!isNew || key.isNotBlank()),
@@ -594,18 +609,22 @@ private fun ProviderEditor(
                                 error = e
                             }
                         }
-                    ) { Text(if (saving) L.common.saving else L.common.save, color = ClaudeAccent, fontWeight = FontWeight.Bold) }
+                    ) { Text(if (saving) L.common.saving else L.common.save, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                ProviderParts(part) { part = it }
+                val scroll = androidx.compose.runtime.key(part) { rememberScrollState() }
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     note?.let { Text(it, fontSize = 12.sp, color = muted) }
+                    testResult?.let { TestResultView(it) }
+                    if (part == ProviderPart.MODELS) Text(L.settings.agents.hint, style = MaterialTheme.typography.bodySmall)
                     error?.let { Text(it, fontSize = 12.5.sp, color = QuotaRed, fontWeight = FontWeight.SemiBold) }
 
                     // ---- connection
-                    EditorSection(L.claude.providers.connection, L.claude.providers.whereTheChatSendsItsRequests) {
+                    if (part == ProviderPart.CONNECTION) EditorSection(L.claude.providers.connection, L.claude.providers.whereTheChatSendsItsRequests) {
                         OutlinedTextField(name, { name = it }, label = { Text(L.common.name) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(
                             baseUrl, { baseUrl = it }, label = { Text(L.claude.providers.baseUrl) }, singleLine = true,
@@ -622,12 +641,12 @@ private fun ProviderEditor(
                             listOf("bearer" to "Bearer token", "x-api-key" to L.claude.providers.xApiKeyHeader).forEach { (mode, label) ->
                                 FilterChip(
                                     selected = authMode == mode, onClick = { authMode = mode }, label = { Text(label) },
-                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = ClaudeAccent.copy(alpha = 0.2f))
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                                 )
                             }
                         }
                         Text(
-                            if (authMode == "bearer") "Authorization: Bearer <key> (ANTHROPIC_AUTH_TOKEN). Used by most providers."
+                            if (authMode == "bearer") L.settings.agents.bearer
                             else L.claude.providers.xApiKeyKeyAnthropicApi,
                             fontSize = 11.sp, color = muted
                         )
@@ -644,11 +663,10 @@ private fun ProviderEditor(
                             L.claude.providers.sendsOneShortMessageToValue(models.firstOrNull()?.id ?: L.claude.providers.theModelIdTypedBelow),
                             fontSize = 11.sp, color = muted
                         )
-                        testResult?.let { TestResultView(it) }
                     }
 
                     // ---- models
-                    EditorSection("Models (${models.size})", L.claude.providers.theseAppearInTheChatsModel) {
+                    if (part == ProviderPart.MODELS) EditorSection(L.settings.agents.modelsFound(models.size), L.claude.providers.theseAppearInTheChatsModel) {
                         if (!openRouter) {
                             OutlinedTextField(
                                 modelsUrl, { modelsUrl = it }, label = { Text(L.claude.providers.modelsUrlOptional) }, singleLine = true,
@@ -656,7 +674,7 @@ private fun ProviderEditor(
                             )
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(freeOnly, { freeOnly = it })) {
-                                Switch(checked = freeOnly, onCheckedChange = { freeOnly = it }, colors = SwitchDefaults.colors(checkedTrackColor = ClaudeAccent), modifier = Modifier.mergedIntoRow())
+                                Switch(checked = freeOnly, onCheckedChange = { freeOnly = it }, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary), modifier = Modifier.mergedIntoRow())
                                 Spacer(Modifier.width(10.dp))
                                 Text(L.claude.providers.onlyFreeModelsThatCanCall, fontSize = 12.5.sp)
                             }
@@ -740,7 +758,7 @@ private fun ProviderEditor(
                     }
 
                     // ---- behaviour
-                    EditorSection(L.claude.providers.behavior, L.claude.providers.howChatsOnThisProviderRun) {
+                    if (part == ProviderPart.ADVANCED) EditorSection(L.claude.providers.behavior, L.claude.providers.howChatsOnThisProviderRun) {
                         ModelIdField(
                             value = smallModel, onValueChange = { smallModel = it }, models = models,
                             label = L.claude.providers.backgroundModelOptional, placeholder = L.claude.providers.titlesSummariesDefaultTheChatsModel
@@ -757,7 +775,7 @@ private fun ProviderEditor(
                                     fontSize = 11.sp, color = muted
                                 )
                             }
-                            Switch(checked = sendThinking, onCheckedChange = { sendThinking = it }, colors = SwitchDefaults.colors(checkedTrackColor = ClaudeAccent), modifier = Modifier.mergedIntoRow())
+                            Switch(checked = sendThinking, onCheckedChange = { sendThinking = it }, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary), modifier = Modifier.mergedIntoRow())
                         }
                         if (sendThinking) {
                             OutlinedTextField(
@@ -784,7 +802,7 @@ private fun ProviderEditor(
                         )
                         OutlinedTextField(
                             retriesText, { retriesText = it.filter(Char::isDigit) }, label = { Text(L.claude.providers.retriesWhenARequestFails0) }, singleLine = true,
-                            placeholder = { Text("default: 3") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            placeholder = { Text(L.settings.agents.defaultRetries) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth(),
                             supportingText = { Text(L.claude.providers.rateLimitsRejectedKeysAndNetwork) }
                         )
@@ -793,19 +811,19 @@ private fun ProviderEditor(
                                 Text(L.claude.providers.disableExperimentalBetas, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                 Text(L.claude.providers.turnOnIfTheProviderAnswers, fontSize = 11.sp, color = muted)
                             }
-                            Switch(checked = disableBetas, onCheckedChange = { disableBetas = it }, colors = SwitchDefaults.colors(checkedTrackColor = ClaudeAccent), modifier = Modifier.mergedIntoRow())
+                            Switch(checked = disableBetas, onCheckedChange = { disableBetas = it }, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary), modifier = Modifier.mergedIntoRow())
                         }
                     }
 
                     // ---- advanced
-                    EditorSection(L.claude.providers.advanced, L.claude.providers.extraRequestHeadersAndEnvironment) {
+                    if (part == ProviderPart.ADVANCED) EditorSection(L.claude.providers.advanced, L.claude.providers.extraRequestHeadersAndEnvironment) {
                         OutlinedTextField(
                             headers, { headers = it }, label = { Text(L.claude.providers.headersOnePerLine) }, minLines = 2, maxLines = 6,
                             placeholder = { Text("X-Title: AntiGem\nHTTP-Referer: https://example.com") },
                             textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
-                            env, { env = it }, label = { Text("Environment (NAME=value, one per line)") }, minLines = 2, maxLines = 6,
+                            env, { env = it }, label = { Text(L.settings.agents.env) }, minLines = 2, maxLines = 6,
                             placeholder = { Text("CLAUDE_CODE_MAX_OUTPUT_TOKENS=8192") },
                             textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth()
                         )
@@ -903,7 +921,7 @@ private fun ModelEditDialog(model: ClaudeProviderModel, provider: ClaudeProvider
                     listOf("" to L.claude.providers.inherit, "off" to L.claude.providers.neverSend, "budget" to L.claude.providers.customBudget).forEach { (mode, label) ->
                         FilterChip(
                             selected = thinkMode == mode, onClick = { thinkMode = mode }, label = { Text(label) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = ClaudeAccent.copy(alpha = 0.2f))
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                         )
                     }
                 }
@@ -946,7 +964,7 @@ private fun FetchedModelsDialog(
     val shown = models.filter { query.isBlank() || it.id.contains(query, true) || it.name.orEmpty().contains(query, true) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("$providerName: ${models.size} models", fontWeight = FontWeight.Bold) },
+        title = { Text(L.settings.agents.foundModels(providerName, models.size), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (models.size > 8) {
@@ -1012,7 +1030,7 @@ private fun ModelIdField(
                 }
             }
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 320.dp)) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 320.dp)) {
             DropdownMenuItem(
                 text = { Text(L.claude.providers.sameAsTheChatsModel, fontSize = 13.sp) },
                 onClick = { onValueChange(""); open = false }
@@ -1103,7 +1121,7 @@ private fun SuggestField(
             modifier = Modifier.fillMaxWidth(),
             trailingIcon = { IconButton(onClick = { open = !open }) { Icon(Icons.Filled.ArrowDropDown, L.claude.providers.choose) } }
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 320.dp)) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.heightIn(max = 320.dp)) {
             DropdownMenuItem(text = { Text(autoLabel, fontSize = 13.sp) }, onClick = { onValueChange(""); open = false })
             options.forEach { o ->
                 DropdownMenuItem(
@@ -1170,7 +1188,7 @@ private fun ModelsMappingDialog(
                     listOf("" to L.claude.providers.detect, "none" to L.claude.providers.none, "cursor" to L.claude.providers.cursor, "token" to L.claude.providers.pageToken, "next_url" to L.claude.providers.nextUrl).forEach { (mode, label) ->
                         FilterChip(
                             selected = m.pagination == mode, onClick = { m = m.copy(pagination = mode) }, label = { Text(label) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = ClaudeAccent.copy(alpha = 0.2f))
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                         )
                     }
                 }

@@ -58,7 +58,7 @@ object ChatWallpaper {
     private var appContext: Context? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    var mode by mutableStateOf(Mode.THEME)
+    var mode by mutableStateOf(Mode.NONE)
         private set
     /** How much the theme's background covers the picture, 0..1 (raised to [minFade] when drawn). */
     var fade by mutableFloatStateOf(0.55f)
@@ -66,7 +66,7 @@ object ChatWallpaper {
     var soften by mutableStateOf(true)
         private set
     /** The wallpaper behind the terminal's text too (Settings → Terminal), more faded there ([terminalWallpaper]). */
-    var inTerminal by mutableStateOf(true)
+    var inTerminal by mutableStateOf(false)
         private set
     /** The user's picture; null while none is set or it is loading. */
     var userImage by mutableStateOf<WallpaperImage?>(null)
@@ -75,20 +75,7 @@ object ChatWallpaper {
     private var themeImage by mutableStateOf<Pair<String, WallpaperImage>?>(null)
     private var themeImageLoading: String? = null
 
-    /** Loads the saved choice (the picture itself in the background); safe to call again. */
-    fun init(context: Context) {
-        if (sp != null) return
-        val app = context.applicationContext
-        val p = app.getSharedPreferences("anti_gem_sync_prefs", Context.MODE_PRIVATE)
-        sp = p
-        appContext = app
-        mode = runCatching { Mode.valueOf(p.getString(KEY_MODE, Mode.THEME.name)!!) }.getOrDefault(Mode.THEME)
-        fade = p.getFloat(KEY_FADE, 0.55f).coerceIn(0f, 0.95f)
-        soften = p.getBoolean(KEY_BLUR, true)
-        inTerminal = p.getBoolean(KEY_TERMINAL, true)
-        if (mode == Mode.PICTURE) scope.launch { loadUser() }
-    }
-
+    // The storage code stays dormant for rollback. Never open legacy pictures during startup.
     private fun userFile(): File? = appContext?.filesDir?.let { File(it, FILE) }
     private fun themeFile(themeId: String): File? =
         appContext?.filesDir?.let { File(File(it, THEME_DIR), themeId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".jpg") }

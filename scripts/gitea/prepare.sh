@@ -8,7 +8,7 @@ if (( EUID != 0 )); then install_as_root=(sudo -n); fi
 "${install_as_root[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     bison flex gcc g++ make patch pkg-config python3 python3-mako dpkg xz-utils unzip
 sdkmanager --sdk_root="$ANDROID_HOME" --install \
-    'platforms;android-34' 'platforms;android-36' 'platforms;android-37.0' 'platforms;android-37.1' \
+    'platforms;android-34' 'platforms;android-36' 'platforms;android-37.0' 'platforms;android-37.1' 'platforms;android-37.2' \
     'build-tools;36.0.0' 'ndk;27.1.12297006' 'ndk;29.0.14206865' 'cmake;3.22.1'
 
 git submodule update --init --depth 1 termux-am termux-terminal-emulator
@@ -20,7 +20,7 @@ fetch_pinned() {
     git -C "$dir" checkout -q --detach FETCH_HEAD
     [[ $(git -C "$dir" rev-parse HEAD) == "$2" ]]
 }
-fetch_pinned antigem_languages 8b15c54744ef819ea371737bc6e125c37ab70c03
+fetch_pinned antigem_languages 8b446ec8e67359a26f80ae194f9ddc5a46839033
 fetch_pinned antigem_plugins d74a78a5ff060deb6432d782fd0051252fe84df1
 fetch_pinned termux-x11 991b4302d2e35693ff71c6c8c0e18ef7ec38815a
 git -C "$BUILD_ROOT/termux-x11" apply "$PWD/scripts/gitea/x11-owner.patch"

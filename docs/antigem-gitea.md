@@ -1,6 +1,6 @@
 # APKs mit Gitea Actions bauen
 
-Im privaten Repository **kriz/antigem → Actions → AntiGem Dev APKs → Workflow starten** wählen. Für den Entwicklungsstand `standalone-dev` wählen, für den freigegebenen Stand `standalone`. Der [Workflow](../.gitea/workflows/android.yml) startet ausschließlich von Hand. Ein Push, ein Tag oder ein Update von `standalone` löst ihn nicht aus.
+Im privaten Repository **kriz/antigem → Actions → AntiGem Dev APKs → Workflow starten** wählen. Für den Entwicklungsstand `main-dev` wählen, für den freigegebenen Stand `main`. Der [Workflow](../.gitea/workflows/android.yml) startet ausschließlich von Hand. Ein Push, ein Tag oder ein Update von `main` löst ihn nicht aus.
 
 | Auswahl | Was auf dem Runner passiert | Freigabe |
 | --- | --- | --- |

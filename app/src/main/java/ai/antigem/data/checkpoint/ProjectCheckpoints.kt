@@ -5,6 +5,9 @@ import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.AgyBridgeService
 import ai.antigem.domain.model.AgentKind
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -300,6 +303,15 @@ object ProjectCheckpoints {
     fun beforeTurnInBackground(agent: AgentKind, chatId: String, workspaceUri: String?, key: String, title: String) {
         if (!mayCheckpoint(workspaceUri)) return
         background.launch { beforeTurn(agent, chatId, workspaceUri, key, title, midTurn = true) }
+    }
+
+    /** A forced replacement can start immediately and still bind its checkpoint to the server's message id. */
+    suspend fun beforePrompt(
+        agent: AgentKind, chatId: String, workspaceUri: String?, key: String, title: String, immediate: Boolean
+    ): Deferred<CheckpointSummary?>? {
+        if (!immediate) return beforeTurn(agent, chatId, workspaceUri, key, title)?.let { CompletableDeferred(it) }
+        if (!mayCheckpoint(workspaceUri)) return null
+        return background.async { beforeTurn(agent, chatId, workspaceUri, key, title, midTurn = true) }
     }
 
     /** Another id of the same message (Codex's turn id, known once the turn started). */

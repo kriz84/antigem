@@ -2,9 +2,9 @@
 
 [Zurück zur Integrationsanalyse](antigem-integration.md) · [Warum im Ubuntu-Chroot ein anderes aapt2 nötig ist](antigem-ubuntu-arm64-build-tools.md) · Stand 18.12.2026
 
-**Droidspaces auf `standalone-dev`.** Für [die Einrichtung im Ubuntu- oder Debian-Gast](antigem-container-und-pakete.md#build-werkzeuge) die Zeile mit Gastname, Benutzer und PID prüfen. Der Paketkatalog ist gemeinsam. Der vorhandene Werkzeugstand, die Passworteingabe und das SDK gehören zum ausgewählten Gast. Die folgenden Hinweise zu Termux und zum lokalen Chroot gelten weiter für die lokale Auswahl.
+**Droidspaces auf `main-dev`.** Für [die Einrichtung im Ubuntu- oder Debian-Gast](antigem-container-und-pakete.md#build-werkzeuge) die Zeile mit Gastname, Benutzer und PID prüfen. Der Paketkatalog ist gemeinsam. Der vorhandene Werkzeugstand, die Passworteingabe und das SDK gehören zum ausgewählten Gast. Die folgenden Hinweise zu Termux und zum lokalen Chroot gelten weiter für die lokale Auswahl.
 
-**Schnelleinstieg für bestehende Apps.** In `standalone-dev` das Projekt auswählen, dann **Settings → Packages and tools → Ziel → Build tools** öffnen. [Build environment](#umgebung-und-path-im-entwicklungsbuild) zeigt unter anderem `ANDROID_HOME` und den Suchpfad. [Build tools and versions](#versionen-auswählen) vergleicht die Projektvorgaben mit dem installierten Bestand. Erst der bestätigte Plan installiert Pakete. Die passenden Setup-Skripte für 2.0.9 liegen in `antigem_plugins` auf `toolchain-dev` (1.2.8).
+**Schnelleinstieg für bestehende Apps.** In `main-dev` das Projekt auswählen, dann **Settings → Packages and tools → Ziel → Build tools** öffnen. [Build environment](#umgebung-und-path-im-entwicklungsbuild) zeigt unter anderem `ANDROID_HOME` und den Suchpfad. [Build tools and versions](#versionen-auswählen) vergleicht die Projektvorgaben mit dem installierten Bestand. Erst der bestätigte Plan installiert Pakete. Die passenden Setup-Skripte für 2.0.9 liegen in `antigem_plugins` auf `toolchain-dev` (1.2.8).
 
 ## Bereits implementierte Prüfungen
 
@@ -49,9 +49,9 @@ Die Abschnitte „Installed packages“ und „Available Packages“ getrennt le
 
 | Werkzeug | Vorgabe im Projekt | Befund im aktiven Ubuntu |
 | --- | --- | --- |
-| SDK-Plattform | [`:app`](../app/build.gradle.kts#L160) benötigt 37.1, [`:termux-am`](../termux-am-build/build.gradle.kts#L15) benötigt 36 | 36 und 37.0 installiert. `platforms;android-37.1` im Katalog verfügbar. 37.0 erfüllt die Minor-Vorgabe von `:app` nicht. |
+| SDK-Plattform | [App](../app/build.gradle.kts) und die fünf neuen Android-Module benötigen 37.2. [Termux AM](../termux-am-build/build.gradle.kts) verwendet 36. | Für die V3-Prüfung wurde `platforms;android-37.2` im separaten Build-SDK ergänzt. Eine installierte 37.1 allein reicht für V3 nicht aus. |
 | SDK Build-Tools | Keine explizite `buildToolsVersion` in `:app`. Das [Android Gradle Plugin (AGP) 9.5.1](../gradle/libs.versions.toml#L2) hat [36.0.0 als Standard](https://developer.android.com/build/releases/agp-9-5-0-release-notes). | 36.0.0 installiert. `aapt2` wird über `android.aapt2FromMavenOverride` auf `/usr/bin/aapt2` umgeleitet. `zipalign` im Paket ist eine x86-64-Datei. |
-| NDK | [`:app`](../app/build.gradle.kts#L162) und [`:termux-terminal-emulator`](../termux-terminal-emulator-build/build.gradle.kts#L14) beziehen 27.1.12297006 aus [`libs.versions.toml`](../gradle/libs.versions.toml#L3). | `ndk;27.1.12297006` im Katalog verfügbar. Installiert ist 28.2.13676358. Das globale Gradle-Skript überschreibt standardmäßig die Projektvorgabe mit dieser Version. |
+| NDK | [`:app`](../app/build.gradle.kts#L94) und [`:termux-terminal-emulator`](../termux-terminal-emulator-build/build.gradle.kts#L14) beziehen 27.1.12297006 aus [`libs.versions.toml`](../gradle/libs.versions.toml#L3). | `ndk;27.1.12297006` im Katalog verfügbar. Installiert ist 28.2.13676358. Das globale Gradle-Skript überschreibt standardmäßig die Projektvorgabe mit dieser Version. |
 | CMake | [Das Terminalmodul](../termux-terminal-emulator-build/build.gradle.kts#L38) verwendet `ndkBuild`. Daraus folgt kein CMake-Bedarf. | `cmake/3.22.1/bin/cmake` verweist auf `/usr/bin/cmake`. Das Programm meldet **4.2.3**. |
 | Java und Gradle | [JVM-Toolchain 21](../app/build.gradle.kts#L281), [Java-Quell- und Zielversion 17](../app/build.gradle.kts#L231), [Gradle Wrapper 9.6.1](../gradle/wrapper/gradle-wrapper.properties) | JDK 21 ist installiert. Die Test-Builds verwenden ein separates Gradle- und SDK-Verzeichnis. |
 
@@ -92,7 +92,7 @@ Der Einstieg über eine einzelne Komponente filtert die Liste. **C/C++ (NDK)** �
 
 Die App und die Setup-Skripte haben getrennte Git-Repositories. Ein lokaler Wechsel des Plugin-Branches beeinflusst die installierte Beta nicht. Im Entwicklungsbuild lässt sich der Plugin-Stand ohne Veröffentlichung testen.
 
-1. Im App-Repository `standalone-dev` und im Nachbarordner `antigem_plugins` den Branch `toolchain-dev` verwenden. Beim Bauen die Option `"-PandroidDevScriptsDir=$(realpath ../antigem_plugins/android-dev/skills/android-dev/scripts)"` angeben. Sie übernimmt nur die sechs vorgesehenen Dateien in die Debug-Assets. Der normale Build ohne Option bleibt eigenständig.
+1. Im App-Repository `main-dev` und im Nachbarordner `antigem_plugins` den Branch `toolchain-dev` verwenden. Beim Bauen die Option `"-PandroidDevScriptsDir=$(realpath ../antigem_plugins/android-dev/skills/android-dev/scripts)"` angeben. Sie übernimmt nur die sechs vorgesehenen Dateien in die Debug-Assets. Der normale Build ohne Option bleibt eigenständig.
 2. Im Entwicklungsbuild unter **Settings → Packages and tools → Lokaler Standard → Build tools → Setup files** auf **Import development setup files** tippen. Den Zielnamen vor der Bestätigung kontrollieren. Der Import ersetzt die Setup-Skripte auf dem Gerät und kann bereits vorhandene Starter aktualisieren. Er wird beim Öffnen der Seite nicht ausgeführt.
 3. Bei einer veröffentlichten Quelle funktioniert der reguläre Download. Die Versionswahl erfordert `packageApi` 2 mit `android-toolchain.sh`. Eine unvollständige oder ungeeignete Revision darf keine Versionsinstallation beginnen. Für die ARM64-Reparaturen bei diesem Stand Version 1.2.8 verwenden.
 
@@ -108,7 +108,7 @@ Die App und die Setup-Skripte haben getrennte Git-Repositories. Ein lokaler Wech
 
 **Beispiel mit zwei Projekten.** Der [X11-Fork](antigem-x11-tastatur.md) verwendet Android 34 und `ndk;29.0.14206865`. Seine beiden Module lesen `ext.termuxX11NdkVersion` aus `lorie/version.gradle`. Die Projektanalyse versteht einen direkten, lokalen `apply from:`-Verweis auf `version.gradle` oder `versions.gradle` mit einem eindeutigen Textwert. Sie führt keine Gradle-Befehle aus. Für X11 und AntiGem lassen sich beide NDKs zusammen auswählen. Das [Plugin](https://github.com/antigem/antigem_plugins) seit `03debc2` prüft bei r29 die LLVM-Hauptversion 21 sowie Compiler und Linker. Die Versionswahl erfordert weiterhin die Bestätigung des Paketplans. Die Hilfsprogramme für den X11-Build auf ARM64 sind [separat beschrieben](antigem-x11-tastatur.md).
 
-**Beispiel für dieses Projekt.** Wenn Android 36 und 37.0 sowie Build-Tools 36.0.0 schon vorhanden sind, fehlen auf der untersuchten Ausgangsbasis `platforms;android-37.1` und `ndk;27.1.12297006`. Das vorhandene `ndk;28.2.13676358` darf für ein anderes Projekt bleiben. Die vorhandene globale Regel zuerst prüfen. Das Terminalmodul benötigt `ndkBuild`. Eine zusätzliche CMake-Installation ist allein dafür entbehrlich.
+**Beispiel für dieses Projekt.** Wenn Android 36 und 37.0 sowie Build-Tools 36.0.0 schon vorhanden sind, benötigt der V3-Build zusätzlich `platforms;android-37.2` und `ndk;27.1.12297006`. Das vorhandene `ndk;28.2.13676358` darf für ein anderes Projekt bleiben. Die vorhandene globale Regel zuerst prüfen. Das Terminalmodul benötigt `ndkBuild`. Eine zusätzliche CMake-Installation ist allein dafür entbehrlich.
 
 | Auswahl | Was beim Bauen entscheidet |
 | --- | --- |

@@ -14,74 +14,30 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Ways into the Teams page from elsewhere (a chat's member strip, the pet, notifications later). */
+/** One external request has one destination, even if Teams is already retained. */
+data class TeamsEntry(val kind: Kind, val id: String? = null) {
+    enum class Kind { HOME, MEMBER, EDIT, CHAT, TASK, NEEDS }
+}
+
 object TeamsNav {
-    private val _pageWanted = MutableStateFlow(false)
-    val pageWanted: StateFlow<Boolean> = _pageWanted.asStateFlow()
-    private val _member = MutableStateFlow<String?>(null)
-    /** A member page to show when the Teams page opens (consumed by the page). */
-    val member: StateFlow<String?> = _member.asStateFlow()
-
-    private val _editMember = MutableStateFlow<String?>(null)
-    /** A member editor to open directly when the Teams page opens (consumed by the page). */
-    val editMember: StateFlow<String?> = _editMember.asStateFlow()
-
-    private val _mainChatId = MutableStateFlow<String?>(null)
-    /** A group or team chat currently shown directly inside the main ChatScreen (null = normal chat). */
-    val mainChatId: StateFlow<String?> = _mainChatId.asStateFlow()
+    private val pending = MutableStateFlow<TeamsEntry?>(null)
+    val request = pending.asStateFlow()
+    fun consume(entry: TeamsEntry) = pending.compareAndSet(entry, null)
 
     fun open(memberId: String? = null) {
-        _member.value = memberId
-        _pageWanted.value = true
+        pending.value = if (memberId == null) TeamsEntry(TeamsEntry.Kind.HOME)
+            else TeamsEntry(TeamsEntry.Kind.MEMBER, memberId)
     }
 
-    fun openEdit(memberId: String) {
-        _editMember.value = memberId
-        _pageWanted.value = true
-    }
+    fun openEdit(memberId: String) { pending.value = TeamsEntry(TeamsEntry.Kind.EDIT, memberId) }
+    fun openChat(chatId: String) { pending.value = TeamsEntry(TeamsEntry.Kind.CHAT, chatId) }
+    fun openTask(taskId: String) { pending.value = TeamsEntry(TeamsEntry.Kind.TASK, taskId) }
+    fun openNeeds() { pending.value = TeamsEntry(TeamsEntry.Kind.NEEDS) }
 
-    fun editMemberShown() { _editMember.value = null }
-
-    fun openChatInMain(chatId: String) {
-        _mainChatId.value = chatId
-    }
-
+    private val _mainChatId = MutableStateFlow<String?>(null)
+    val mainChatId = _mainChatId.asStateFlow()
+    fun openChatInMain(chatId: String) { _mainChatId.value = chatId }
     fun closeMainChat() { _mainChatId.value = null }
-
-    fun pageShown() { _pageWanted.value = false }
-
-    private val _chat = MutableStateFlow<String?>(null)
-    /** A team chat to show when the Teams page opens (a notification, the pet). */
-    val chat: StateFlow<String?> = _chat.asStateFlow()
-
-    fun openChat(chatId: String) {
-        _chat.value = chatId
-        _pageWanted.value = true
-    }
-
-    fun chatShown() { _chat.value = null }
-
-    private val _task = MutableStateFlow<String?>(null)
-    /** A task page to show (a task card in a chat). */
-    val task: StateFlow<String?> = _task.asStateFlow()
-
-    fun openTask(taskId: String) {
-        _task.value = taskId
-        _pageWanted.value = true
-    }
-
-    fun taskShown() { _task.value = null }
-
-    private val _needs = MutableStateFlow(false)
-    /** Show the Needs-you list (a notification, the pet). */
-    val needs: StateFlow<Boolean> = _needs.asStateFlow()
-
-    fun openNeeds() {
-        _needs.value = true
-        _pageWanted.value = true
-    }
-
-    fun needsShown() { _needs.value = false }
 
     private val _viewing = MutableStateFlow<Set<String>>(emptySet())
     /** Team chats on screen now (no notifications for them). */
@@ -90,8 +46,6 @@ object TeamsNav {
     fun viewing(chatId: String) { _viewing.value = _viewing.value + chatId }
 
     fun notViewing(chatId: String) { _viewing.value = _viewing.value - chatId }
-
-    fun memberShown() { _member.value = null }
 
     fun showUnsupportedAgent() = AppToastHelper.showToast(L.teams.picker.chooseSupportedAgent, ChatToastType.INFO)
 

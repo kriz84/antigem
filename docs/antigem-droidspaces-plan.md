@@ -1,6 +1,8 @@
 # Ubuntu mit systemd in AntiGem
 
-Entwicklung `standalone-dev` · Freigabe `standalone` · [Gerätetest und Build](antigem-droidspaces.md) · [Teststand](antigem-teststand.md)
+Entwicklung `main-dev` · Freigabe `main` · [Gerätetest und Build](antigem-droidspaces.md) · [Teststand](antigem-teststand.md)
+
+- [Umstieg auf V3 und neue Branches](antigem-v3-migration.md)
 
 Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Builds sollen dieselbe ausgewählte Linux-Umgebung verwenden. Termux, Ubuntu-Chroot und bestehende Remote-Verbindungen bleiben erhalten. Die erste Gastdistribution ist Ubuntu 24.04 ARM64 mit systemd, eigenem Benutzer und NAT.
 

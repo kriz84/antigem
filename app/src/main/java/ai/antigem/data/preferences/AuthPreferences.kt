@@ -1,9 +1,14 @@
 package ai.antigem.data.preferences
 
+import ai.antigem.data.remote.core.BridgeProtocol
 import android.content.Context
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import ai.antigem.data.agent.agy.AgyProvider
 import androidx.datastore.preferences.core.Preferences
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -26,6 +31,35 @@ private val Context.dataStore by preferencesDataStore(
     name = "auth_prefs",
     corruptionHandler = ReplaceFileCorruptionHandler { e -> AuthPreferences.rebuildSettings(settingsContext, e) },
 )
+
+/** Read mode without constructing the rest of AuthPreferences during theme initialization. */
+internal fun readThemeModeSync(context: Context): String {
+    val syncPrefs = context.getSharedPreferences("anti_gem_sync_prefs", Context.MODE_PRIVATE)
+    val cached = syncPrefs.getString("app_theme_mode", null)
+    if (cached != null && (cached == "DARK" || cached == "LIGHT" || cached == "SYSTEM")) return cached
+
+    // Fast fallback: parse datastore pb file directly if syncPrefs not yet populated
+    try {
+        val pbFile = java.io.File(context.filesDir, "datastore/auth_prefs.preferences_pb")
+        if (pbFile.exists()) {
+            val content = pbFile.readBytes().toString(Charsets.ISO_8859_1)
+            val key = "app_theme_mode"
+            val idx = content.indexOf(key)
+            if (idx != -1) {
+                val sub = content.substring(idx + key.length, minOf(content.length, idx + key.length + 30))
+                val mode = when {
+                    sub.contains("LIGHT") -> "LIGHT"
+                    sub.contains("DARK") -> "DARK"
+                    else -> "SYSTEM"
+                }
+                syncPrefs.edit().putString("app_theme_mode", mode).apply()
+                return mode
+            }
+        }
+    } catch (_: Exception) {}
+
+    return "SYSTEM"
+}
 
 class AuthPreferences(private val context: Context) {
 
@@ -80,10 +114,15 @@ class AuthPreferences(private val context: Context) {
         val IS_LOCAL_TOOLS_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("is_local_tools_enabled")
         val IS_LOCAL_TOOLS_INSTALLED = androidx.datastore.preferences.core.booleanPreferencesKey("is_local_tools_installed")
         val LOCAL_TOOLS_INSTALL_DATE = androidx.datastore.preferences.core.longPreferencesKey("local_tools_install_date")
+        private val TERMUX_REMINDER_BASE = androidx.datastore.preferences.core.longPreferencesKey("termux_reminder_base")
         val LOCAL_TOOLS_VERSION = stringPreferencesKey("local_tools_version")
         val AGY_BRIDGE_HTTP_URL = stringPreferencesKey("agy_bridge_http_url")
         val AGY_HUB_URL = stringPreferencesKey("agy_hub_url")
         val USE_SSH_TERMINAL = androidx.datastore.preferences.core.booleanPreferencesKey("use_ssh_terminal")
+        private val GEMINI_MODEL_ID = stringPreferencesKey("agy_gemini_model_id")
+        private val GEMINI_MODEL_KEY = stringPreferencesKey("agy_gemini_model_key")
+        private val GEMINI_MODEL_NAME = stringPreferencesKey("agy_gemini_model_name")
+        private val GEMINI_ENABLED_MODELS = androidx.datastore.preferences.core.stringSetPreferencesKey("agy_gemini_enabled_models")
         val PREFERRED_MODEL_ID = stringPreferencesKey("preferred_model_id")
         val PREFERRED_MODEL_KEY = stringPreferencesKey("preferred_model_key")
         val PREFERRED_MODEL_NAME = stringPreferencesKey("preferred_model_name")
@@ -115,7 +154,12 @@ class AuthPreferences(private val context: Context) {
         val FLOATING_SWITCHER_KEEP_ABOVE_INPUT = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_keep_above_input")
         val FLOATING_SWITCHER_LOCKED = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_locked")
         val FLOATING_SWITCHER_STYLE = stringPreferencesKey("floating_switcher_style") // "PILL" (default) or "RIGHT_EDGE"
-        val FLOATING_SWITCHER_EDGE_HANDLE_SCALE = androidx.datastore.preferences.core.floatPreferencesKey("floating_switcher_edge_handle_scale")
+        val EDGE_DESIGN = stringPreferencesKey("floating_switcher_edge_design")
+        val EDGE_EXPANSION = stringPreferencesKey("floating_switcher_edge_expansion")
+        val EDGE_IDLE_OPACITY = floatPreferencesKey("floating_switcher_edge_idle_opacity")
+        val FLOATING_SWITCHER_EDGE_HANDLE_SCALE = floatPreferencesKey("floating_switcher_edge_handle_scale")
+        val SWITCHER_PILL_SCALE = floatPreferencesKey("floating_switcher_pill_scale")
+        val SWITCHER_ICON_SCALE = floatPreferencesKey("floating_switcher_icon_scale")
         val FLOATING_SWITCHER_SHOW_LOCK_BUTTON = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_show_lock_button")
         val FLOATING_SWITCHER_LONG_PRESS_LOCK = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_long_press_lock")
         val FLOATING_SWITCHER_LONG_PRESS_LOCK_MS = androidx.datastore.preferences.core.intPreferencesKey("floating_switcher_long_press_lock_ms")
@@ -158,13 +202,13 @@ class AuthPreferences(private val context: Context) {
         /** Codex: the Termux package (`pkg install codex`). */
         const val DEFAULT_CODEX_BINARY_PATH = "~/../usr/bin/codex"
 
-        const val TOKEN_PREFIX = "x-ag"
-        const val TOKEN_SUFFIX = "_9qx"
-        const val TOKEN_LENGTH = 12
+        const val TOKEN_PREFIX = BridgeProtocol.PREFIX
+        const val TOKEN_SUFFIX = BridgeProtocol.SUFFIX
+        const val TOKEN_LENGTH = BridgeProtocol.TOKEN_LENGTH
 
         fun buildFramedHeader(token: String): String {
             val clean = token.trim().take(TOKEN_LENGTH).padEnd(TOKEN_LENGTH, '0')
-            return "$TOKEN_PREFIX$clean$TOKEN_SUFFIX"
+            return BridgeProtocol.framedHeader(clean)
         }
 
         private const val TOKEN_CHARSET = "0123456789abcdefghijklmnopqrstuvwxyz"
@@ -387,6 +431,7 @@ class AuthPreferences(private val context: Context) {
 
         /** Settings that also live in the SharedPreferences copy, with the same names and types. */
         private val MIRRORED_STRINGS = listOf(
+            FLOATING_SWITCHER_STYLE, EDGE_DESIGN, EDGE_EXPANSION,
             AGY_BINARY_PATH, AGY_BRIDGE_BINARY_PATH, AGY_BRIDGE_HTTP_URL, AGY_HUB_URL, APP_THEME_MODE, CHAT_HEADER_ITEMS,
             CHROOT_USERNAME, CLAUDE_BINARY_PATH, ENVIRONMENT_TYPE, FLOATING_SWITCHER_HANDLE_ICON, FLOATING_SWITCHER_ITEMS,
             FLOATING_SWITCHER_ORIENTATION, PAGE_OVERVIEW_LAYOUT, PAGE_OVERVIEW_MODE, SECURITY_TOKEN, TERMINAL_CURSOR_STYLE,
@@ -401,6 +446,7 @@ class AuthPreferences(private val context: Context) {
         )
         private val MIRRORED_INTS = listOf(FLOATING_SWITCHER_AUTO_COLLAPSE_SEC, GROUP_STEPS_MIN, TERMINAL_BUFFER_SIZE, TERMINAL_FONT_SIZE)
         private val MIRRORED_FLOATS = listOf(
+            EDGE_IDLE_OPACITY, FLOATING_SWITCHER_EDGE_HANDLE_SCALE, SWITCHER_PILL_SCALE, SWITCHER_ICON_SCALE,
             APP_FONT_SCALE, FLOATING_SWITCHER_POS_X, FLOATING_SWITCHER_POS_Y, FLOATING_SWITCHER_SCALE,
             OVERVIEW_PILL_POS_X, OVERVIEW_PILL_POS_Y, OVERVIEW_PILL_SCALE,
         )
@@ -483,15 +529,28 @@ class AuthPreferences(private val context: Context) {
 
     val groupChatsByWorkspace: Flow<Boolean> = context.dataStore.data.map { it[GROUP_CHATS_BY_WORKSPACE] ?: false }
 
-    val preferredModelId: Flow<String?> = context.dataStore.data.map { it[PREFERRED_MODEL_ID] }
-    val preferredModelKey: Flow<String?> = context.dataStore.data.map { it[PREFERRED_MODEL_KEY] }
-    val preferredModelName: Flow<String?> = context.dataStore.data.map { it[PREFERRED_MODEL_NAME] }
+    private fun <T> agySetting(account: Preferences.Key<T>, gemini: Preferences.Key<T>): Flow<T?> =
+        combine(context.dataStore.data, AgyProvider.state) { prefs, provider ->
+            prefs[if (provider.enabled && AgyProvider.local()) gemini else account]
+        }.distinctUntilChanged()
+
+    val preferredModelId = agySetting(PREFERRED_MODEL_ID, GEMINI_MODEL_ID)
+    val preferredModelKey = agySetting(PREFERRED_MODEL_KEY, GEMINI_MODEL_KEY)
+    val preferredModelName = agySetting(PREFERRED_MODEL_NAME, GEMINI_MODEL_NAME)
     val useSshTerminal: Flow<Boolean> = context.dataStore.data.map { 
         it[USE_SSH_TERMINAL] ?: false
     }
     val isLocalToolsEnabled: Flow<Boolean> = context.dataStore.data.map { it[IS_LOCAL_TOOLS_ENABLED] ?: false }
     val isLocalToolsInstalled: Flow<Boolean> = context.dataStore.data.map { it[IS_LOCAL_TOOLS_INSTALLED] ?: false }
     val localToolsInstallDate: Flow<Long?> = context.dataStore.data.map { it[LOCAL_TOOLS_INSTALL_DATE] }
+    // Older installations only recorded the installation date. Switching to Ubuntu must not reset this clock.
+    val termuxReminderBase: Flow<Long> = context.dataStore.data.map {
+        it[TERMUX_REMINDER_BASE] ?: it[LOCAL_TOOLS_INSTALL_DATE] ?: 0L
+    }
+
+    suspend fun resetTermuxReminder() {
+        context.dataStore.edit { it[TERMUX_REMINDER_BASE] = System.currentTimeMillis() }
+    }
     val localToolsVersion: Flow<String?> = context.dataStore.data.map { it[LOCAL_TOOLS_VERSION] }
     val agyBridgeHttpUrl: Flow<String> = context.dataStore.data.map { 
         val url = it[AGY_BRIDGE_HTTP_URL]?.let(::migrateBridgeUrl) ?: DEFAULT_BRIDGE_HTTP_URL
@@ -512,34 +571,9 @@ class AuthPreferences(private val context: Context) {
     val subscriptionTier: Flow<String?> = context.dataStore.data.map { it[SUBSCRIPTION_TIER] ?: "pro" }
     val userEmail: Flow<String?> = context.dataStore.data.map { it[USER_EMAIL] }
 
-    fun getThemeModeSync(): String {
-        val cached = syncPrefs.getString("app_theme_mode", null)
-        if (cached != null) return cached
+    fun getThemeModeSync(): String = readThemeModeSync(context)
 
-        // Fast fallback: parse datastore pb file directly if syncPrefs not yet populated
-        try {
-            val pbFile = java.io.File(context.filesDir, "datastore/auth_prefs.preferences_pb")
-            if (pbFile.exists()) {
-                val content = pbFile.readBytes().toString(Charsets.ISO_8859_1)
-                val key = "app_theme_mode"
-                val idx = content.indexOf(key)
-                if (idx != -1) {
-                    val sub = content.substring(idx + key.length, minOf(content.length, idx + key.length + 30))
-                    val mode = when {
-                        sub.contains("LIGHT") -> "LIGHT"
-                        sub.contains("DARK") -> "DARK"
-                        else -> "SYSTEM"
-                    }
-                    syncPrefs.edit().putString("app_theme_mode", mode).apply()
-                    return mode
-                }
-            }
-        } catch (_: Exception) {}
-
-        return "DARK"
-    }
-
-    val enabledModelIds: Flow<Set<String>?> = context.dataStore.data.map { it[ENABLED_MODELS] }
+    val enabledModelIds = agySetting(ENABLED_MODELS, GEMINI_ENABLED_MODELS)
     val isDevModeEnabled: Flow<Boolean> = context.dataStore.data.map { it[IS_DEV_MODE_ENABLED] ?: false }
     val chatFontScale: Flow<Float> = context.dataStore.data.map { it[CHAT_FONT_SCALE] ?: 1.0f }
 
@@ -549,7 +583,8 @@ class AuthPreferences(private val context: Context) {
     /** Wavy-line dividers in chats: a new day ("Sat, Oct 10") and model switches ("Switched to …"). */
     val chatDividersEnabled: Flow<Boolean> = context.dataStore.data.map { it[CHAT_DIVIDERS_ENABLED] ?: true }
     val themeMode: Flow<String> = context.dataStore.data.map { prefs ->
-        val mode = prefs[APP_THEME_MODE] ?: "DARK"
+        val saved = prefs[APP_THEME_MODE] ?: syncPrefs.getString("app_theme_mode", null)
+        val mode = saved?.takeIf { it == "DARK" || it == "LIGHT" } ?: "SYSTEM"
         if (syncPrefs.getString("app_theme_mode", null) != mode) {
             syncPrefs.edit().putString("app_theme_mode", mode).apply()
         }
@@ -634,20 +669,30 @@ class AuthPreferences(private val context: Context) {
 
     fun getTerminalExtraKeysSync(): String = syncPrefs.getString("terminal_extra_keys", "") ?: ""
 
-    suspend fun saveTerminalExtraKeys(json: String) {
-        syncPrefs.edit().putString("terminal_extra_keys", json).apply()
-        context.dataStore.edit { it[TERMINAL_EXTRA_KEYS] = json }
-    }
-
     /** The terminal's CTRL shortcuts (action → key, see TerminalExtraKeys.parseShortcuts); empty = the defaults. */
     val terminalSessionShortcuts: Flow<String> = context.dataStore.data
         .map { it[TERMINAL_SESSION_SHORTCUTS] ?: "" }
 
     fun getTerminalSessionShortcutsSync(): String = syncPrefs.getString("terminal_session_shortcuts", "") ?: ""
 
-    suspend fun saveTerminalSessionShortcuts(json: String) {
-        syncPrefs.edit().putString("terminal_session_shortcuts", json).apply()
-        context.dataStore.edit { it[TERMINAL_SESSION_SHORTCUTS] = json }
+    internal val terminalKeyboard = context.dataStore.data.map {
+        it[TERMINAL_EXTRA_KEYS].orEmpty() to it[TERMINAL_SESSION_SHORTCUTS].orEmpty()
+    }
+
+    /** Compare and replace both parts together. A stale picker must not edit another layout. */
+    internal suspend fun saveTerminalKeyboard(expected: Pair<String, String>, updated: Pair<String, String>): Boolean {
+        var accepted = false
+        context.dataStore.edit {
+            if (it[TERMINAL_EXTRA_KEYS].orEmpty() == expected.first &&
+                it[TERMINAL_SESSION_SHORTCUTS].orEmpty() == expected.second) {
+                it[TERMINAL_EXTRA_KEYS] = updated.first
+                it[TERMINAL_SESSION_SHORTCUTS] = updated.second
+                accepted = true
+            }
+        }
+        if (accepted) syncPrefs.edit().putString("terminal_extra_keys", updated.first)
+            .putString("terminal_session_shortcuts", updated.second).apply()
+        return accepted
     }
 
     /**
@@ -666,6 +711,13 @@ class AuthPreferences(private val context: Context) {
     }
 
     // a PC in use (Connect to PC) is the SSH server; its login is this phone's key, never a password
+    // Keep a single version of all four fields when seeding a direct-SSH edit.
+    internal class DirectLogin(val host: String, val port: Int, val user: String, val password: String)
+    internal val directLogin = context.dataStore.data.map {
+        DirectLogin(it[TERMUX_SSH_HOST] ?: "127.0.0.1", it[TERMUX_SSH_PORT]?.toIntOrNull() ?: 8022,
+            it[TERMUX_SSH_USER] ?: "root", it[TERMUX_SSH_PASS] ?: "root")
+    }
+
     val termuxSshHost: Flow<String> = context.dataStore.data.map { pcOverride?.host ?: it[TERMUX_SSH_HOST] ?: "127.0.0.1" }
     val termuxSshPort: Flow<Int> = context.dataStore.data.map { pcOverride?.sshPort ?: it[TERMUX_SSH_PORT]?.toIntOrNull() ?: 8022 }
     val termuxSshUser: Flow<String> = context.dataStore.data.map { pcOverride?.user ?: it[TERMUX_SSH_USER] ?: "root" }
@@ -805,7 +857,13 @@ class AuthPreferences(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[IS_LOCAL_TOOLS_INSTALLED] = installed
             if (installed) {
-                prefs[LOCAL_TOOLS_INSTALL_DATE] = System.currentTimeMillis()
+                val now = System.currentTimeMillis()
+                if (!version.startsWith("chroot:")) {
+                    prefs[TERMUX_REMINDER_BASE] = now
+                } else if (prefs[TERMUX_REMINDER_BASE] == null) {
+                    prefs[LOCAL_TOOLS_INSTALL_DATE]?.let { prefs[TERMUX_REMINDER_BASE] = it }
+                }
+                prefs[LOCAL_TOOLS_INSTALL_DATE] = now
                 prefs[LOCAL_TOOLS_VERSION] = version
             }
         }
@@ -835,7 +893,7 @@ class AuthPreferences(private val context: Context) {
 
     suspend fun saveEnabledModelIds(ids: Set<String>) {
         context.dataStore.edit { prefs ->
-            prefs[ENABLED_MODELS] = ids
+            prefs[if (AgyProvider.enabled()) GEMINI_ENABLED_MODELS else ENABLED_MODELS] = ids
         }
     }
 
@@ -1128,6 +1186,20 @@ class AuthPreferences(private val context: Context) {
             .apply()
     }
 
+    // Independent Settings pages must not overwrite another window’s font, cursor or history.
+    suspend fun changeTerminalDisplay(size: Int? = null, cursor: String? = null, buffer: Int? = null) {
+        context.dataStore.edit { prefs ->
+            size?.let { prefs[TERMINAL_FONT_SIZE] = it }
+            cursor?.let { prefs[TERMINAL_CURSOR_STYLE] = it }
+            buffer?.let { prefs[TERMINAL_BUFFER_SIZE] = it }
+        }
+        syncPrefs.edit().apply {
+            size?.let { putInt("terminal_font_size", it) }
+            cursor?.let { putString("terminal_cursor_style", it) }
+            buffer?.let { putInt("terminal_buffer_size", it) }
+        }.apply()
+    }
+
     suspend fun saveTerminalPreferences(fontSize: Int, cursorStyle: String, bufferSize: Int, theme: String) {
         saveTerminalPreferencesSync(fontSize, cursorStyle, bufferSize, theme)
         context.dataStore.edit { prefs ->
@@ -1140,12 +1212,13 @@ class AuthPreferences(private val context: Context) {
 
     suspend fun savePreferredModel(modelId: String, modelKey: String = "", displayName: String = "") {
         context.dataStore.edit { prefs ->
-            prefs[PREFERRED_MODEL_ID] = modelId
+            val gemini = AgyProvider.enabled()
+            prefs[if (gemini) GEMINI_MODEL_ID else PREFERRED_MODEL_ID] = modelId
             if (modelKey.isNotBlank()) {
-                prefs[PREFERRED_MODEL_KEY] = modelKey
+                prefs[if (gemini) GEMINI_MODEL_KEY else PREFERRED_MODEL_KEY] = modelKey
             }
             if (displayName.isNotBlank()) {
-                prefs[PREFERRED_MODEL_NAME] = displayName
+                prefs[if (gemini) GEMINI_MODEL_NAME else PREFERRED_MODEL_NAME] = displayName
             }
         }
     }
@@ -1261,18 +1334,42 @@ class AuthPreferences(private val context: Context) {
         context.dataStore.edit { it[FLOATING_SWITCHER_STYLE] = style }
     }
 
-    /** Size multiplier for the right-edge handle tab & arrow (0.7..2.0, default 1.0). */
-    val floatingSwitcherEdgeHandleScale: Flow<Float> = context.dataStore.data
-        .map { (it[FLOATING_SWITCHER_EDGE_HANDLE_SCALE] ?: 1f).coerceIn(0.7f, 2f) }
-
-    fun getFloatingSwitcherEdgeHandleScaleSync(): Float =
-        syncPrefs.getFloat("floating_switcher_edge_handle_scale", 1f).coerceIn(0.7f, 2f)
-
-    suspend fun saveFloatingSwitcherEdgeHandleScale(scale: Float) {
-        val clamped = scale.coerceIn(0.7f, 2f)
-        syncPrefs.edit().putFloat("floating_switcher_edge_handle_scale", clamped).apply()
-        context.dataStore.edit { it[FLOATING_SWITCHER_EDGE_HANDLE_SCALE] = clamped }
+    val switcherAppearance: Flow<SwitcherAppearance> = context.dataStore.data.map { p ->
+        SwitcherAppearance.restored(
+            p[EDGE_DESIGN], p[EDGE_EXPANSION], p[EDGE_IDLE_OPACITY], p[FLOATING_SWITCHER_EDGE_HANDLE_SCALE],
+            p[SWITCHER_PILL_SCALE], p[SWITCHER_ICON_SCALE], p[FLOATING_SWITCHER_SCALE]
+        )
     }
+
+    fun getSwitcherAppearanceSync(): SwitcherAppearance = with(syncPrefs) {
+        fun read(key: Preferences.Key<Float>) = if (contains(key.name)) getFloat(key.name, 1f) else null
+        SwitcherAppearance.restored(
+            getString(EDGE_DESIGN.name, null), getString(EDGE_EXPANSION.name, null),
+            read(EDGE_IDLE_OPACITY), read(FLOATING_SWITCHER_EDGE_HANDLE_SCALE),
+            read(SWITCHER_PILL_SCALE), read(SWITCHER_ICON_SCALE), read(FLOATING_SWITCHER_SCALE)
+        )
+    }
+
+    suspend fun saveEdgeDesign(design: EdgeHandleDesign) {
+        syncPrefs.edit().putString(EDGE_DESIGN.name, design.name).apply()
+        context.dataStore.edit { it[EDGE_DESIGN] = design.name }
+    }
+
+    suspend fun saveEdgeExpansion(layout: EdgeExpansion) {
+        syncPrefs.edit().putString(EDGE_EXPANSION.name, layout.name).apply()
+        context.dataStore.edit { it[EDGE_EXPANSION] = layout.name }
+    }
+
+    private suspend fun saveSwitcherValue(key: Preferences.Key<Float>, value: Float) {
+        syncPrefs.edit().putFloat(key.name, value).apply()
+        context.dataStore.edit { it[key] = value }
+    }
+
+    suspend fun saveEdgeIdleOpacity(value: Float) = saveSwitcherValue(EDGE_IDLE_OPACITY, value.coerceIn(.1f, 1f))
+    suspend fun saveFloatingSwitcherEdgeHandleScale(scale: Float) =
+        saveSwitcherValue(FLOATING_SWITCHER_EDGE_HANDLE_SCALE, scale.coerceIn(.7f, 2f))
+    suspend fun saveFloatingSwitcherScale(scale: Float) = saveSwitcherValue(SWITCHER_PILL_SCALE, scale.coerceIn(.6f, 1.4f))
+    suspend fun saveSwitcherIconScale(scale: Float) = saveSwitcherValue(SWITCHER_ICON_SCALE, scale.coerceIn(.6f, 1.4f))
 
     /** On (default): show the lock button inside the expanded switcher panel. */
     val floatingSwitcherShowLockButton: Flow<Boolean> = context.dataStore.data
@@ -1349,15 +1446,18 @@ class AuthPreferences(private val context: Context) {
         context.dataStore.edit { it[FLOATING_SWITCHER_ITEMS] = raw }
     }
 
-    /** Shortcut icons in the chat's top bar, in order ("newchat", "ide", "terminal", "browser", "notes", "files"); may be empty. */
+    /** More is fixed in the header. Only configurable shortcuts belong in the ordered list. */
     val chatHeaderItems: Flow<List<String>> = context.dataStore.data
-        .map { parseChatHeaderItems(it[CHAT_HEADER_ITEMS] ?: syncPrefs.getString("chat_header_items", "newchat") ?: "newchat") }
+        .map { prefs -> prefs[CHAT_HEADER_ITEMS]?.let(::parseChatHeaderItems) ?: getChatHeaderItemsSync() }
 
     fun getChatHeaderItemsSync(): List<String> =
-        parseChatHeaderItems(syncPrefs.getString("chat_header_items", "newchat") ?: "newchat")
+        parseChatHeaderItems(syncPrefs.getString("chat_header_items", null) ?: "newchat")
 
-    private fun parseChatHeaderItems(raw: String): List<String> =
-        raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    private fun parseChatHeaderItems(raw: String): List<String> {
+        val items = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        // Migrate the old More-only default, but keep an explicitly empty selection empty.
+        return if (items == listOf("more")) listOf("newchat") else items - "more"
+    }
 
     suspend fun saveChatHeaderItems(items: List<String>) {
         val raw = items.joinToString(",")
@@ -1414,17 +1514,6 @@ class AuthPreferences(private val context: Context) {
     suspend fun savePageOverviewMode(mode: String) {
         syncPrefs.edit().putString("page_overview_mode", mode).apply()
         context.dataStore.edit { it[PAGE_OVERVIEW_MODE] = mode }
-    }
-
-    /** Size of the switcher (pill and panel together); 1 = normal. */
-    val floatingSwitcherScale: Flow<Float> = context.dataStore.data
-        .map { it[FLOATING_SWITCHER_SCALE] ?: 1f }
-
-    fun getFloatingSwitcherScaleSync(): Float = syncPrefs.getFloat("floating_switcher_scale", 1f)
-
-    suspend fun saveFloatingSwitcherScale(scale: Float) {
-        syncPrefs.edit().putFloat("floating_switcher_scale", scale).apply()
-        context.dataStore.edit { it[FLOATING_SWITCHER_SCALE] = scale }
     }
 
     /** The page overview can be opened, so page pictures are worth taking. */

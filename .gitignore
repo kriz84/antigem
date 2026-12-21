@@ -43,6 +43,12 @@ app/src/main/assets/bin/netcap.xz
 app/src/main/assets/bin/agy_ide_bridge_linux.xz
 termux-am-build/build/
 termux-terminal-emulator-build/build/
+wire-proto/build/
+buildSrc/build/
+i18n-core/build/
+chat-models/build/
+chat-engine/build/
+pet-engine/build/
 app/src/main/assets/bin/agy_ide_bridge_linux_amd64
 app/src/main/assets/bin/agy_ide_bridge_linux_arm64
 app/src/main/assets/bin/backup_bootstrap
@@ -92,3 +98,5 @@ chat_issue.md
 /antigem_website/
 /my_website/
 /website/
+# Pinned UI reference for docs/eta_ui_guide
+/.references/Eta/

@@ -1,6 +1,7 @@
 package ai.antigem.ui.settings
 
-import ai.antigem.ui.components.bouncyVerticalScroll
+import ai.antigem.ui.settings.components.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -39,11 +40,22 @@ import ai.antigem.ui.settings.search.searchableSetting
  * Android Automation has no on/off switch: it is "on" once the user grants the Accessibility service here,
  * and the android_automation_mcp server refuses to connect until then.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbConnect: () -> Unit) {
+fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbConnect: () -> Unit, agentLinks: @Composable () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { AdbConnectManager.init(context); DeviceAccess.init(context); AdbConnectManager.refresh() }
+    val active = setupForeground()
+    val scroll = rememberScrollState()
+    var returning by rememberSaveable { mutableStateOf(false) }
+    fun openAccessibility() {
+        returning = true
+        AndroidAutomation.openAccessibilitySettings(context)
+    }
+    if (active) LaunchedEffect(Unit) {
+        AdbConnectManager.init(context)
+        DeviceAccess.init(context)
+    }
     val adb by AdbConnectManager.state.collectAsState()
     val accessMode by DeviceAccess.mode.collectAsState()
     val shizuku by ShizukuShell.status.collectAsState()
@@ -51,17 +63,21 @@ fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCo
 
     var running by remember { mutableStateOf(AndroidAutomation.isServiceRunning()) }
     var enabledInSettings by remember { mutableStateOf(AndroidAutomation.isServiceEnabledInSettings(context)) }
-    LaunchedEffect(Unit) {
+    if (active) LaunchedEffect(Unit) {
         while (true) {
             running = AndroidAutomation.isServiceRunning()
             enabledInSettings = AndroidAutomation.isServiceEnabledInSettings(context)
+            if (returning) {
+                returning = false
+                if (!running) scroll.scrollTo(0)
+            }
             delay(1000)
         }
     }
     var enablingViaAdb by remember { mutableStateOf(false) }
-    var adbError by remember { mutableStateOf<String?>(null) }
+    var adbError by remember(accessMode) { mutableStateOf<String?>(null) }
     val adbDevice = adb.connectedDevice
-    LaunchedEffect(Unit) {
+    if (active) LaunchedEffect(Unit) {
         while (true) {
             ShizukuShell.refresh()
             delay(2000)
@@ -75,12 +91,12 @@ fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCo
     }
     val accessDetail = when (accessMode) {
         DeviceAccess.Mode.ADB -> adbDevice?.serial
-        DeviceAccess.Mode.SHIZUKU -> if (shizuku.ready) "as ${shizuku.userLabel}" else null
-        DeviceAccess.Mode.ROOT -> if (accessReady) "su" else null
+        DeviceAccess.Mode.SHIZUKU -> if (shizuku.ready) shizuku.userLabel else null
+        DeviceAccess.Mode.ROOT -> if (accessReady) L.common.root else null
     }
 
     Column(
-        Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().settingsScroll(scroll).padding(horizontal = 16.dp, vertical = SettingsGap),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Status
@@ -89,51 +105,51 @@ fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCo
             enabledInSettings -> Triple(Amber, L.settings.androidAutomation.notRunning, L.settings.androidAutomation.theServiceIsOnButAndroid)
             else -> Triple(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), L.settings.androidAutomation.notAllowed, L.settings.androidAutomation.grantThePermissionsBelowToUse)
         }
-        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.TouchApp, null, tint = tint, modifier = Modifier.size(26.dp))
+        SettingsCardRow {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Icon(Icons.Outlined.TouchApp, null, tint = tint, modifier = Modifier.size(24.dp))
+                    Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                }
+                Hint(subtitle)
+                Text(L.settings.androidAutomation.thisGivesAiAgentsFullControl,
+                    fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.error)
             }
         }
 
-        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.error.copy(alpha = 0.08f)) {
-            Row(Modifier.padding(14.dp)) {
-                Icon(Icons.Outlined.WarningAmber, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    L.settings.androidAutomation.thisGivesAiAgentsFullControl,
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                )
-            }
+        ai.antigem.ui.settings.search.searchDependency(true, "settings.androidAutomation.accessibilityService",
+            L.settings.androidAutomation.accessibilityService) {
+            (running && it == "settings.androidAutomation.openAccessibility") ||
+                (!running && it == "settings.androidAutomation.turnOffInAccessibility")
         }
-
         // 1. Accessibility service (required)
         SearchableSetting(SettingsSection.ANDROID_AUTOMATION, L.settings.androidAutomation.accessibilityService, hint = L.settings.androidAutomation.readsTheScreenTapsSwipesTypes, keywords = "permission tap control") {
             StepCard(1, L.settings.androidAutomation.accessibilityService, if (running) L.common.allowed else L.common.required, cardBg, cardBorder, badgeColor = if (running) QuotaGreen else Amber) {
                 Hint(L.settings.androidAutomation.readsTheScreenTapsSwipesTypes)
-                CheckRow(L.settings.androidAutomation.antigemAndroidAutomation, running)
+                CheckRow(L.settings.androidAutomation.antigemAndroidAutomation, enabledInSettings)
+                CheckRow(L.common.running, running)
                 if (!running) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { AndroidAutomation.openAccessibilitySettings(context) }) { Text(L.settings.androidAutomation.openAccessibility) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(modifier = Modifier.searchableSetting(SettingsSection.ANDROID_AUTOMATION, L.settings.androidAutomation.openAccessibility), onClick = ::openAccessibility) { Text(L.settings.androidAutomation.openAccessibility) }
                         if (accessReady) OutlinedButton(
                             enabled = !enablingViaAdb,
                             onClick = {
                                 enablingViaAdb = true; adbError = null
+                                val method = accessMode
                                 scope.launch {
-                                    AndroidAutomation.enableViaShell(context).onFailure { adbError = it.message }
-                                    enablingViaAdb = false
+                                    try {
+                                        AndroidAutomation.enableViaShell(context, method).onFailure {
+                                            if (DeviceAccess.mode.value == method) adbError = it.message
+                                        }
+                                    } finally {
+                                        enablingViaAdb = false
+                                    }
                                 }
                             }
                         ) { Text(if (enablingViaAdb) L.settings.androidAutomation.turningOn else L.settings.androidAutomation.turnOnWithLabel(accessMode.label)) }
                     }
                     adbError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
-                    Surface(shape = RoundedCornerShape(10.dp), color = Amber.copy(alpha = 0.1f)) {
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(L.settings.androidAutomation.switchGreyedOutOrRestrictedSetting, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                             Text(
@@ -141,6 +157,7 @@ fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCo
                                 fontSize = 12.sp
                             )
                             TextButton(contentPadding = PaddingValues(0.dp), onClick = {
+                                returning = true
                                 runCatching {
                                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -149,7 +166,7 @@ fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCo
                         }
                     }
                 } else {
-                    OutlinedButton(onClick = { AndroidAutomation.openAccessibilitySettings(context) }) { Text(L.settings.androidAutomation.turnOffInAccessibility) }
+                    OutlinedButton(modifier = Modifier.searchableSetting(SettingsSection.ANDROID_AUTOMATION, L.settings.androidAutomation.turnOffInAccessibility), onClick = ::openAccessibility) { Text(L.settings.androidAutomation.turnOffInAccessibility) }
                 }
             }
         }
@@ -170,24 +187,39 @@ fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCo
             StepCard(3, L.settings.androidAutomation.shellAccessOptional, if (accessReady) L.common.ready else L.common.optional, cardBg, cardBorder,
                 badgeColor = if (accessReady) QuotaGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)) {
                 Hint(L.settings.androidAutomation.addsWhatAccessibilityCantDoPressing)
-                CheckRow("${accessMode.label} ready", accessReady)
+                CheckRow(accessMode.label, accessReady)
                 accessDetail?.let { Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
-                if (!accessReady) OutlinedButton(onClick = onOpenAdbConnect) { Text(L.settings.androidAutomation.openAdbConnect) }
+
             }
         }
 
+        SettingsRowGroup(listOf(SettingsRowItem(Icons.Outlined.PhonelinkSetup, MaterialTheme.colorScheme.primary,
+            SettingsSection.ADB_CONNECT.title, onClick = onOpenAdbConnect)))
+
         // 4. Virtual screen (Android 11+): apps the AI opens run on a hidden second screen
+        ai.antigem.ui.settings.search.searchDependency(!ai.antigem.data.vscreen.VScreen.isSupported(),
+            "settings.androidAutomation.screenshots", L.settings.androidAutomation.screenshots) { it.startsWith("vscreen.settingsCard.") }
         if (ai.antigem.data.vscreen.VScreen.isSupported()) ai.antigem.ui.vscreen.VScreenSettingsCard(cardBg, cardBorder, accessReady)
 
         // Next step
-        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+        SettingsCardRow {
             Column(Modifier.searchableSetting(SettingsSection.ANDROID_AUTOMATION, L.settings.androidAutomation.thenAddTheMcp, hint = L.settings.androidAutomation.inSettingsMcpServersAntigravityOr, keywords = "mcp server tools")
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(L.settings.androidAutomation.thenAddTheMcp, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                 Hint(L.settings.androidAutomation.inSettingsMcpServersAntigravityOr)
-                Text(AndroidAutomation.tools(context).let { t -> (0 until t.length()).joinToString(" · ") { t.getJSONObject(it).getString("name").removePrefix("android_") } },
-                    fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                var details by rememberSaveable { mutableStateOf(false) }
+                TextButton(onClick = { details = !details }, modifier = Modifier.searchableSetting(
+                    SettingsSection.ANDROID_AUTOMATION, L.settings.setup.tools)) { Text(L.settings.setup.tools) }
+                if (details) {
+                    val names = remember(context) {
+                        AndroidAutomation.tools(context).let { tools ->
+                            (0 until tools.length()).joinToString(" · ") { tools.getJSONObject(it).getString("name").removePrefix("android_") }
+                        }
+                    }
+                    Mono(names)
+                }
             }
         }
+        agentLinks()
     }
 }

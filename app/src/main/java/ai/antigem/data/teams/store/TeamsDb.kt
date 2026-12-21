@@ -6,6 +6,9 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import ai.antigem.data.teams.TeamSession
+import ai.antigem.data.teams.ChatKind
+import ai.antigem.data.teams.TeamChat
+import ai.antigem.data.teams.TeamChatList
 import ai.antigem.domain.model.AgentKind
 import java.io.File
 
@@ -137,6 +140,27 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
 
     fun chats(): List<ai.antigem.data.teams.TeamChat> =
         readableDatabase.query("chats", null, null, null, null, null, "updatedAt DESC").use { c -> generateSequence { if (c.moveToNext()) chatOf(c) else null }.toList() }
+
+    /** Fetch a consistent list and badge counts in one cursor. The correlated
+     * count uses lines_chat(chatId, seq) and skips already-read history. */
+    internal fun chatList(): TeamChatList {
+        val chats = ArrayList<TeamChat>()
+        val unread = HashMap<String, Int>()
+        readableDatabase.rawQuery(
+            """SELECT c.*, CASE WHEN c.kind = ? THEN 0 ELSE (
+                SELECT COUNT(*) FROM lines l WHERE l.chatId = c.id AND l.seq > c.lastReadSeq
+                    AND l.level >= 1 AND l.speaker != 'user'
+            ) END AS unread FROM chats c ORDER BY c.updatedAt DESC""", arrayOf(ChatKind.SIDE)
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val chat = chatOf(cursor)
+                chats.add(chat)
+                val count = cursor.int("unread")
+                if (count > 0) unread[chat.id] = count
+            }
+        }
+        return TeamChatList(chats, unread)
+    }
 
     fun chat(id: String): ai.antigem.data.teams.TeamChat? =
         readableDatabase.query("chats", null, "id = ?", arrayOf(id), null, null, null).use { c -> if (c.moveToNext()) chatOf(c) else null }

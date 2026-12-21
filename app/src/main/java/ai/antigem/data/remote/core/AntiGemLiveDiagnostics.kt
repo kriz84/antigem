@@ -29,7 +29,21 @@ object AntiGemLiveDiagnostics {
     private var monitorJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
-    fun start() {
+    private var hud = false
+    private var viewers = 0
+
+    // Settings and the HUD may be visible in different windows.
+    @Synchronized fun start() { hud = true; updateMonitor() }
+    @Synchronized fun stop() { hud = false; updateMonitor() }
+    @Synchronized fun attachViewer() { viewers++; updateMonitor() }
+    @Synchronized fun detachViewer() { viewers--; updateMonitor() }
+
+    private fun updateMonitor() {
+        if (!hud && viewers == 0) {
+            monitorJob?.cancel()
+            monitorJob = null
+            return
+        }
         if (monitorJob?.isActive == true) return
         monitorJob = scope.launch {
             while (isActive) {
@@ -41,10 +55,6 @@ object AntiGemLiveDiagnostics {
         }
     }
 
-    fun stop() {
-        monitorJob?.cancel()
-        monitorJob = null
-    }
 
     private suspend fun updateSnapshot() {
         // Measure Dispatchers.IO responsiveness

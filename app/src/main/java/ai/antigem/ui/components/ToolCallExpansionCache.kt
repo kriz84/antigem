@@ -128,9 +128,9 @@ object ChatViewStash {
 
     private val tools = recent<Map<String, Boolean>>()
     private val code = recent<Map<String, Boolean>>()
-    private val groups = recent<Set<String>>()
+    private val groups = recent<Map<String, Boolean>>()
 
-    fun save(chatId: String, openGroups: Set<String>) {
+    fun save(chatId: String, openGroups: Map<String, Boolean>) {
         tools[chatId] = ToolCallExpansionCache.expansionMap.toMap()
         code[chatId] = CodeBlockExpansionCache.expansionMap.toMap()
         groups[chatId] = openGroups
@@ -138,5 +138,5 @@ object ChatViewStash {
 
     fun takeTools(chatId: String?): Map<String, Boolean>? = chatId?.let { tools.remove(it) }
     fun takeCode(chatId: String?): Map<String, Boolean>? = chatId?.let { code.remove(it) }
-    fun takeGroups(chatId: String?): Set<String>? = chatId?.let { groups.remove(it) }
+    fun takeGroups(chatId: String?): Map<String, Boolean>? = chatId?.let { groups.remove(it) }
 }

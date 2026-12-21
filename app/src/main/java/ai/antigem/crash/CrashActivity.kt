@@ -1,65 +1,51 @@
 package ai.antigem.crash
 
+import ai.antigem.SafeComponentActivity
+import ai.antigem.R
+import ai.antigem.i18n.L
+import ai.antigem.ui.settings.components.SettingsCardRow
+import ai.antigem.ui.settings.components.SettingsGap
+import ai.antigem.ui.settings.components.SettingsRule
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
-import ai.antigem.SafeComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ai.antigem.i18n.L
 
 /**
- * Shown (in the `:crash` process) after the app crashed: a dizzy little character, the error, and buttons to report
+ * Shown (in the `:crash` process) after the app crashed: an interactive cat, the error, and buttons to report
  * it as a GitHub issue, copy or share the report, or restart the app. The report comes from [CrashHandler].
  */
 class CrashActivity : SafeComponentActivity() {
@@ -76,15 +62,25 @@ class CrashActivity : SafeComponentActivity() {
         setContent {
             ai.antigem.i18n.ProvideAppLanguageDirection {
                 val dark = isSystemInDarkTheme()
-                MaterialTheme(
-                    colorScheme = if (dark) darkColorScheme(primary = Terracotta, onPrimary = Color.White)
-                    else lightColorScheme(primary = Terracotta, onPrimary = Color.White)
-                ) {
-                    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                // The crash process skips normal startup. Keep the palette independent of saved themes and fonts.
+                val scheme = if (dark) darkColorScheme(
+                    surface = Color(0xFF101010), surfaceContainer = Color(0xFF1B1B1B),
+                    primary = Color(0xFF9DC4FF), onPrimary = Color(0xFF003063)
+                ) else lightColorScheme(
+                    surface = Color(0xFFF3F4F6), surfaceContainer = Color.White,
+                    primary = Color(0xFF1264D5), onPrimary = Color.White
+                )
+                MaterialTheme(colorScheme = scheme) {
+                    Surface(modifier = Modifier.fillMaxSize(), color = scheme.surface) {
                         CrashScreen(
                             errorLine = summary,
                             report = report,
                             onReport = { reportOnGitHub(report, summary.replace('\n', ' ')) },
+                            onJoinDiscord = {
+                                runCatching {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.discord_invite_url))))
+                                }.onFailure { toast(L.settings.dialog.pageUnavailable) }
+                            },
                             onCopy = { if (copy(report)) toast(L.crash.activity.reportCopied) },
                             onShare = { share(report) },
                             onRestart = { restartApp() },
@@ -160,126 +156,137 @@ class CrashActivity : SafeComponentActivity() {
     }
 }
 
-private val Terracotta = Color(0xFFD97757)
-
 @Composable
 private fun CrashScreen(
     errorLine: String,
     report: String,
     onReport: () -> Unit,
+    onJoinDiscord: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
     onRestart: () -> Unit,
     onClose: () -> Unit
 ) {
-    var showDetails by remember { mutableStateOf(false) }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(Modifier.height(12.dp))
-        CrashBuddy(Modifier.size(width = 240.dp, height = 200.dp))
-        Text(
-            L.crash.buddy.tapOrPetToCheerUp,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            L.crash.activity.oopsAntigemTrippedOverSomething,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            L.crash.activity.anErrorHappenedAndTheApp,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        if (errorLine.isNotBlank()) {
-            Spacer(Modifier.height(16.dp))
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    errorLine,
-                    modifier = Modifier.padding(12.dp),
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    maxLines = 4,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsGap)
+        ) {
+            SettingsCardRow(color = colors.surfaceContainer) {
+                Box(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CrashBuddy(Modifier.size(width = 216.dp, height = 176.dp).drawWithCache {
+                            val warm = Color(0xFFFFAF75)
+                            val glow = Brush.radialGradient(
+                                listOf(warm.copy(alpha = .32f), warm.copy(alpha = 0f)),
+                                radius = (size.minDimension * .5f).coerceAtLeast(1f)
+                            )
+                            onDrawBehind { drawRect(glow) }
+                        })
+                        Text(L.crash.buddy.tapOrPetToCheerUp, fontSize = 12.sp, lineHeight = 16.sp,
+                            color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                        Text(
+                            L.crash.activity.oopsAntigemTrippedOverSomething,
+                            Modifier.padding(top = 12.dp).semantics { heading() },
+                            fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(L.crash.activity.anErrorHappenedAndTheApp, Modifier.padding(vertical = 10.dp),
+                            fontSize = 13.5.sp, lineHeight = 19.sp, color = colors.onSurfaceVariant,
+                            textAlign = TextAlign.Center)
+                        Button(onClick = onRestart, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            ButtonIcon(Icons.Outlined.Refresh)
+                            Text(L.crash.activity.restartApp)
+                        }
+                    }
+                    IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                        Icon(Icons.Outlined.Close, L.common.close, tint = colors.onSurfaceVariant)
+                    }
+                }
             }
+            CrashReportCard(errorLine, report, onReport, onJoinDiscord, onCopy, onShare)
         }
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onReport, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-            ButtonIcon(Icons.Default.BugReport)
-            Text(L.crash.activity.reportOnGithub)
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onCopy, modifier = Modifier.weight(1f)) {
-                ButtonIcon(Icons.Default.ContentCopy)
-                Text(L.common.copy)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CrashReportCard(
+    errorLine: String, report: String, onReport: () -> Unit, onJoinDiscord: () -> Unit,
+    onCopy: () -> Unit, onShare: () -> Unit
+) {
+    var showDetails by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val strings = L.crash.activity
+    SettingsCardRow(color = colors.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = { showDetails = !showDetails })
+            .padding(horizontal = 16.dp, vertical = 14.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Outlined.BugReport, null, Modifier.size(24.dp), tint = colors.error)
+                    Text(strings.crashReport, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (showDetails) strings.hideDetails else strings.showDetails,
+                        Modifier.weight(1f, fill = false), fontSize = 12.sp, lineHeight = 16.sp, color = colors.primary)
+                    Icon(if (showDetails) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        null, tint = colors.primary)
+                }
             }
-            OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f)) {
-                ButtonIcon(Icons.Default.Share)
-                Text(L.common.share)
+            if (errorLine.isNotBlank()) {
+                Text(errorLine, Modifier.padding(top = 10.dp), fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.sp, maxLines = 4,
+                    overflow = TextOverflow.Ellipsis, color = colors.onSurface)
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onRestart, modifier = Modifier.weight(1f)) {
-                ButtonIcon(Icons.Default.Refresh)
-                Text(L.crash.activity.restartApp)
-            }
-            TextButton(onClick = onClose, modifier = Modifier.weight(1f)) { Text(L.common.close) }
-        }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            L.crash.activity.theReportHasTheErrorThe,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(8.dp))
-        TextButton(onClick = { showDetails = !showDetails }) {
-            ButtonIcon(if (showDetails) Icons.Default.ExpandLess else Icons.Default.ExpandMore)
-            Text(if (showDetails) L.crash.activity.hideDetails else L.crash.activity.showDetails)
         }
         AnimatedVisibility(visible = showDetails) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Column {
+                SettingsRule()
                 SelectionContainer {
                     Text(
                         report,
-                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(12.dp),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                        softWrap = false,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Modifier.padding(16.dp).fillMaxWidth().heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()),
+                        fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, lineHeight = 16.sp,
+                        letterSpacing = 0.sp, softWrap = false, color = colors.onSurfaceVariant
                     )
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        SettingsRule()
+        Text(strings.theReportHasTheErrorThe, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            fontSize = 12.5.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            TextButton(onClick = onCopy, modifier = Modifier.weight(1f)) {
+                ButtonIcon(Icons.Outlined.ContentCopy)
+                Text(L.common.copy)
+            }
+            TextButton(onClick = onShare, modifier = Modifier.weight(1f)) {
+                ButtonIcon(Icons.Outlined.Share)
+                Text(L.common.share)
+            }
+        }
+        SettingsRule()
+        TextButton(onClick = onReport, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+            ButtonIcon(Icons.Outlined.OpenInNew)
+            Text(strings.reportOnGithub, textAlign = TextAlign.Center)
+        }
+        SettingsRule()
+        TextButton(onClick = onJoinDiscord, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+            ButtonIcon(Icons.Outlined.Forum)
+            Text(strings.joinDiscord, textAlign = TextAlign.Center)
+        }
     }
 }
 
 @Composable
 private fun ButtonIcon(icon: ImageVector) {
-    Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+    Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
     Spacer(Modifier.width(8.dp))
 }

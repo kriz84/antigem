@@ -8,7 +8,7 @@ import ai.antigem.data.memory.MemoryBridgeClient.SyncResult
 import ai.antigem.data.memory.MemoryBridgeClient.Turn
 import ai.antigem.data.remote.PromptExpansion
 import ai.antigem.data.remote.services.AgyConversationService
-import ai.antigem.domain.chat.TrajectoryEngine
+import ai.antigem.domain.chat.TrajectoryProcessor
 import ai.antigem.domain.chat.VoiceTurn
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.ChatMessage
@@ -232,7 +232,7 @@ object MemorySync {
                 step.user_input?.let { input ->
                     flush()
                     if (!blocksOnly) {
-                        val raw = TrajectoryEngine.extractUserText(input)
+                        val raw = TrajectoryProcessor.extractUserText(input)
                         val text = userText(VoiceTurn.displayText(raw, input.tags))
                         if (text.isNotBlank()) turns.append(Turn("user", text, id = "user_${c.id}_$i"))
                     }

@@ -1,21 +1,14 @@
 package ai.antigem.ui.teams
 
-import androidx.compose.foundation.layout.size
+import ai.antigem.ui.components.ChatMenuDivider
+import ai.antigem.ui.components.ChatMenuRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import ai.antigem.data.teams.TeamCore
 import ai.antigem.domain.model.Conversation
 import ai.antigem.ui.chat.ChatViewModel
@@ -33,37 +26,30 @@ object TeamChatMenu {
 fun TeamChatMenuItems(conv: Conversation, onClose: () -> Unit) {
     val members by TeamCore.members.collectAsState()
     if (!TeamCore.attached || members.isEmpty() || conv.readOnly) return
-    val owner = TeamCore.memberOfChat(conv.id)
-    if (owner != null) {
-        // a member's chat: continue it in a fresh chat that starts with a summary (docs/teams/02-runtime.md § Fresh chats)
-        HorizontalDivider(modifier = Modifier, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-        DropdownMenuItem(
-            text = { Text(L.teams.teamChatMenu.startFreshNow, fontSize = 13.5.sp) },
-            leadingIcon = { Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            onClick = {
-                onClose()
-                if (TeamCore.startFreshNext(conv.id)) ai.antigem.ui.components.AppToastHelper.showToast(
-                    L.teams.teamChatMenu.yourNextMessageContinuesInA, ai.antigem.ui.components.ChatToastType.INFO)
-            }
-        )
+    ChatMenuDivider()
+    if (TeamCore.memberOfChat(conv.id) != null) {
+        // A member's chat continues in a fresh chat with a summary.
+        ChatMenuRow(L.teams.teamChatMenu.startFreshNow, Icons.Outlined.Groups) {
+            onClose()
+            if (TeamCore.startFreshNext(conv.id)) ai.antigem.ui.components.AppToastHelper.showToast(
+                L.teams.teamChatMenu.yourNextMessageContinuesInA, ai.antigem.ui.components.ChatToastType.INFO)
+        }
         return
     }
-    HorizontalDivider(modifier = Modifier, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-    DropdownMenuItem(
-        text = { Text(L.teams.teamChatMenu.continueWithAMember, fontSize = 13.5.sp) },
-        leadingIcon = { Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.size(18.dp)) },
-        onClick = { onClose(); TeamChatMenu.action.value = TeamChatMenu.Action(adopt = false, conv = conv) }
-    )
-    DropdownMenuItem(
-        text = { Text(L.teams.teamChatMenu.giveAsTask, fontSize = 13.5.sp) },
-        leadingIcon = { Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.size(18.dp)) },
-        onClick = { onClose(); TeamChatMenu.action.value = TeamChatMenu.Action(adopt = false, conv = conv, task = true) }
-    )
-    if (members.any { it.agentKind == conv.agent }) DropdownMenuItem(
-        text = { Text(L.teams.teamChatMenu.makeThisChatAMembers, fontSize = 13.5.sp) },
-        leadingIcon = { Icon(Icons.Outlined.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp)) },
-        onClick = { onClose(); TeamChatMenu.action.value = TeamChatMenu.Action(adopt = true, conv = conv) }
-    )
+    ChatMenuRow(L.teams.teamChatMenu.continueWithAMember, Icons.Outlined.Groups) {
+        onClose()
+        TeamChatMenu.action.value = TeamChatMenu.Action(adopt = false, conv = conv)
+    }
+    ChatMenuRow(L.teams.teamChatMenu.giveAsTask, Icons.Outlined.Groups) {
+        onClose()
+        TeamChatMenu.action.value = TeamChatMenu.Action(adopt = false, conv = conv, task = true)
+    }
+    if (members.any { it.agentKind == conv.agent }) {
+        ChatMenuRow(L.teams.teamChatMenu.makeThisChatAMembers, Icons.Outlined.PersonAdd) {
+            onClose()
+            TeamChatMenu.action.value = TeamChatMenu.Action(adopt = true, conv = conv)
+        }
+    }
 }
 
 /** The member picker those items open (lives on the chat screen: the menu itself closes first). */

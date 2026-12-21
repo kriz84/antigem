@@ -1,12 +1,12 @@
 package ai.antigem.ui.settings.chroot
 
+import androidx.compose.material3.MaterialTheme
 import ai.antigem.theme.AppColors
-import ai.antigem.theme.ClaudeTerracotta
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import ai.antigem.i18n.L
 import ai.antigem.ui.components.mergedIntoRow
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,18 +18,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,9 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,24 +44,19 @@ internal fun ChrootSection(
     title: String,
     subtitle: String? = null,
     icon: ImageVector? = null,
-    tint: Color = ClaudeTerracotta,
-    cardBg: Color = AppColors.card,
-    border: BorderStroke = BorderStroke(1.dp, AppColors.border.copy(alpha = 0.6f)),
+    tint: Color = ai.antigem.ui.settings.home.homeAccents()[0],
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(shape = RoundedCornerShape(16.dp), color = cardBg, border = border, modifier = Modifier.fillMaxWidth()) {
+    ai.antigem.ui.settings.components.SettingsCardRow {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) {
-                    Box(
-                        Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(tint.copy(alpha = 0.13f)),
-                        contentAlignment = Alignment.Center
-                    ) { Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp)) }
-                    Spacer(Modifier.width(10.dp))
+                    Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(16.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = AppColors.onBackground)
-                    if (subtitle != null) Text(subtitle, fontSize = 11.5.sp, lineHeight = 15.sp, color = AppColors.textSecondary)
+                    Text(title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                    if (subtitle != null) Text(subtitle, fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.padding(top = 10.dp))
@@ -88,23 +76,23 @@ internal fun ChrootRadioRow(
     onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).selectable(selected, enabled, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.Top
     ) {
-        RadioButton(selected = selected, onClick = onClick, enabled = enabled,
-            colors = RadioButtonDefaults.colors(selectedColor = ClaudeTerracotta))
+        RadioButton(selected = selected, onClick = null, enabled = enabled, modifier = Modifier.padding(12.dp),
+            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary))
         Column(Modifier.weight(1f).padding(top = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
-                    color = if (enabled) AppColors.onBackground else AppColors.textSecondary,
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f, fill = false))
                 if (tag != null) {
                     Spacer(Modifier.width(6.dp))
                     ChrootTag(tag, tagColor)
                 }
             }
-            if (description != null) Text(description, fontSize = 11.5.sp, lineHeight = 15.sp, color = AppColors.textSecondary)
+            if (description != null) Text(description, fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -125,57 +113,48 @@ internal fun ChrootSwitchRow(
     onChange: (Boolean) -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled) { onChange(!checked) }
-            .semantics { role = Role.Switch; toggleableState = ToggleableState(checked) }
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 48.dp)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
-                color = if (enabled) AppColors.onBackground else AppColors.textSecondary)
-            if (description != null) Text(description, fontSize = 11.5.sp, lineHeight = 15.sp, color = AppColors.textSecondary)
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (description != null) Text(description, fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(10.dp))
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled,
-            colors = SwitchDefaults.colors(checkedTrackColor = ClaudeTerracotta), modifier = Modifier.mergedIntoRow())
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled,
+            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary), modifier = Modifier.mergedIntoRow())
     }
 }
 
 @Composable
-internal fun ChrootKeyValue(label: String, value: String, valueColor: Color = AppColors.onBackground, mono: Boolean = false) {
+internal fun ChrootKeyValue(label: String, value: String, valueColor: Color = MaterialTheme.colorScheme.onSurface, mono: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-        Text(label, fontSize = 12.sp, color = AppColors.textSecondary, modifier = Modifier.width(110.dp))
+        Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(110.dp))
         Text(value, fontSize = 12.sp, color = valueColor, fontWeight = FontWeight.Medium,
             fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default, modifier = Modifier.weight(1f))
     }
 }
 
 @Composable
-internal fun ChrootNote(text: String, color: Color = AppColors.textSecondary) {
-    Text(text, fontSize = 11.5.sp, lineHeight = 15.sp, color = color, modifier = Modifier.padding(top = 4.dp))
+internal fun ChrootNote(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Text(text, fontSize = 13.sp, lineHeight = 18.sp, color = color, modifier = Modifier.padding(top = 4.dp))
 }
 
-/** A scrolling log (monospace), following its end. */
 @Composable
-internal fun ChrootLog(lines: List<String>, maxHeight: Int = 260) {
-    val scroll = rememberScrollState()
-    LaunchedEffect(lines.size) { scroll.scrollTo(scroll.maxValue) }
-    Surface(shape = RoundedCornerShape(10.dp), color = AppColors.codeBg, modifier = Modifier.fillMaxWidth()) {
-        Box(Modifier.heightIn(max = maxHeight.dp).verticalScroll(scroll).horizontalScroll(rememberScrollState()).padding(10.dp)) {
-            Text(
-                lines.takeLast(400).joinToString("\n").ifEmpty { "…" },
-                fontSize = 10.5.sp, lineHeight = 14.sp, fontFamily = FontFamily.Monospace, color = AppColors.codeText
-            )
-        }
-    }
+internal fun ChrootLog(lines: List<String>, running: Boolean) {
+    ai.antigem.ui.settings.InstallationLog(lines, 0L, running)
 }
 
 internal fun formatKb(kb: Long): String = when {
-    kb >= 1024L * 1024L -> "%.2f GB".format(kb / 1024.0 / 1024.0)
-    kb >= 1024L -> "%.1f MB".format(kb / 1024.0)
-    else -> "$kb KB"
+    kb >= 1024L * 1024L -> L.settings.connections.sizeGb("%.2f".format(kb / 1024.0 / 1024.0))
+    kb >= 1024L -> L.settings.connections.sizeMb("%.1f".format(kb / 1024.0))
+    else -> L.settings.connections.sizeKb(kb)
 }
 
 internal fun formatBytes(bytes: Long): String = formatKb(bytes / 1024)
 
-internal val chrootColumnSpacing = Arrangement.spacedBy(14.dp)
+internal val chrootColumnSpacing = Arrangement.spacedBy(12.dp)

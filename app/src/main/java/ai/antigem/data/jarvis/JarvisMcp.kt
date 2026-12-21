@@ -1,5 +1,7 @@
 package ai.antigem.data.jarvis
 
+import ai.antigem.data.audio.speech.VoiceProvider
+
 import android.content.Context
 import ai.antigem.i18n.L
 import ai.antigem.data.agent.ChatCompletionMonitor
@@ -230,7 +232,7 @@ object JarvisMcp {
         put(tool("jarvis_get_config",
             "The user's configuration: agents, Claude Code and Antigravity accounts and policies, MCP servers of both agents, Jarvis settings, look, projects.",
             emptyList(), "area" to prop("string", "What to read (default overview)", listOf("overview", "agents", "claude", "antigravity", "mcp", "jarvis", "appearance", "projects"))))
-        put(tool("jarvis_open_settings", "Show a settings page (e.g. jarvis, appearance, mcp, claude, agents, servers, terminal, commands, github).",
+        put(tool("jarvis_open_settings", "Show a settings page (e.g. jarvis, appearance, mcp, claude, agents, servers, terminal, commands, github, gitlab).",
             listOf("section"), "section" to prop("string", "Settings page name (jarvis_app_guide topic settings lists them)")))
         put(tool("jarvis_get_usage",
             "Plan usage: the 5-hour window and the 7-day window with percent used, percent left and when each resets (Claude Code and Antigravity), " +
@@ -377,6 +379,34 @@ object JarvisMcp {
                 "Confirm public vs private with the user first unless they said it. Commit and later pushes are plain git commands; " +
                 "before any commit check git status and put build output, dependencies, secrets and local files in .gitignore.",
             listOf("name", "private"), "name" to prop("string", "Repository name, or owner/name"),
+            "private" to prop("boolean", "true = private, false = public"),
+            "description" to prop("string", "Short description"),
+            "project" to prop("string", "Link this local folder: project name or path, or \"active\" for the active project"),
+            "push" to prop("boolean", "Push the folder's commits right away (default true)"),
+            "remote" to prop("string", "Remote name for it (default origin)")))
+        // ---- GitLab (the glab login of Settings → GitLab; git uses it for gitlab.com or a self-hosted host)
+        put(tool("jarvis_gitlab_status",
+            "The GitLab account the terminal's glab and git use (gitlab.com or a self-hosted host): signed in or not, host, " +
+                "username, name, email, whether git uses the login and git's commit identity. Says what to do when glab is missing or signed out.",
+            emptyList()))
+        put(tool("jarvis_gitlab_list_repos",
+            "The signed-in account's GitLab projects (own, group and shared ones), most recently active first: full path, " +
+                "visibility, fork, description, last activity and clone URL.",
+            emptyList(), "query" to prop("string", "Part of a path, name or description"),
+            "reload" to prop("boolean", "Load the list again from GitLab (default: the cached list)"), limit, offset))
+        put(tool("jarvis_gitlab_clone",
+            "Clone a GitLab repository into the home folder (private ones too) and make it the active project. Give its name " +
+                "(\"notes\"), group/name (or group/subgroup/name) or an https URL. Fails instead of overwriting when the folder exists.",
+            listOf("repo"), "repo" to prop("string", "Project name, group/name or https URL"),
+            "folder" to prop("string", "Folder name in the home folder (default: the repository's name)"),
+            "open" to prop("boolean", "Make it the active project (default true)"),
+            "show_ide" to prop("boolean", "Also switch to the IDE screen (default false)")))
+        put(tool("jarvis_gitlab_create_repo",
+            "Create a new project on the user's GitLab account (or group/name for a group). With project, that folder " +
+                "becomes its local copy (git init when needed, the repository added as remote origin) and its commits are pushed. " +
+                "Confirm public vs private with the user first unless they said it. Commit and later pushes are plain git commands; " +
+                "before any commit check git status and put build output, dependencies, secrets and local files in .gitignore.",
+            listOf("name", "private"), "name" to prop("string", "Project name, or group/name"),
             "private" to prop("boolean", "true = private, false = public"),
             "description" to prop("string", "Short description"),
             "project" to prop("string", "Link this local folder: project name or path, or \"active\" for the active project"),
@@ -621,6 +651,10 @@ object JarvisMcp {
                 "jarvis_github_list_repos" -> githubListRepos(context, args)
                 "jarvis_github_clone" -> githubClone(context, args)
                 "jarvis_github_create_repo" -> githubCreateRepo(context, args)
+                "jarvis_gitlab_status" -> gitlabStatus(context)
+                "jarvis_gitlab_list_repos" -> gitlabListRepos(context, args)
+                "jarvis_gitlab_clone" -> gitlabClone(context, args)
+                "jarvis_gitlab_create_repo" -> gitlabCreateRepo(context, args)
                 "jarvis_new_session" -> {
                     if (textChat) return error("Only the voice Jarvis chat starts over by itself. For a fresh start here the user opens a new Jarvis chat.")
                     JarvisController.newSession(args.optBoolean("carry_over", true))
@@ -688,6 +722,10 @@ object JarvisMcp {
         "jarvis_github_list_repos" -> "Looking at your repositories"
         "jarvis_github_clone" -> "Cloning ${args.optString("repo").substringAfterLast('/').removeSuffix(".git").take(30)}"
         "jarvis_github_create_repo" -> "Creating ${args.optString("name").take(30)} on GitHub"
+        "jarvis_gitlab_status" -> "Checking GitLab"
+        "jarvis_gitlab_list_repos" -> "Looking at your GitLab projects"
+        "jarvis_gitlab_clone" -> "Cloning ${args.optString("repo").substringAfterLast('/').removeSuffix(".git").take(30)}"
+        "jarvis_gitlab_create_repo" -> "Creating ${args.optString("name").take(30)} on GitLab"
         "jarvis_new_session" -> "Starting fresh"
         "jarvis_memory_read", "jarvis_memory_write" -> "Updating memory"
         else -> null
@@ -710,7 +748,7 @@ object JarvisMcp {
                 put("status", vm.claudeAccount.state.value.label)
             })
             put("jarvis", JSONObject().put("agent", JarvisPreferences.agent.value.lowercase())
-                .put("voice_engine", JarvisPreferences.ttsEngine.value).put("mic_allowed", JarvisController.hasMic())
+                .put("voice_engine", JarvisPreferences.voices.current.value.provider.id).put("mic_allowed", JarvisController.hasMic())
                 .put("quiet_mode", JarvisPreferences.quietMode.value))
             JarvisVoice.lastError.value?.let { put("voice_problem", it) }
         })
@@ -1122,24 +1160,27 @@ object JarvisMcp {
 
     private fun openSettings(args: JSONObject): JSONObject {
         val want = args.optString("section").trim().lowercase().replace(' ', '_')
-        val all = ai.antigem.ui.settings.SettingsSection.values()
-            .filter { it != ai.antigem.ui.settings.SettingsSection.CLAUDE_PAGE && it != ai.antigem.ui.settings.SettingsSection.TERMUX_ONLY &&
-                (it != ai.antigem.ui.settings.SettingsSection.DONATE || ai.antigem.ui.donate.Donate.enabled) }
-        val s = all.firstOrNull { it.name.lowercase() == want }
+        val all = ai.antigem.ui.settings.navigation.jarvisSettingsPages()
+        val exact = ai.antigem.ui.settings.SettingsSection.entries.firstOrNull { it.name.equals(want, true) }
+        fun unavailable() = error(ai.antigem.i18n.L.settings.targets.unknown(want,
+            all.filter { it != ai.antigem.ui.settings.SettingsSection.MAIN }.joinToString { it.name.lowercase() }))
+        val alias = when (want) {
+            "theme", "dark_mode" -> ai.antigem.ui.settings.SettingsSection.THEMES
+            "font" -> ai.antigem.ui.settings.SettingsSection.APPEARANCE
+            "voice", "hands_free" -> ai.antigem.ui.settings.SettingsSection.JARVIS
+            "plugins" -> ai.antigem.ui.settings.SettingsSection.WEBVIEW_EXTENSIONS
+            "permissions", "approvals" -> ai.antigem.ui.settings.SettingsSection.COMMANDS
+            "server", "remote" -> ai.antigem.ui.settings.SettingsSection.SERVERS
+            else -> null
+        }
+        val s = exact ?: alias
             ?: all.firstOrNull { it.title.lowercase().contains(want.replace('_', ' ')) }
             ?: all.firstOrNull { it.name.lowercase().contains(want) || want.contains(it.name.lowercase()) }
-            ?: when (want) {
-                "theme", "dark_mode" -> ai.antigem.ui.settings.SettingsSection.THEMES
-                "font" -> ai.antigem.ui.settings.SettingsSection.APPEARANCE
-                "voice", "hands_free" -> ai.antigem.ui.settings.SettingsSection.JARVIS
-                "plugins" -> ai.antigem.ui.settings.SettingsSection.WEBVIEW_EXTENSIONS
-                "permissions", "approvals" -> ai.antigem.ui.settings.SettingsSection.COMMANDS
-                "server", "remote" -> ai.antigem.ui.settings.SettingsSection.SERVERS
-                else -> null
-            }
-            ?: return error("No settings page \"$want\". Pages: ${all.filter { it != ai.antigem.ui.settings.SettingsSection.MAIN }.joinToString { it.name.lowercase() }}")
+            ?: return unavailable()
+        if (s !in all && (exact == null || s !in ai.antigem.ui.settings.navigation.jarvisSettingsPages(includeDefaults = true)))
+            return unavailable()
         JarvisController.requestSettings(s.name)
-        return text("Opened Settings → ${s.title}.")
+        return text(ai.antigem.i18n.L.settings.targets.opened(s.title))
     }
 
     private fun windowJson(usedFraction: Double, resetMs: Long?, label: String): JSONObject = JSONObject().apply {
@@ -1496,8 +1537,8 @@ object JarvisMcp {
         listOf(
             // ---- app (only when the user allowed it)
             choice("theme_mode", "Light, dark or follow the system", false, listOf("LIGHT", "DARK", "SYSTEM"), { vm.themeMode.value }, { vm.setThemeMode(it) }),
-            Setting("theme", "Color theme by id or name (switches the app to its light or dark side). Creating themes: the theme_mcp tools.",
-                ai.antigem.theme.BuiltInThemes.all.joinToString("|") { it.id } + "|or a custom theme's name", false,
+            Setting("theme", "Eta light or dark. Use theme_mode to follow the system.",
+                "eta_light|eta_dark", false,
                 get = { ai.antigem.theme.ThemeManager.current.let { "${it.id} (${it.name}, ${if (it.dark) "dark" else "light"})" } },
                 set = { v ->
                     val t = ai.antigem.theme.ThemeManager.find(v)
@@ -1534,7 +1575,7 @@ object JarvisMcp {
             bool("jarvis_quiet_mode", "Show answers instead of speaking them", true, { P.quietMode.value }, { P.quietMode.set(it) }),
             num("jarvis_voice_speed", "Speaking speed", true, 0.5f..2f, { P.ttsRate.value }, { P.ttsRate.set(it) }),
             num("jarvis_voice_pitch", "Voice pitch", true, 0.5f..2f, { P.ttsPitch.value }, { P.ttsPitch.set(it) }),
-            choice("jarvis_voice_engine", "Voice: device, Google Cloud or OpenAI-compatible (online ones need a key in settings)", true, listOf("android", "google_cloud", "openai"), { P.ttsEngine.value }, { P.ttsEngine.set(it) }),
+            choice("jarvis_voice_engine", "Voice engine (set up online services first in Voice output)", true, VoiceProvider.entries.map { it.id }, { P.voices.current.value.provider.id }, { P.voices.select(VoiceProvider.fromId(it)) }),
             bool("jarvis_speak_progress", "Say short progress lines during long work", true, { P.speakProgress.value }, { P.speakProgress.set(it) }),
             bool("jarvis_auto_send", "Send by itself when the user pauses (off: only a send phrase, Send or the headset button sends)", true, { P.autoSend.value }, { P.autoSend.set(it) }),
             choice("jarvis_auto_send_style", "With auto send: smart pause (longer when unfinished) or a fixed pause", true, listOf("smart", "pause"), { if (P.sendMode.value == "pause") "pause" else "smart" }, { P.sendMode.set(it) }),
@@ -1651,12 +1692,17 @@ object JarvisMcp {
 
     /** Null when GitHub works here; otherwise why not, and what the user should do. */
     private suspend fun githubProblem(context: Context): String? {
-        val s = ai.antigem.data.github.GitHubManager.statusNow(context)
-        val where = if (ai.antigem.data.github.GitHubManager.remote) "on the server" else "in the terminal"
+        val gh = ai.antigem.data.github.GitHubManager
+        val s = gh.statusNow(context)
+        val where = when {
+            gh.remote -> "on the server"
+            gh.chroot -> "in Ubuntu"
+            else -> "in the terminal"
+        }
         return when {
-            s.ghInstalled != true -> "The GitHub CLI (gh) isn't installed $where. Open Settings → GitHub (jarvis_open_settings page github) to install it" +
-                (if (ai.antigem.data.github.GitHubManager.remote) " (on a server the user installs it themselves)." else ".")
-            !s.signedIn -> "Not signed in to GitHub. Open Settings → GitHub (jarvis_open_settings page github) so the user can sign in."
+            s.ghInstalled != true -> "The GitHub CLI (gh) isn't installed $where. Open Settings → GitHub (jarvis_open_settings section=github) to install it" +
+                (if (gh.manualInstall) " (in Ubuntu chroot and server mode the user installs it themselves)." else ".")
+            !s.signedIn -> "Not signed in to GitHub. Open Settings → GitHub (jarvis_open_settings section=github) so the user can sign in."
             s.authProblem != null -> "The GitHub login stopped working: ${s.authProblem} The user can sign in again in Settings → GitHub."
             else -> null
         }
@@ -1666,7 +1712,7 @@ object JarvisMcp {
         val gh = ai.antigem.data.github.GitHubManager
         val s = gh.statusNow(context)
         return json(JSONObject().apply {
-            put("runs_on", if (gh.remote) "server" else "phone")
+            put("runs_on", when { gh.remote -> "server"; gh.chroot -> "ubuntu"; else -> "phone" })
             put("gh_installed", s.ghInstalled == true)
             s.ghVersion?.let { put("gh_version", it) }
             put("signed_in", s.signedIn)
@@ -1745,7 +1791,7 @@ object JarvisMcp {
             val p = ProjectItem(name, path)
             IdeDaemonManager.setActiveProject(p)
             vm.onProjectChanged(path)
-            runCatching { IdeDaemonManager.loadProjects(vm.allConversations.value) }
+            runCatching { IdeDaemonManager.loadProjects() }
             if (args.optBoolean("show_ide", false)) vm.requestViewMode("IDE")
         }
         return text("Cloned ${repo?.fullName ?: url} into $path" + (if (args.optBoolean("open", true)) " and made it the active project." else "."))
@@ -1775,12 +1821,147 @@ object JarvisMcp {
         return result.fold({ text(it) }, { error("Couldn't create the repository: ${it.message}") })
     }
 
+    // ---------------- GitLab
+
+    /** Null when GitLab works here; otherwise why not, and what the user should do. */
+    private suspend fun gitlabProblem(context: Context): String? {
+        val gl = ai.antigem.data.gitlab.GitLabManager
+        val s = gl.statusNow(context)
+        val where = when {
+            gl.remote -> "on the server"
+            gl.chroot -> "in Ubuntu"
+            else -> "in the terminal"
+        }
+        return when {
+            s.glabInstalled != true -> "The GitLab CLI (glab) isn't installed $where. Open Settings → GitLab (jarvis_open_settings section=gitlab) to install it" +
+                (if (gl.manualInstall) " (in Ubuntu chroot and server mode the user installs it themselves)." else ".")
+            !s.signedIn -> "Not signed in to GitLab (${s.host}). Open Settings → GitLab (jarvis_open_settings section=gitlab) so the user can sign in."
+            s.authProblem != null -> "The GitLab login stopped working: ${s.authProblem} The user can sign in again in Settings → GitLab."
+            else -> null
+        }
+    }
+
+    private suspend fun gitlabStatus(context: Context): JSONObject {
+        val gl = ai.antigem.data.gitlab.GitLabManager
+        val s = gl.statusNow(context)
+        return json(JSONObject().apply {
+            put("runs_on", when { gl.remote -> "server"; gl.chroot -> "ubuntu"; else -> "phone" })
+            put("host", s.host)
+            put("glab_installed", s.glabInstalled == true)
+            s.glabVersion?.let { put("glab_version", it) }
+            put("signed_in", s.signedIn)
+            s.authProblem?.let { put("problem", it) }
+            s.account?.let { a ->
+                put("account", JSONObject().apply {
+                    put("login", a.login); put("url", a.htmlUrl)
+                    a.name?.let { put("name", it) }
+                    put("email", a.email ?: "private")
+                    a.organization?.let { put("organization", it) }
+                    put("followers", a.followers); put("following", a.following)
+                })
+            }
+            s.accountError?.let { put("account_error", it) }
+            put("git_installed", s.gitInstalled)
+            put("git_uses_gitlab_login", s.gitCredentialHelper)
+            put("git_identity", if (s.gitUserName != null && s.gitUserEmail != null) "${s.gitUserName} <${s.gitUserEmail}>" else "not set")
+            gitlabProblem(context)?.let { put("next_step", it) }
+        })
+    }
+
+    private fun gitlabRepoJson(r: ai.antigem.data.gitlab.GitLabManager.Repo) = JSONObject().apply {
+        put("full_name", r.fullName)
+        put("visibility", when { r.isPrivate -> "private"; r.isInternal -> "internal"; else -> "public" })
+        if (r.isFork) put("fork", true)
+        if (r.isArchived) put("archived", true)
+        r.description?.let { put("description", it.take(160)) }
+        r.pushedAt?.let { put("last_activity", it.take(10)) }
+        if (r.stars > 0) put("stars", r.stars)
+        put("clone_url", r.cloneUrl)
+    }
+
+    private suspend fun gitlabListRepos(context: Context, args: JSONObject): JSONObject {
+        gitlabProblem(context)?.let { return error(it) }
+        val repos = ai.antigem.data.gitlab.GitLabManager.reposNow(args.optBoolean("reload"))
+            .getOrElse { return error(it.message ?: "Couldn't load repositories") }
+        val q = args.optString("query").trim()
+        val list = repos.filter {
+            q.isEmpty() || it.fullName.contains(q, true) || it.description?.contains(q, true) == true
+        }
+        return json(pagedJson("repositories", list.map(::gitlabRepoJson), args) { put("all_repositories", repos.size) })
+    }
+
+    /** "notes", "group/notes", "group/sub/notes", "https://<host>/group/notes(.git)" → clone URL and optional repo. */
+    private fun findGitLabRepo(
+        repos: List<ai.antigem.data.gitlab.GitLabManager.Repo>,
+        wanted: String,
+        host: String
+    ): Pair<String, ai.antigem.data.gitlab.GitLabManager.Repo?>? {
+        val w = wanted.trim().removeSuffix("/").removeSuffix(".git")
+        val name = w.removePrefix("https://").removePrefix("http://").removePrefix("$host/")
+        val hit = repos.firstOrNull { it.fullName.equals(name, true) }
+            ?: repos.firstOrNull { it.name.equals(name, true) }
+            ?: repos.filter { it.fullName.contains(name, true) }.singleOrNull()
+        if (hit != null) return hit.cloneUrl to hit
+        if (w.startsWith("https://")) return "$w.git" to null
+        if (name.contains('/') && !name.startsWith('/') && !name.endsWith('/')) return "https://$host/$name.git" to null
+        return null
+    }
+
+    private suspend fun gitlabClone(context: Context, args: JSONObject): JSONObject {
+        gitlabProblem(context)?.let { return error(it) }
+        val wanted = args.optString("repo").trim()
+        if (wanted.isEmpty()) return error("repo is required")
+        val gl = ai.antigem.data.gitlab.GitLabManager
+        val repos = gl.reposNow().getOrDefault(emptyList())
+        val (url, repo) = findGitLabRepo(repos, wanted, gl.state.value.host) ?: run {
+            val close = repos.filter { it.name.contains(wanted.take(4), true) }.take(5).joinToString { it.fullName }
+            return error("No GitLab project matches \"$wanted\"." + (if (close.isNotEmpty()) " Close ones: $close." else "") + " Use jarvis_gitlab_list_repos.")
+        }
+        val folder = args.optString("folder").trim().takeIf { it.isNotEmpty() }
+        if (folder != null && !folder.matches(Regex("[A-Za-z0-9._-]+"))) return error("folder may only use letters, numbers, '.', '_' and '-'")
+        val path = gl.cloneNow(context, url, folder)
+            .getOrElse { return error("Clone failed: ${it.message}") }
+        val name = java.io.File(path).name
+        if (args.optBoolean("open", true)) {
+            val p = ProjectItem(name, path)
+            IdeDaemonManager.setActiveProject(p)
+            vm.onProjectChanged(path)
+            runCatching { IdeDaemonManager.loadProjects() }
+            if (args.optBoolean("show_ide", false)) vm.requestViewMode("IDE")
+        }
+        return text("Cloned ${repo?.fullName ?: url} into $path" + (if (args.optBoolean("open", true)) " and made it the active project." else "."))
+    }
+
+    private suspend fun gitlabCreateRepo(context: Context, args: JSONObject): JSONObject {
+        gitlabProblem(context)?.let { return error(it) }
+        val name = args.optString("name").trim().removeSuffix(".git")
+        if (!name.matches(Regex("([A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+"))) return error("name may only use letters, numbers, '.', '_' and '-' (optionally group/name)")
+        if (!args.has("private")) return error("private is required: ask the user whether it should be private or public")
+        val projectArg = args.optString("project").trim()
+        val dir = when {
+            projectArg.isEmpty() -> null
+            projectArg.equals("active", true) -> IdeDaemonManager.activeProject.value?.path ?: return error("No project is active.")
+            else -> (findProject(projectArg) ?: return error("No project matches \"$projectArg\". Use jarvis_ide_list_projects.")).path
+        }
+        val remote = args.optString("remote").trim().ifEmpty { "origin" }
+        if (!remote.matches(Regex("[A-Za-z0-9_.-]+"))) return error("remote may only use letters, numbers, '.', '_' and '-'")
+        val result = ai.antigem.data.gitlab.GitLabManager.createRepoNow(
+            name = name,
+            private = args.optBoolean("private", true),
+            description = args.optString("description").trim().takeIf { it.isNotEmpty() },
+            sourceDir = dir,
+            push = args.optBoolean("push", true),
+            remoteName = remote
+        )
+        return result.fold({ text(it) }, { error("Couldn't create the project: ${it.message}") })
+    }
+
     // ---------------- IDE
 
     private suspend fun projects(): List<ProjectItem> {
         val cached = IdeDaemonManager.projects.value
         if (cached.isNotEmpty()) return cached
-        return runCatching { IdeDaemonManager.loadProjects(vm.allConversations.value) }.getOrDefault(emptyList())
+        return runCatching { IdeDaemonManager.loadProjects() }.getOrDefault(emptyList())
     }
 
     private suspend fun findProject(text: String): ProjectItem? {

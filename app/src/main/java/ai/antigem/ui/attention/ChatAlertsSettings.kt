@@ -7,7 +7,20 @@ import ai.antigem.ui.settings.search.SearchableSetting
 import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
+import android.app.NotificationManager
 import android.content.Intent
+import ai.antigem.ui.settings.components.*
+import ai.antigem.ui.settings.SettingsRowGroup
+import ai.antigem.ui.settings.SettingsRowItem
+import ai.antigem.ui.settings.home.SettingsHomeIcons
+import androidx.compose.foundation.layout.height
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.clickable
@@ -34,7 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 
-/** Settings → Agents: notifications and the in-app banner when a chat needs you or finishes ([AgentNotifier]). */
+/** Settings → Notifications: notifications and the in-app banner when a chat needs you or finishes ([AgentNotifier]). */
 @Composable
 fun ChatAlertsSettings() {
     val context = LocalContext.current
@@ -42,7 +55,32 @@ fun ChatAlertsSettings() {
     val needsYou by AgentNotifier.notifyNeedsYou.collectAsState()
     val finished by AgentNotifier.notifyFinished.collectAsState()
     val banner by AgentNotifier.inAppBanner.collectAsState()
-    val allowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    ai.antigem.ui.settings.search.searchDependency(!on, "attention.settings.chatNotifications",
+        L.attention.settings.chatNotifications) { it.startsWith("attention.settings.") }
+    val ready = ai.antigem.ui.settings.LocalSettingsReady.current
+    val owner = LocalLifecycleOwner.current
+    var resume by remember { mutableIntStateOf(0) }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resume++
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val system by androidx.compose.runtime.produceState<AlertStatus?>(null, ready, on, resume) {
+        if (ready && on) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val manager = NotificationManagerCompat.from(context)
+            fun channel(id: String): ChannelStatus? {
+                if (Build.VERSION.SDK_INT < 26) return null
+                val c = manager.getNotificationChannel(id) ?: return null
+                return ChannelStatus(c.importance, c.sound != null)
+            }
+            AlertStatus(manager.areNotificationsEnabled(), channel(AgentNotifier.CH_NEEDS), channel(AgentNotifier.CH_DONE))
+        }
+    }
+    val allowed = system?.allowed
+    ai.antigem.ui.settings.search.missingSearchItem(on && allowed == true &&
+        ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row == "attention.settings.notificationsOff")
     val openSystem = {
         val intent = if (Build.VERSION.SDK_INT >= 26) {
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -50,60 +88,88 @@ fun ChatAlertsSettings() {
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(android.net.Uri.parse("package:" + context.packageName))
         }
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { android.widget.Toast.makeText(context, L.common.failed, android.widget.Toast.LENGTH_SHORT).show() }
         Unit
     }
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column {
-            SearchableSetting(SettingsSection.AGENTS, L.attention.settings.chatNotifications, hint = L.attention.settings.chatNotificationsInfo, keywords = "alerts push notify") {
-                AlertRow(L.attention.settings.chatNotifications, L.attention.settings.chatNotificationsInfo, on, AgentNotifier::setNotificationsOn)
+    SettingsPreview {
+        if (!on || (!needsYou && !finished)) Text(L.settings.alpha.none)
+        else {
+            Text(if (banner) L.settings.alpha.banner else L.settings.alpha.notification,
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            if (needsYou) {
+                Text(L.settings.personal.waiting, style = MaterialTheme.typography.titleMedium)
+                Text(L.settings.eta.sampleProject + " · " + L.settings.eta.question)
             }
-            if (on) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                if (!allowed) {
-                    Text(
-                        L.attention.settings.notificationsOff,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.fillMaxWidth().clickable(onClick = openSystem).padding(horizontal = 14.dp, vertical = 10.dp)
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                }
-                SearchableSetting(SettingsSection.AGENTS, L.attention.settings.needsYou, hint = L.attention.settings.needsYouInfo, keywords = "approval question alert") {
-                    AlertRow(L.attention.settings.needsYou, L.attention.settings.needsYouInfo, needsYou, AgentNotifier::setNotifyNeedsYou)
-                }
-                SearchableSetting(SettingsSection.AGENTS, L.attention.settings.finished, hint = L.attention.settings.finishedInfo, keywords = "done complete alert reply") {
-                    AlertRow(L.attention.settings.finished, L.attention.settings.finishedInfo, finished, AgentNotifier::setNotifyFinished)
-                }
-                SearchableSetting(SettingsSection.AGENTS, L.attention.settings.banner, hint = L.attention.settings.bannerInfo, keywords = "in-app popup top notification") {
-                    AlertRow(L.attention.settings.banner, L.attention.settings.bannerInfo, banner, AgentNotifier::setInAppBanner)
-                }
-                Column(
-                    Modifier.searchableSetting(SettingsSection.AGENTS, L.attention.settings.soundAndPopUp, hint = L.attention.settings.soundAndPopUpInfo, keywords = "ringtone notification channel android")
-                        .fillMaxWidth().clickable(onClick = openSystem).padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Text(L.attention.settings.soundAndPopUp, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(L.attention.settings.soundAndPopUpInfo, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (finished) {
+                Text(L.settings.alpha.completed, style = MaterialTheme.typography.titleMedium)
+                Text(L.settings.personal.sampleOther + " · " + L.settings.eta.answer)
+            }
+        }
+    }
+    Spacer(Modifier.height(SettingsGap))
+    SettingsGroupLabel(L.settings.personal.events)
+    SettingsCardRow {
+        SearchableSetting(SettingsSection.NOTIFICATIONS, L.attention.settings.chatNotifications,
+            hint = L.attention.settings.chatNotificationsInfo, keywords = "alerts push notify") {
+            SettingsSwitch(L.attention.settings.chatNotifications, on, AgentNotifier::setNotificationsOn)
+        }
+        if (on) {
+            SettingsRule()
+            SearchableSetting(SettingsSection.NOTIFICATIONS, L.attention.settings.needsYou,
+                hint = L.attention.settings.needsYouInfo, keywords = "approval question alert") {
+                SettingsSwitch(L.attention.settings.needsYou, needsYou, AgentNotifier::setNotifyNeedsYou,
+                    hint = L.attention.settings.needsYouInfo)
+            }
+            SettingsRule()
+            SearchableSetting(SettingsSection.NOTIFICATIONS, L.attention.settings.finished,
+                hint = L.attention.settings.finishedInfo, keywords = "done complete alert reply") {
+                SettingsSwitch(L.attention.settings.finished, finished, AgentNotifier::setNotifyFinished)
+            }
+        }
+    }
+    if (on) {
+        Spacer(Modifier.height(SettingsGap))
+        SettingsGroupLabel(L.settings.personal.presentation)
+        SettingsCardRow {
+            SearchableSetting(SettingsSection.NOTIFICATIONS, L.attention.settings.banner,
+                hint = L.attention.settings.bannerInfo, keywords = "in-app popup top notification") {
+                SettingsSwitch(L.attention.settings.banner, banner, AgentNotifier::setInAppBanner)
+            }
+            SettingsRule()
+            Column(Modifier.searchableSetting(SettingsSection.NOTIFICATIONS, L.attention.settings.soundAndPopUp,
+                hint = L.attention.settings.soundAndPopUpInfo, keywords = "ringtone notification channel android")
+                .fillMaxWidth().padding(16.dp)) {
+                Text(L.attention.settings.soundAndPopUp, style = MaterialTheme.typography.titleMedium)
+                when (allowed) {
+                    null -> Text(L.common.loading)
+                    false -> SearchableSetting(SettingsSection.NOTIFICATIONS, L.attention.settings.notificationsOff) {
+                        Text(L.attention.settings.notificationsOff, color = MaterialTheme.colorScheme.error)
+                    }
+                    true -> if (Build.VERSION.SDK_INT >= 26) {
+                        ChannelSummary(L.attention.settings.needsYou, system?.needs)
+                        ChannelSummary(L.attention.settings.finished, system?.done)
+                    } else Text(L.common.on)
                 }
             }
         }
+        Spacer(Modifier.height(SettingsGap))
+        SettingsRowGroup(listOf(SettingsRowItem(SettingsHomeIcons.Alerts, ai.antigem.ui.settings.home.homeAccents()[2],
+            L.settings.alpha.channel, onClick = openSystem)))
     }
 }
 
+private data class ChannelStatus(val importance: Int, val sound: Boolean)
+private data class AlertStatus(val allowed: Boolean, val needs: ChannelStatus?, val done: ChannelStatus?)
+
 @Composable
-private fun AlertRow(title: String, info: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.toggleRowSemantics(checked, onChange).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(info, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.mergedIntoRow())
+private fun ChannelSummary(title: String, channel: ChannelStatus?) {
+    val status = when {
+        channel == null -> L.settings.personal.unknown
+        channel.importance == NotificationManager.IMPORTANCE_NONE -> L.settings.personal.blocked
+        !channel.sound || channel.importance < NotificationManager.IMPORTANCE_DEFAULT -> L.settings.personal.quiet
+        else -> L.settings.personal.sound
     }
+    val popup = if (channel != null && channel.importance >= NotificationManager.IMPORTANCE_HIGH)
+        " · " + L.settings.personal.popup else ""
+    Text("$title · $status$popup", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
 }

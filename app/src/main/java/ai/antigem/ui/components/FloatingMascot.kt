@@ -355,7 +355,8 @@ fun PetPreview(
     /** false: holds its current pose, no frames at all (a gallery card scrolled out of view). */
     live: Boolean = true,
     /** Waits this long before it starts moving (a page sliding in stays smooth). */
-    startDelayMs: Long = 0L
+    startDelayMs: Long = 0L,
+    previewSettings: ai.antigem.ui.components.pet.PetSettings? = null
 ) {
     val density = LocalDensity.current.density
     val sim = remember(density) {
@@ -384,6 +385,7 @@ fun PetPreview(
         sim.art = art
         sim.lines = lines
         sim.hapticLight = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+        previewSettings?.let { sim.tuning = it.tuning() }
         controller?.sim = sim
     }
     LaunchedEffect(art) { sim.poke() }

@@ -1,5 +1,6 @@
 package ai.antigem.ui.local
 
+import ai.antigem.ui.components.AppDropdownMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,16 +12,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -56,10 +56,13 @@ import ai.antigem.data.localllm.LocalLlmStatus
 import ai.antigem.ui.claude.ClaudeCard
 import ai.antigem.ui.components.AppToastHelper
 import ai.antigem.ui.components.ChatToastType
-import ai.antigem.ui.components.LocalAccent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.LocalSettingsReady
+import ai.antigem.ui.settings.search.searchableSetting
+import androidx.compose.material3.AlertDialog
 
 private fun localToast(msg: String, ok: Boolean = true) =
     AppToastHelper.showToast(msg, if (ok) ChatToastType.SUCCESS else ChatToastType.ERROR)
@@ -67,7 +70,7 @@ private fun localToast(msg: String, ok: Boolean = true) =
 /** 8192 → "8K", 32000 → "32K". */
 private fun kTokens(tokens: Int): String = "${if (tokens % 1024 == 0) tokens / 1024 else tokens / 1000}K"
 
-private fun gb(bytes: Long): String = if (bytes >= 1_000_000_000) "%.1f GB".format(bytes / 1e9) else "%d MB".format(bytes / 1_000_000)
+private fun gb(bytes: Long): String = if (bytes >= 1_000_000_000) L.settings.agents.gb("%.1f".format(bytes / 1e9)) else L.settings.agents.mb(bytes / 1_000_000)
 
 /** Context sizes offered for a model (tokens), up to what its file allows. */
 private fun contextOptions(max: Int): List<Int> =
@@ -78,7 +81,7 @@ private fun contextOptions(max: Int): List<Int> =
  * CPU and each model's context size. The downloaded models are the On-device agent's.
  */
 @Composable
-fun LocalModelsPage(onModelsChanged: () -> Unit = {}) {
+internal fun LocalModelsPage(runtime: Boolean, open: (SettingsSection) -> Unit, onModelsChanged: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val client = remember { LocalLlmBridgeClient() }
@@ -90,7 +93,7 @@ fun LocalModelsPage(onModelsChanged: () -> Unit = {}) {
     if (!LocalLlm.availableHere(context)) {
         ClaudeCard {
             Row(verticalAlignment = Alignment.Top) {
-                Icon(Icons.Outlined.Info, null, tint = LocalAccent, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     L.local.modelsPage.onDeviceModelsRunInsideThis,
@@ -113,9 +116,9 @@ fun LocalModelsPage(onModelsChanged: () -> Unit = {}) {
             .onFailure { error = it.message }
     }
 
-    LaunchedEffect(Unit) { onModelsChanged() }
+    if (LocalSettingsReady.current) LaunchedEffect(Unit) { onModelsChanged() }
     // faster while something downloads
-    LaunchedEffect(refreshTick) {
+    if (LocalSettingsReady.current) LaunchedEffect(refreshTick) {
         while (true) {
             reload()
             val busy = status?.runtime?.download?.running == true || status?.models?.any { it.download?.running == true } == true
@@ -123,23 +126,35 @@ fun LocalModelsPage(onModelsChanged: () -> Unit = {}) {
         }
     }
 
-    fun act(block: suspend () -> Result<Unit>, ok: String? = null) {
+    fun act(block: suspend () -> Result<Unit>, ok: String? = null, done: () -> Unit = {}) {
         scope.launch {
-            block().onSuccess { if (ok != null) localToast(ok) }.onFailure { localToast(it.message ?: L.local.modelsPage.failed, ok = false) }
+            block().onSuccess { done(); onModelsChanged(); if (ok != null) localToast(ok) }.onFailure { localToast(it.message ?: L.local.modelsPage.failed, ok = false) }
             refreshTick++
         }
     }
 
+    var removal by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    removal?.let { (warning, remove) ->
+        AlertDialog(onDismissRequest = { removal = null }, title = { Text(L.common.remove) }, text = { Text(warning) },
+            confirmButton = { TextButton(onClick = { removal = null; remove() }) { Text(L.common.remove) } },
+            dismissButton = { TextButton(onClick = { removal = null }) { Text(L.common.cancel) } })
+    }
     val s = status
-    error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+    error?.let {
+        ClaudeCard {
+            Text(it, color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { refreshTick++ }) { Text(L.common.tryAgain) }
+        }
+    }
     if (s == null) {
-        Text(L.local.modelsPage.loading, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+        if (error == null) ClaudeCard { Text(L.local.modelsPage.loading) }
         return
     }
-
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // ---- runtime
-        ClaudeCard {
+    if (runtime) {
+        ai.antigem.ui.settings.search.searchDependency(s.runtime.installed || !s.runtime.supported, "local.modelsPage.runtime", L.local.modelsPage.runtime) {
+            it == "local.modelsPage.downloadRuntime"
+        }
+        ClaudeCard(Modifier.searchableSetting(SettingsSection.LOCAL_RUNTIME, L.local.modelsPage.runtime)) {
             Text(L.local.modelsPage.runtime, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(
                 L.local.modelsPage.googlesLitertLmVersionTheEngine(s.runtime.version, s.runtime.abi),
@@ -151,23 +166,26 @@ fun LocalModelsPage(onModelsChanged: () -> Unit = {}) {
                 !s.runtime.supported -> Text(L.local.modelsPage.thisPhonesProcessorIsNotSupported, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 dl?.running == true -> Progress(dl.fraction, L.local.modelsPage.downloadingTheRuntime) { act({ client.removeRuntime() }) }
                 s.runtime.installed -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.CheckCircle, null, tint = LocalAccent, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(L.local.modelsPage.installedSize(gb(s.runtime.size)), fontSize = 12.5.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { LocalLlmEngine.unload(); act({ client.removeRuntime() }, L.local.modelsPage.runtimeRemoved) }) { Text(L.local.modelsPage.remove) }
+                    TextButton(onClick = { removal = L.settings.agents.confirmRuntime to {
+                        LocalLlmEngine.unload()
+                        act({ client.removeRuntime() }, L.local.modelsPage.runtimeRemoved)
+                    } }) { Text(L.local.modelsPage.remove) }
                 }
                 else -> {
                     dl?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.5.sp) }
                     Button(onClick = { act({ client.installRuntime() }) }, shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = LocalAccent)) {
+                        modifier = Modifier.searchableSetting(SettingsSection.LOCAL_RUNTIME, L.local.modelsPage.downloadRuntime),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
                         Icon(Icons.Outlined.Download, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(L.local.modelsPage.downloadRuntime)
                     }
                 }
             }
         }
 
-        // ---- engine
-        ClaudeCard {
+        ClaudeCard(Modifier.searchableSetting(SettingsSection.LOCAL_RUNTIME, L.local.modelsPage.engine)) {
             Text(L.local.modelsPage.engine, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(
                 L.local.modelsPage.theGpuIsMuchFasterIf,
@@ -180,7 +198,7 @@ fun LocalModelsPage(onModelsChanged: () -> Unit = {}) {
                         selected = s.backend == id,
                         onClick = { if (s.backend != id) { LocalLlmEngine.unload(); act({ client.setBackend(id) }) } },
                         label = { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = LocalAccent.copy(alpha = 0.2f))
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                     )
                 }
             }
@@ -197,37 +215,58 @@ fun LocalModelsPage(onModelsChanged: () -> Unit = {}) {
             }
         }
 
-        // ---- models
-        ClaudeCard {
+        if (s.runtime.installed) ai.antigem.ui.settings.home.DirectoryLinks(
+            SettingsSection.LOCAL_MODELS to Icons.Outlined.Download, open = open)
+        return
+    }
+    var token by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    ai.antigem.ui.settings.agents.AgentEditGuard(token.isNotEmpty() || name.isNotBlank() || url.isNotBlank()) {
+        token = ""
+        name = ""
+        url = ""
+    }
+    if (!s.runtime.installed) {
+        ClaudeCard { Text(L.local.modelsPage.downloadTheRuntimeFirst) }
+        ai.antigem.ui.settings.home.DirectoryLinks(SettingsSection.LOCAL_RUNTIME to Icons.Outlined.Memory, open = open)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ClaudeCard(Modifier.searchableSetting(SettingsSection.LOCAL_MODELS, L.local.modelsPage.models)) {
             Text(L.local.modelsPage.models, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(
                 L.local.modelsPage.downloadedModelsShowInTheModel,
                 fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
             )
             s.models.forEach { md ->
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                ModelRow(md, runtimeReady = s.runtime.installed,
-                    onDownload = { act({ client.download(md.id) }) },
-                    onCancel = { act({ client.cancel(md.id) }) },
-                    onDelete = {
-                        if (engine.loadedModel == md.name) LocalLlmEngine.unload()
-                        act({ client.delete(md.id) }, L.local.modelsPage.nameRemoved(md.name))
-                    },
-                    onContext = { tokens ->
-                        if (engine.loadedModel == md.name) LocalLlmEngine.unload()
-                        act({ client.setContext(md.id, tokens) })
-                    })
+                androidx.compose.runtime.key(md.id) {
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                    ModelRow(md, runtimeReady = s.runtime.installed,
+                        onDownload = { act({ client.download(md.id) }) },
+                        onCancel = { act({ client.cancel(md.id) }) },
+                        onLoad = {
+                            s.runtime.path?.let { path ->
+                                LocalLlmEngine.warmUp(LocalLlmEngine.Request(md, path, s.backend, "", emptyList(), null, null, null))
+                            }
+                        },
+                        onDelete = { removal = L.settings.agents.confirmModel(md.name) to {
+                            if (engine.loadedModel == md.name) LocalLlmEngine.unload()
+                            act({ client.delete(md.id) }, L.local.modelsPage.nameRemoved(md.name))
+                        } },
+                        onContext = { tokens ->
+                            if (engine.loadedModel == md.name) LocalLlmEngine.unload()
+                            act({ client.setContext(md.id, tokens) })
+                        })
+                }
             }
         }
 
-        // ---- Hugging Face token
-        ClaudeCard {
-            var token by remember { mutableStateOf("") }
+        ClaudeCard(Modifier.searchableSetting(SettingsSection.LOCAL_MODELS, L.local.modelsPage.huggingFaceToken)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Lock, null, tint = LocalAccent, modifier = Modifier.size(16.dp))
+                Icon(Icons.Outlined.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(L.local.modelsPage.huggingFaceToken, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Text(if (s.hf_token) L.local.modelsPage.set else L.local.modelsPage.notSet, fontSize = 12.sp, color = if (s.hf_token) LocalAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                Text(if (s.hf_token) L.local.modelsPage.set else L.local.modelsPage.notSet, fontSize = 12.sp, color = if (s.hf_token) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
             }
             Text(
                 L.local.modelsPage.onlyForGatedModelsGemma3n,
@@ -240,28 +279,28 @@ fun LocalModelsPage(onModelsChanged: () -> Unit = {}) {
                 modifier = Modifier.fillMaxWidth()
             )
             Row {
-                TextButton(enabled = token.isNotBlank(), onClick = { val t = token; act({ client.setHfToken(t) }, L.local.modelsPage.tokenSaved); token = "" }) { Text(L.local.modelsPage.save) }
-                if (s.hf_token) TextButton(onClick = { act({ client.setHfToken("") }, L.local.modelsPage.tokenRemoved) }) { Text(L.local.modelsPage.remove) }
+                TextButton(enabled = token.isNotBlank(), onClick = { val t = token; act({ client.setHfToken(t) }, L.local.modelsPage.tokenSaved) { if (token == t) token = "" } }) { Text(L.local.modelsPage.save) }
+                if (s.hf_token) TextButton(onClick = { removal = L.settings.agents.confirmToken to { act({ client.setHfToken("") }, L.local.modelsPage.tokenRemoved) } }) { Text(L.local.modelsPage.remove) }
             }
         }
 
-        // ---- add by link
-        ClaudeCard {
-            var name by remember { mutableStateOf("") }
-            var url by remember { mutableStateOf("") }
+        ClaudeCard(Modifier.searchableSetting(SettingsSection.LOCAL_MODELS, L.local.modelsPage.addAModelByLink)) {
             Text(L.local.modelsPage.addAModelByLink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(
                 L.local.modelsPage.anyLitertlmFileLitertLmFormat,
                 fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
             )
             Spacer(Modifier.height(6.dp))
-            OutlinedTextField(value = url, onValueChange = { url = it.trim() }, singleLine = true, label = { Text(L.local.modelsPage.linkToTheLitertlmFile) }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(L.local.modelsPage.nameOptional) }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = url, onValueChange = { url = it.trim() }, singleLine = true, label = { Text(L.local.modelsPage.linkToTheLitertlmFile) },
+                modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.LOCAL_MODELS, L.local.modelsPage.linkToTheLitertlmFile))
+            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(L.local.modelsPage.nameOptional) },
+                modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.LOCAL_MODELS, L.local.modelsPage.nameOptional))
             Spacer(Modifier.height(6.dp))
             OutlinedButton(enabled = url.isNotBlank(), shape = RoundedCornerShape(12.dp), onClick = {
                 val n = name; val u = url
-                act({ client.addCustom(n, u, 4096) }, L.local.modelsPage.addedNowDownloadIt)
-                name = ""; url = ""
+                act({ client.addCustom(n, u, 4096) }, L.local.modelsPage.addedNowDownloadIt) {
+                    if (name == n && url == u) { name = ""; url = "" }
+                }
             }) { Text(L.local.modelsPage.add) }
         }
     }
@@ -273,6 +312,7 @@ private fun ModelRow(
     runtimeReady: Boolean,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
+    onLoad: () -> Unit,
     onDelete: () -> Unit,
     onContext: (Int) -> Unit
 ) {
@@ -284,7 +324,7 @@ private fun ModelRow(
                     Text(md.name, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
                     if (md.installed) {
                         Spacer(Modifier.width(6.dp))
-                        Icon(Icons.Outlined.CheckCircle, null, tint = LocalAccent, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                     }
                 }
                 val facts = listOfNotNull(
@@ -315,23 +355,25 @@ private fun ModelRow(
             val engine by LocalLlmEngine.state.collectAsState()
             val inMemory = engine.loadedModel == md.name
             val loading = engine.loading == md.name
+            if (!inMemory && !loading && runtimeReady) {
+                TextButton(onClick = onLoad, enabled = engine.loading == null) { Text(L.settings.agents.loadModel) }
+            }
             if (inMemory || loading) Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Memory, null, tint = LocalAccent, modifier = Modifier.size(14.dp))
+                Icon(Icons.Outlined.Memory, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     if (loading) L.local.models.loadingIntoMemory else L.local.models.inMemoryBackend(engine.backend?.uppercase()),
-                    fontSize = 11.5.sp, color = LocalAccent, modifier = Modifier.weight(1f)
+                    fontSize = 11.5.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f)
                 )
                 TextButton(onClick = { LocalLlmEngine.unload(md.path) }) { Text(if (loading) L.local.models.stop else L.local.models.unload, fontSize = 12.sp) }
             }
         }
-        if (!runtimeReady && !md.installed) Text(L.local.modelsPage.downloadTheRuntimeFirst, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
         // the context size: bigger holds longer chats but needs more memory and loads slower
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(L.local.modelsPage.context, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
             Spacer(Modifier.width(4.dp))
             TextButton(onClick = { contextMenu = true }) { Text(L.local.modelsPage.sizeTokens(kTokens(md.context)), fontSize = 12.sp) }
-            DropdownMenu(expanded = contextMenu, onDismissRequest = { contextMenu = false }) {
+            AppDropdownMenu(expanded = contextMenu, onDismissRequest = { contextMenu = false }) {
                 contextOptions(md.max_context).forEach { c ->
                     DropdownMenuItem(text = { Text(L.local.modelsPage.sizeTokens(kTokens(c))) }, onClick = { contextMenu = false; if (c != md.context) onContext(c) })
                 }
@@ -347,7 +389,7 @@ private fun Progress(fraction: Float?, label: String, onCancel: () -> Unit) {
             Text(label, fontSize = 11.5.sp, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
             IconButton(onClick = onCancel, modifier = Modifier.size(28.dp)) { Icon(Icons.Outlined.Close, L.local.modelsPage.stop, modifier = Modifier.size(16.dp)) }
         }
-        if (fraction != null) LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = LocalAccent)
-        else LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = LocalAccent)
+        if (fraction != null) LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
+        else LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
     }
 }

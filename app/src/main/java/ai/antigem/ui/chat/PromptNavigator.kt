@@ -1,8 +1,17 @@
 package ai.antigem.ui.chat
 
+import ai.antigem.ui.components.ChatAnchor
+import ai.antigem.ui.components.ChatMenuKind
+import ai.antigem.ui.components.ComposerDetailMenu
+import ai.antigem.ui.components.LocalComposerChoices
+import ai.antigem.ui.components.LocalMenuEntry
+import ai.antigem.ui.components.chatAnchor
+import ai.antigem.ui.components.rememberChatAnchor
+import ai.antigem.ui.components.rememberChatConfirmation
 import ai.antigem.i18n.L
 import ai.antigem.theme.ClaudeTerracotta
-import androidx.compose.foundation.BorderStroke
+import ai.antigem.ui.components.LocalChatPage
+import ai.antigem.ui.components.navigationPillGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -11,7 +20,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,11 +35,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,11 +56,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,14 +92,20 @@ internal object PromptJumpHold {
 }
 
 /**
- * The navigator's state, shared with the Prompts chip in the agents' chip rows ([PromptsChip]: they don't have the
- * chat's list). [PromptNavigator] sets [available] and resets it all when the chat changes or closes.
+ * The navigator's state, shared with the Prompts action in the composer menu. [PromptNavigator] sets [available] and resets it all when the chat changes or closes.
  */
-internal object PromptNav {
+internal class PromptNav {
     /** The chat on screen has rows: the chip shows only then. */
     var available by mutableStateOf(false)
     var listOpen by mutableStateOf(false)
     var arrowsOn by mutableStateOf(false)
+    var fromCounter by mutableStateOf(false)
+        private set
+
+    fun openList(fromCounter: Boolean) {
+        this.fromCounter = fromCounter
+        listOpen = true
+    }
 
     fun reset() {
         available = false
@@ -103,14 +114,8 @@ internal object PromptNav {
     }
 }
 
-/** Same rule as the chat's own "at bottom": the last row (or the working row after it) is on screen. */
-private fun isAtEnd(list: LazyListState): Boolean {
-    val info = list.layoutInfo
-    val total = info.totalItemsCount
-    if (total <= 1) return true
-    val last = info.visibleItemsInfo.lastOrNull() ?: return false
-    return last.index >= total - 2
-}
+// A partly visible last row can still extend underneath the measured footer.
+private fun isAtEnd(list: LazyListState): Boolean = !list.canScrollForward
 
 /** The row positions of the prompts in a chat's rows, worked out again only when the rows are a new list. */
 private class PromptRows {
@@ -131,29 +136,12 @@ private class PromptRows {
     }
 }
 
-/** Where the top of the chat is among its prompts: the prompt being read ([current], 1-based, 0 = before the first). */
-@Immutable
-private data class PromptPosition(val current: Int, val total: Int, val previousRow: Int, val nextRow: Int)
+private fun positionOf(prompts: IntArray, topIndex: Int, topOffset: Int): PromptPosition =
+    promptRowPosition(prompts, topIndex, topOffset)
 
-private fun positionOf(prompts: IntArray, topIndex: Int, topOffset: Int): PromptPosition {
-    val found = java.util.Arrays.binarySearch(prompts, topIndex)
-    // prompts at or above the top row
-    val atOrAbove = if (found >= 0) found + 1 else -(found + 1)
-    val previousRow = when {
-        // a prompt is the top row but scrolled partly away: "previous" brings back its start
-        found >= 0 && topOffset > 0 -> prompts[found]
-        found >= 0 -> if (found > 0) prompts[found - 1] else -1
-        else -> if (atOrAbove > 0) prompts[atOrAbove - 1] else -1
-    }
-    val nextRow = if (atOrAbove < prompts.size) prompts[atOrAbove] else -1
-    return PromptPosition(atOrAbove, prompts.size, previousRow, nextRow)
-}
-
-/** One prompt in the list sheet. */
+/** One prompt in the prompt menu. */
 @Immutable
 private class PromptEntry(val key: String, val number: Int, val text: String, val time: String)
-
-private val WHITESPACE = Regex("\\s+")
 
 private fun entriesOf(rows: List<ChatFeedItem>): List<PromptEntry> {
     val now = System.currentTimeMillis()
@@ -162,8 +150,7 @@ private fun entriesOf(rows: List<ChatFeedItem>): List<PromptEntry> {
         if (r !is ChatFeedItem.User) continue
         val msg = r.message
         // only the start is shown: a long pasted prompt is never scanned whole
-        val text = msg.content.take(300).trim().replace(WHITESPACE, " ")
-            .ifEmpty { if (msg.attachments.isNotEmpty()) "📎 " + L.chat.promptNav.attachmentOnly else "" }
+        val text = promptPreviewText(msg.content, msg.attachments.isNotEmpty(), L.chat.promptNav.attachmentOnly)
         val time = if (msg.createdAt > 0) {
             android.text.format.DateUtils.formatSameDayTime(msg.createdAt, now, java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).toString()
         } else ""
@@ -188,10 +175,10 @@ private fun olderPromptsNotLoaded(): Boolean {
 
 /**
  * The chat's prompt navigator, for every agent (they all draw prompts as [ChatFeedItem.User] rows): the list of the
- * user's prompts and the previous / next arrows' pill. [PromptsChip] in the agents' chip rows opens them (tap: the
+ * user's prompts and the previous / next arrows' pill. The composer menu opens them (tap: the
  * list, long press: the arrows).
  *
- * Costs nothing until used: the prompts are found only when the sheet opens or the arrows are on screen, from the rows
+ * Costs nothing until used: the prompts are found only when the menu opens or the arrows are on screen, from the rows
  * already in memory. Its state is its own and [PromptNav]'s (ChatScreen's content lambda is at its capture limit).
  */
 @Composable
@@ -201,21 +188,23 @@ fun PromptNavigator(
     arrowsModifier: Modifier
 ) {
     // the rows as they are now, read on a tap (this composable takes every new list, its parts don't)
+    val nav = LocalComposerChoices.current?.prompts ?: return
+    val counter = rememberChatAnchor(listState)
     val latestRows = rememberUpdatedState(rows)
     val hasRows = rows.isNotEmpty()
     val cache = remember(listState) { PromptRows() }
     val scope = rememberCoroutineScope()
     val jumpJob = remember(listState) { arrayOfNulls<Job>(1) }
 
-    // leaving the chat (or a new list for it): its list must not stay held, the sheet and arrows close
-    DisposableEffect(listState) {
+    // leaving the chat (or a new list for it): its list must not stay held, the menu and arrows close
+    DisposableEffect(listState, nav) {
         onDispose {
             PromptJumpHold.release(listState)
-            PromptNav.reset()
+            nav.reset()
         }
     }
     // the Prompts chip shows while the chat has rows (runs only when that changes, after the reset above)
-    LaunchedEffect(listState, hasRows) { PromptNav.available = hasRows }
+    LaunchedEffect(listState, hasRows, nav) { nav.available = hasRows }
 
     val jumpToRow: (Int) -> Unit = remember(listState) {
         { row: Int ->
@@ -232,62 +221,49 @@ fun PromptNavigator(
     }
 
     // the arrows close once the user is back at the end of the chat (after having left it)
-    if (PromptNav.arrowsOn) {
+    if (nav.arrowsOn) {
         LaunchedEffect(listState) {
             snapshotFlow { isAtEnd(listState) }.dropWhile { it }.first { it }
-            PromptNav.arrowsOn = false
+            nav.arrowsOn = false
         }
     }
 
-    if (PromptNav.arrowsOn && hasRows) {
+    if (nav.arrowsOn && hasRows) {
         PromptArrows(
             listState = listState,
             rows = latestRows,
             cache = cache,
             modifier = arrowsModifier,
             onJump = jumpToRow,
-            onOpenList = { PromptNav.listOpen = true },
-            onClose = { PromptNav.arrowsOn = false }
+            anchor = counter,
+            onOpenList = { nav.openList(fromCounter = true) },
+            onClose = { nav.arrowsOn = false }
         )
     }
 
-    if (PromptNav.listOpen) {
-        PromptListSheet(
-            listState = listState,
-            rows = latestRows,
-            cache = cache,
-            onPick = { key ->
-                PromptNav.listOpen = false
-                // found by key in the rows as they are now (a row may have moved while the sheet was open)
+    val count = if (nav.listOpen) remember(listState) { cache.of(rows).size } else 0
+    ComposerDetailMenu(
+        expanded = nav.listOpen, onDismiss = { nav.listOpen = false },
+        title = "${L.chat.promptNav.yourPrompts} · $count", icon = Icons.Filled.FormatListNumbered,
+        kind = ChatMenuKind.Prompts, anchor = counter.takeIf { nav.fromCounter },
+        maxHeight = 108.dp + 64.dp * count.coerceIn(1, 8)
+    ) {
+        val entry = LocalMenuEntry.current
+        val confirm = rememberChatConfirmation()
+        PromptList(listState, latestRows, cache, Modifier.weight(1f)) { key ->
+            if (nav.listOpen && entry?.shown != false && entry?.accepted != true) {
+                entry?.accepted = true
+                nav.listOpen = false
+                // A page may have been prepended since opening. Resolve the key again.
                 val row = latestRows.value.indexOfFirst { it.key == key }
                 if (row >= 0) {
+                    confirm()
                     jumpToRow(row)
-                    PromptNav.arrowsOn = true
+                    nav.arrowsOn = true
                 }
-            },
-            onDismiss = { PromptNav.listOpen = false }
-        )
-    }
-}
-
-/**
- * The Prompts chip in the agents' chip rows (last: rarely used, a swipe away): tap for the list of the user's
- * prompts, long press for the previous / next arrows. Shown while the chat has rows ([PromptNavigator] says so).
- */
-@Composable
-fun PromptsChip() {
-    if (!PromptNav.available) return
-    val haptics = LocalHapticFeedback.current
-    ai.antigem.ui.claude.ControlChip(
-        text = L.chat.promptNav.prompts,
-        icon = Icons.Filled.FormatListNumbered,
-        onClick = { PromptNav.listOpen = true },
-        onLongClickLabel = L.chat.promptNav.showArrows,
-        onLongClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            PromptNav.arrowsOn = true
+            }
         }
-    )
+    }
 }
 
 @Composable
@@ -297,6 +273,7 @@ private fun PromptArrows(
     cache: PromptRows,
     modifier: Modifier,
     onJump: (Int) -> Unit,
+    anchor: ChatAnchor,
     onOpenList: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -306,12 +283,10 @@ private fun PromptArrows(
     }
     val p = position
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp,
-        shadowElevation = 6.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+        modifier = modifier.navigationPillGlass(CircleShape, LocalChatPage.current),
+        shape = CircleShape,
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
             ArrowButton(Icons.Filled.KeyboardArrowUp, L.chat.promptNav.previousPrompt, enabled = p.previousRow >= 0) { onJump(p.previousRow) }
@@ -325,6 +300,7 @@ private fun PromptArrows(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .a11yMinTouchTarget(LocalTalkBackOn.current)
+                    .chatAnchor(anchor, 8.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(role = Role.Button, onClickLabel = L.chat.promptNav.yourPrompts, onClick = onOpenList)
                     .semantics { contentDescription = label }
@@ -361,95 +337,57 @@ private fun ArrowButton(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PromptListSheet(
+private fun PromptList(
     listState: LazyListState,
     rows: State<List<ChatFeedItem>>,
     cache: PromptRows,
-    onPick: (key: String) -> Unit,
-    onDismiss: () -> Unit
+    modifier: Modifier,
+    onPick: (key: String) -> Unit
 ) {
-    // made once when the sheet opens, from the rows in memory (nothing is fetched)
+    // Freeze labels and numbers for this opening. Incoming tokens need no list diff.
     val entries = remember { entriesOf(rows.value) }
     val current = remember {
-        positionOf(cache.of(rows.value), listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset).current
+        positionOf(cache.of(rows.value), listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            .current.coerceAtLeast(1)
     }
-    val olderNotLoaded = remember { olderPromptsNotLoaded() }
-    val sheetList = rememberLazyListState(initialFirstVisibleItemIndex = (current - 3).coerceIn(0, maxOf(0, entries.size - 1)))
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = ai.antigem.ui.components.rememberSheetStateFullUnderTalkBack(),
-        containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    val older = remember { olderPromptsNotLoaded() }
+    val first = (current - 3 + if (older) 1 else 0).coerceAtLeast(0)
+    val colors = MaterialTheme.colorScheme
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        state = rememberLazyListState(initialFirstVisibleItemIndex = first),
+        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 10.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = L.chat.promptNav.yourPrompts,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = entries.size.toString(),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                )
-            }
-            if (olderNotLoaded) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = L.chat.promptNav.olderNotLoaded,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                )
-            }
-            Spacer(Modifier.height(10.dp))
+        if (older) item {
+            Text(L.chat.promptNav.olderNotLoaded, Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                fontSize = 12.sp, lineHeight = 17.sp, color = colors.onSurfaceVariant)
         }
-        LazyColumn(
-            state = sheetList,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp)
-        ) {
-            itemsIndexed(entries, key = { _, e -> e.key }) { _, e ->
-                val isCurrent = e.number == current
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .then(if (isCurrent) Modifier.background(ClaudeTerracotta.copy(alpha = 0.10f)) else Modifier)
-                        .clickable(role = Role.Button) { onPick(e.key) }
-                        .padding(horizontal = 8.dp, vertical = 10.dp)
+        itemsIndexed(entries, key = { _, entry -> entry.key }) { _, entry ->
+            val active = entry.number == current
+            Row(
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(15.dp))
+                    .background(if (active) colors.primary.copy(alpha = .12f) else Color.Transparent)
+                    .semantics(mergeDescendants = true) { selected = active }
+                    .clickable(role = Role.Button) { onPick(entry.key) }
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
+            ) {
+                Box(
+                    Modifier.size(30.dp).background(if (active) colors.primary else colors.onSurface.copy(alpha = .06f), CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = e.number.toString(),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isCurrent) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                        modifier = Modifier.width(32.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = e.text,
-                            fontSize = 14.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (e.time.isNotEmpty()) {
-                            Text(
-                                text = e.time,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
-                        }
+                    Text(entry.number.toString(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(entry.text, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, color = colors.onSurface,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                    if (entry.time.isNotEmpty()) {
+                        Text(entry.time, fontSize = 11.sp, lineHeight = 15.sp, color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 3.dp))
                     }
                 }
             }

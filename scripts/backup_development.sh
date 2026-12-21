@@ -21,7 +21,7 @@ check_repo() {
 
 app_branch=$(git -C "$app" branch --show-current)
 case "$app_branch" in
-    standalone|standalone-dev|antigem-canary) check_repo "$app" "$app_branch" ;;
+    main|main-dev|standalone|standalone-dev|antigem-canary) check_repo "$app" "$app_branch" ;;
     *) fail "Unerwarteter App-Zweig in $app." ;;
 esac
 plugin_branch=$(git -C "$plugins" branch --show-current)

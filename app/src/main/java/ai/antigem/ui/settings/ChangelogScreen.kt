@@ -12,12 +12,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,12 +31,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.antigem.ui.settings.components.SettingsCardRow
+import ai.antigem.ui.settings.components.SettingsDetailRow
+import ai.antigem.ui.settings.components.SettingsList
+import ai.antigem.ui.settings.components.settingsCardColor
 import ai.antigem.BuildConfig
 import ai.antigem.data.changelog.ChangeKind
 import ai.antigem.data.changelog.Changelog
@@ -68,20 +75,20 @@ private fun ChangeKind.icon(): ImageVector = when (this) {
 
 /** Settings → About & Info → What's new: every version, newest first, on a timeline. */
 @Composable
-fun ChangelogScreen(cardBg: Color, cardBorder: BorderStroke) {
+fun ChangelogScreen() {
+    val cardBg = settingsCardColor()
     // Built once from the generated list; the page itself only lays out what is on screen (LazyColumn)
     val versions = remember { Changelog.versions }
     val totalChanges = remember { versions.sumOf { it.lines.size } }
     val firstDate = remember { Changelog.firstDateLabel }
     val since = remember { Changelog.firstMonthLabel }
     // newest three start open; the rest open on tap
-    val expanded = remember { mutableStateMapOf<Int, Boolean>().apply { versions.take(3).forEach { put(it.versionCode, true) } } }
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(versions.take(3).map { it.versionCode }.toIntArray())
+    }
     val railColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp)
-    ) {
+    SettingsList {
         item(key = "hero") {
             HeroCard(versions.size, totalChanges, since, versions.firstOrNull())
             Spacer(Modifier.height(20.dp))
@@ -96,12 +103,14 @@ fun ChangelogScreen(cardBg: Color, cardBorder: BorderStroke) {
             item(key = version.versionCode) {
                 VersionNode(
                     version = version,
-                    expanded = expanded[version.versionCode] == true,
-                    onToggle = { expanded[version.versionCode] = expanded[version.versionCode] != true },
+                    expanded = version.versionCode in expanded,
+                    onToggle = {
+                        val code = version.versionCode
+                        expanded = if (code in expanded) expanded.filterNot { it == code }.toIntArray() else expanded + code
+                    },
                     isFirst = index == 0 && month == null,
                     railColor = railColor,
-                    cardBg = cardBg,
-                    cardBorder = cardBorder
+                    cardBg = cardBg
                 )
             }
         }
@@ -109,57 +118,72 @@ fun ChangelogScreen(cardBg: Color, cardBorder: BorderStroke) {
     }
 }
 
+/** The release artwork sits within the shared card, including on pure-black themes. */
 @Composable
-private fun HeroCard(releases: Int, changes: Int, since: String?, latest: ChangelogVersion?) {
+private fun ReleaseCard(content: @Composable ColumnScope.() -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
-    val upToDate = latest == null || latest.versionCode <= BuildConfig.VERSION_CODE
-    Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(primary.copy(alpha = 0.22f), AppColors.accentAlt.copy(alpha = 0.14f), AppColors.accentTeal.copy(alpha = 0.10f))
-                )
-            )
-            .border(1.dp, primary.copy(alpha = 0.22f), RoundedCornerShape(22.dp))
-            .padding(20.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(46.dp).clip(RoundedCornerShape(14.dp))
-                        .background(Brush.linearGradient(listOf(primary, AppColors.accentAlt))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Outlined.NewReleases, null, tint = Color.White, modifier = Modifier.size(26.dp))
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(L.settings.changelog.whatsNew, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (upToDate) L.settings.changelog.youreOnVVersionNameThe(BuildConfig.VERSION_NAME) else L.settings.changelog.youreOnVVersionName(BuildConfig.VERSION_NAME),
-                        fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HeroStat("$releases", if (releases == 1) "release" else "releases", Modifier.weight(1f))
-                HeroStat("$changes", if (changes == 1) "change" else "changes", Modifier.weight(1f))
-                HeroStat(since ?: "—", L.settings.changelog.firstRelease, Modifier.weight(1f))
-            }
-        }
+    val teal = AppColors.accentTeal
+    val gradient = Brush.linearGradient(listOf(
+        primary.copy(alpha = .23f), AppColors.accentAlt.copy(alpha = .16f), teal.copy(alpha = .14f)
+    ))
+    SettingsCardRow {
+        Column(
+            Modifier.fillMaxWidth().background(gradient).drawBehind {
+                val edge = if (layoutDirection == LayoutDirection.Ltr) size.width else 0f
+                val center = Offset(edge, 0f)
+                drawCircle(teal.copy(alpha = .12f), 68.dp.toPx(), center)
+                drawCircle(teal.copy(alpha = .16f), 82.dp.toPx(), center, style = Stroke(1.dp.toPx()))
+            }.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp), content = content
+        )
     }
 }
 
 @Composable
-private fun HeroStat(value: String, label: String, modifier: Modifier) {
-    Column(
-        modifier.clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
-            .padding(vertical = 10.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(value, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+private fun HeroCard(releases: Int, changes: Int, since: String?, latest: ChangelogVersion?) {
+    val scheme = MaterialTheme.colorScheme
+    val upToDate = latest == null || latest.versionCode <= BuildConfig.VERSION_CODE
+    ReleaseCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Outlined.NewReleases, null, tint = scheme.primary, modifier = Modifier.size(24.dp))
+            Column(Modifier.weight(1f)) {
+                Text(L.settings.changelog.whatsNew, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (upToDate) L.settings.changelog.youreOnVVersionNameThe(BuildConfig.VERSION_NAME)
+                    else L.settings.changelog.youreOnVVersionName(BuildConfig.VERSION_NAME),
+                    fontSize = 12.5.sp, lineHeight = 18.sp, color = scheme.onSurfaceVariant
+                )
+            }
+        }
+        val stats = listOf(
+            L.settings.systemPages.releases to releases.toString(),
+            L.settings.systemPages.changes to changes.toString(),
+            L.settings.changelog.firstRelease to (since ?: "—")
+        )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val panel = Modifier.clip(RoundedCornerShape(12.dp)).background(scheme.surface.copy(alpha = .66f))
+            if (maxWidth < 264.dp * LocalDensity.current.fontScale) {
+                Column(panel.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    stats.forEach { (label, value) -> SettingsDetailRow(label, value) }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    stats.forEach { (label, value) ->
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().then(panel).semantics(mergeDescendants = true) {}
+                                .padding(horizontal = 4.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(value, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.sp, textAlign = TextAlign.Center)
+                            Text(label, fontSize = 11.5.sp, lineHeight = 16.sp,
+                                color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -197,14 +221,13 @@ private fun VersionNode(
     onToggle: () -> Unit,
     isFirst: Boolean,
     railColor: Color,
-    cardBg: Color,
-    cardBorder: BorderStroke
+    cardBg: Color
 ) {
     Row(Modifier.fillMaxWidth().rail(railColor, from = if (isFirst) DotY else null)) {
         Box(Modifier.width(RailWidth)) {
             TimelineDot(version, Modifier.padding(start = RailX - 8.dp, top = DotY - 8.dp))
         }
-        VersionCard(version, expanded, onToggle, cardBg, cardBorder, Modifier.weight(1f).padding(bottom = 14.dp))
+        VersionCard(version, expanded, onToggle, cardBg, Modifier.weight(1f).padding(bottom = 14.dp))
     }
 }
 
@@ -213,8 +236,10 @@ private fun VersionNode(
 private fun TimelineDot(version: ChangelogVersion, modifier: Modifier) {
     val primary = MaterialTheme.colorScheme.primary
     val surface = MaterialTheme.colorScheme.surface
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val motion = remember(context) { !animationsOff(context) }
     Box(modifier.size(16.dp), contentAlignment = Alignment.Center) {
-        if (version.isLatest) {
+        if (version.isLatest && motion && setupForeground()) {
             val pulse = rememberInfiniteTransition(label = "latestPulse")
             val scale by pulse.animateFloat(1f, 2.1f, infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Restart), label = "scale")
             val alpha by pulse.animateFloat(0.45f, 0f, infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Restart), label = "alpha")
@@ -243,15 +268,12 @@ private fun VersionCard(
     expanded: Boolean,
     onToggle: () -> Unit,
     cardBg: Color,
-    cardBorder: BorderStroke,
     modifier: Modifier
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val border = if (version.isLatest) BorderStroke(1.2.dp, Brush.linearGradient(listOf(primary.copy(alpha = 0.7f), AppColors.accentAlt.copy(alpha = 0.5f))))
-    else cardBorder
     val chevron by animateFloatAsState(if (expanded) 180f else 0f, tween(220), label = "chevron")
 
-    Surface(modifier = modifier, shape = RoundedCornerShape(16.dp), color = cardBg, border = border) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(16.dp), color = cardBg) {
         Column(Modifier.clickable(onClick = onToggle).padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("v${version.versionName}", fontSize = 16.5.sp, fontWeight = FontWeight.Bold)
@@ -359,39 +381,3 @@ private fun OriginMarker(firstDate: String?, railColor: Color) {
     }
 }
 
-/** The About page's entry to the changelog: this version's first changes and a link to every version. */
-@Composable
-internal fun WhatsNewCard(cardBg: Color, cardBorder: BorderStroke, onClick: () -> Unit) {
-    val versions = remember { Changelog.versions }
-    val current = remember { versions.firstOrNull { it.isInstalled } ?: versions.firstOrNull() } ?: return
-    val primary = MaterialTheme.colorScheme.primary
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = cardBg,
-        border = BorderStroke(1.dp, Brush.linearGradient(listOf(primary.copy(alpha = 0.55f), AppColors.accentAlt.copy(alpha = 0.35f)))),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.clickable(onClick = onClick).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
-                        .background(Brush.linearGradient(listOf(primary, AppColors.accentAlt))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Outlined.NewReleases, null, tint = Color.White, modifier = Modifier.size(19.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(L.settings.changelog.whatsNewInVVersionname(current.versionName), fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                    current.dateLabel?.let { Text(it, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-                Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            current.lines.take(2).forEach { line -> ChangeRow(line.text, line.kind) }
-            Text(
-                L.settings.changelog.seeAllVersionscountVersions(versions.size),
-                fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = primary
-            )
-        }
-    }
-}

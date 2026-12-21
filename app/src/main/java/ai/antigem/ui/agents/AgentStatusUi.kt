@@ -1,5 +1,6 @@
 package ai.antigem.ui.agents
 
+import ai.antigem.ui.components.AppDropdownMenu
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -26,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -98,7 +98,11 @@ fun agyStatusEntry(
     onRestartServer: () -> Unit,
     /** The hub could not start because agy is not installed (see [agyNotInstalled]). */
     notInstalled: Boolean = false,
-    onInstall: () -> Unit = {}
+    onInstall: () -> Unit = {},
+    customProvider: Boolean = false,
+    onProvider: () -> Unit = {},
+    remoteDisconnected: Boolean = false,
+    reconnectGrace: Boolean = false
 ): AgentStatusEntry {
     val status = state.status
     fun entry(label: String, color: Color = status.dotColor, detail: String? = null, action: AgentStatusAction? = null, pending: Boolean = false) =
@@ -107,7 +111,17 @@ fun agyStatusEntry(
         serverRestarting -> entry(L.common.restarting, SystemStatus.STARTING.dotColor, L.agents.agentStatusUi.theLocalServerIsRestarting, pending = true)
         // like Claude Code, OpenCode and Codex: an Install button, not the hub's "agy is not installed at <path>…"
         notInstalled -> entry(L.common.notInstalled, detail = L.agents.agentStatusUi.antigravityAgyIsNotInstalledYet, action = AgentStatusAction(L.common.install, onInstall))
-        isAuthBusy -> entry(L.agents.agentStatusUi.signingIn, SystemStatus.ACQUIRING_CSRF.dotColor, L.agents.agentStatusUi.finishSigningInWithGoogleIn, AgentStatusAction(L.common.check, onCheckAuth), pending = true)
+        customProvider && status == SystemStatus.READY -> entry(L.common.ready, detail = L.agyProvider.active)
+        customProvider && status == SystemStatus.CHECKING_AUTH -> entry(L.common.checking, pending = true)
+        customProvider && (status == SystemStatus.UNAUTHENTICATED || status == SystemStatus.ERROR) ->
+            entry(L.agents.agentStatusUi.error, detail = L.agyProvider.failed, action = AgentStatusAction(L.agyProvider.title, onProvider))
+        !customProvider && isAuthBusy -> entry(L.agents.agentStatusUi.signingIn, SystemStatus.ACQUIRING_CSRF.dotColor, L.agents.agentStatusUi.finishSigningInWithGoogleIn, AgentStatusAction(L.common.check, onCheckAuth), pending = true)
+        remoteDisconnected -> entry(
+            L.agents.agentStatusUi.offline,
+            detail = if (reconnectGrace) L.chat.screen.reconnectingToAntigravity else L.chat.screen.antigravityDisconnected,
+            action = if (reconnectGrace) AgentStatusAction(L.common.retry, onRetry)
+                else AgentStatusAction(L.common.start, onRestartServer)
+        )
         status == SystemStatus.OFFLINE && inStartupGrace -> entry(L.common.starting, SystemStatus.STARTING.dotColor, L.agents.agentStatusUi.startingTheLocalServer, pending = true)
         status == SystemStatus.OFFLINE && state is SystemConnectionState.Connected -> entry(
             L.agents.agentStatusUi.offline,
@@ -214,7 +228,7 @@ fun openCodeStatusEntry(
     )
     return when (state) {
         OpenCodeState.CHECKING -> entry(L.agents.agentStatusUi.startingWaitingForTheServer)
-        OpenCodeState.READY -> entry(listOfNotNull(status?.version?.let { "OpenCode $it" }, if (status?.running == true) "running" else L.agents.agentStatusUi.startsWithTheFirstMessage).joinToString(" · "))
+        OpenCodeState.READY -> entry(listOfNotNull(status?.version?.let { "OpenCode $it" }, if (status?.running == true) L.common.running else L.agents.agentStatusUi.startsWithTheFirstMessage).joinToString(" · "))
         OpenCodeState.NOT_INSTALLED -> entry(L.agents.agentStatusUi.opencodeIsNotInstalledYetThe, AgentStatusAction(L.common.install, onSetup))
         OpenCodeState.DISABLED -> entry(L.agents.agentStatusUi.theServerWasStartedWithOpencode, AgentStatusAction(L.common.restart, onRestartServer))
         OpenCodeState.OUTDATED -> entry(L.agents.agentStatusUi.thisServerHasNoOpencodeSupport, AgentStatusAction(L.common.restart, onRestartServer))
@@ -312,42 +326,6 @@ fun claudePlanLabel(raw: String): String = when (raw.lowercase()) {
     "team" -> L.agents.agentStatusUi.team
     "enterprise" -> L.agents.agentStatusUi.enterprise
     else -> raw.replaceFirstChar { it.uppercase() }
-}
-
-/**
- * Connection dot for one or two agents. With two different states the upper half is [top] (Antigravity) and the
- * lower half [bottom] (Claude Code); the same state (or one agent) draws one solid dot.
- */
-@Composable
-fun AgentStatusDot(top: Color, bottom: Color?, modifier: Modifier = Modifier, size: Dp = 11.dp, pulsing: Boolean = false) =
-    AgentStatusDot(listOfNotNull(top, bottom), modifier, size, pulsing)
-
-/**
- * Connection dot for up to three agents, one slice each in the order given (Antigravity, Claude Code, OpenCode):
- * one agent is a solid dot, two are an upper and a lower half, three are thirds (top, lower right, lower left).
- * Agents in the same state draw one solid dot.
- */
-@Composable
-fun AgentStatusDot(colors: List<Color>, modifier: Modifier = Modifier, size: Dp = 11.dp, pulsing: Boolean = false) {
-    val alpha = if (pulsing) {
-        val transition = rememberInfiniteTransition(label = "agent_dot")
-        transition.animateFloat(1f, 0.4f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "agent_dot_alpha").value
-    } else 1f
-    val slices = colors.ifEmpty { listOf(SystemStatus.OFFLINE.dotColor) }
-    Canvas(modifier.size(size).graphicsLayer { this.alpha = alpha }) {
-        when {
-            slices.distinct().size == 1 -> drawCircle(slices.first())
-            slices.size == 2 -> {
-                drawArc(slices[0], startAngle = 180f, sweepAngle = 180f, useCenter = true)
-                drawArc(slices[1], startAngle = 0f, sweepAngle = 180f, useCenter = true)
-            }
-            else -> {
-                // the first slice is centred on top (-90°), then clockwise
-                val sweep = 360f / slices.size
-                slices.forEachIndexed { i, c -> drawArc(c, startAngle = -90f - sweep / 2 + i * sweep, sweepAngle = sweep, useCenter = true) }
-            }
-        }
-    }
 }
 
 /** Agent logo on a tinted circle with an optional status badge. */
@@ -490,7 +468,7 @@ fun AgentStatusMenu(
     onOpenServerLogs: () -> Unit,
     onRestartServer: (() -> Unit)? = null
 ) {
-    DropdownMenu(
+    AppDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(16.dp),

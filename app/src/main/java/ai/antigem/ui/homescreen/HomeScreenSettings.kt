@@ -1,5 +1,6 @@
 package ai.antigem.ui.homescreen
 
+import ai.antigem.ui.components.AppDropdownMenu
 import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -99,7 +99,9 @@ import ai.antigem.ui.settings.search.searchableSetting
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
+internal fun HomeScreenSettingsCard(
+    section: SettingsSection, open: (SettingsSection) -> Unit, modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     remember { HomePrefs.init(context); HomeSnapshot.load(context) }
     val snap by HomeSnapshot.state.collectAsState()
@@ -110,11 +112,11 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
     val opacity by HomePrefs.opacity.collectAsState()
     val hideTitles by HomePrefs.hideTitles.collectAsState()
     val scriptsTick by HomeScripts.changes.collectAsState()
-    val scriptList = remember(scriptsTick) { HomeScripts.listing(context) }
-    val scripts = scriptList.scripts
+    val needsScripts = section == SettingsSection.HOME_SCRIPTS || section == SettingsSection.HOME_MENU
+    val listing = remember(scriptsTick, needsScripts) { if (needsScripts) HomeScripts.listing(context) else null }
     // the Ubuntu chroot's ~/.shortcuts is read through root: once when the page opens, then with ⟳
     var readingScripts by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    if (needsScripts) LaunchedEffect(Unit) {
         if (HomeScripts.chrootInstall(context) != null) {
             readingScripts = true
             HomeScripts.refresh(context)
@@ -123,12 +125,12 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
     }
     var addingScript by remember { mutableStateOf(false) }
     // how many of each widget are placed: counted again whenever this page comes back
-    var counts by remember { mutableStateOf(WidgetKind.entries.associateWith { HomeWidgets.count(context, it) }) }
+    var counts by remember { mutableStateOf(WidgetKind.entries.associateWith { if (section == SettingsSection.HOME_WIDGETS) HomeWidgets.count(context, it) else 0 }) }
     val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner) {
+    if (section == SettingsSection.HOME_WIDGETS || needsScripts) DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_RESUME) {
-                counts = WidgetKind.entries.associateWith { HomeWidgets.count(context, it) }
+                counts = WidgetKind.entries.associateWith { if (section == SettingsSection.HOME_WIDGETS) HomeWidgets.count(context, it) else 0 }
                 HomeScripts.touch()
             }
         }
@@ -139,10 +141,41 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
     var pickingChat by remember { mutableStateOf(false) }
     var askNewKey by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val canPinWidgets = HomeWidgets.canPin(context)
+    val canPinWidgets = section == SettingsSection.HOME_WIDGETS && HomeWidgets.canPin(context)
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.widgets, hint = L.homescreen.settings.liveAntigemOnYourHomeScreen, keywords = "launcher add pin live") {
+        if (section == SettingsSection.HOME_WIDGETS || section == SettingsSection.HOME_LOOK) {
+            val palette = if (Build.VERSION.SDK_INT >= 31 && colors == HomePrefs.COLORS_WALLPAPER) {
+                if (androidx.compose.foundation.isSystemInDarkTheme()) androidx.compose.material3.dynamicDarkColorScheme(context)
+                else androidx.compose.material3.dynamicLightColorScheme(context)
+            } else MaterialTheme.colorScheme
+            Surface(shape = RoundedCornerShape(22.dp), color = palette.primaryContainer) {
+                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = palette.surface.copy(alpha = opacity / 100f)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(L.common.chat, color = palette.primary, style = MaterialTheme.typography.titleSmall)
+                            listOf(L.settings.personal.sampleTitle, L.settings.personal.sampleOther).forEach {
+                                Text(if (hideTitles) L.common.chat else it, color = palette.onSurface)
+                            }
+                        }
+                    }
+                }
+            }
+            if (section == SettingsSection.HOME_WIDGETS) ai.antigem.ui.settings.home.DirectoryLinks(
+                SettingsSection.HOME_LOOK to Icons.Outlined.Palette, open = open)
+        }
+        if (section == SettingsSection.HOME_MENU || section == SettingsSection.HOME_CHATS) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ai.antigem.ui.components.AppIconImage(contentDescription = null, modifier = Modifier.size(44.dp))
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(L.settings.eta.empty)
+                        if (recentOn || section == SettingsSection.HOME_CHATS) Text(L.settings.personal.sampleTitle)
+                    }
+                }
+            }
+        }
+        if (section == SettingsSection.HOME_WIDGETS) SearchableSetting(SettingsSection.HOME_WIDGETS, L.homescreen.settings.widgets, hint = L.homescreen.settings.liveAntigemOnYourHomeScreen, keywords = "launcher add pin live") {
             Section(Icons.Outlined.Widgets, L.homescreen.settings.widgets) {
                 Hint(L.homescreen.settings.liveAntigemOnYourHomeScreen)
                 Spacer(Modifier.height(8.dp))
@@ -180,7 +213,7 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
             }
         }
 
-        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.shortcuts, hint = L.homescreen.settings.anIconThatOpensOneThing, keywords = "launcher icon pin quick") {
+        if (section == SettingsSection.HOME_CHATS) SearchableSetting(SettingsSection.HOME_CHATS, L.homescreen.settings.shortcuts, hint = L.homescreen.settings.anIconThatOpensOneThing, keywords = "launcher icon pin quick") {
             Section(Icons.Outlined.AppShortcut, L.homescreen.settings.shortcuts) {
                 Hint(L.homescreen.settings.anIconThatOpensOneThing)
                 Spacer(Modifier.height(10.dp))
@@ -199,7 +232,7 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
             }
         }
 
-        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.aChatOnTheHomeScreen, hint = L.homescreen.settings.anIconThatOpensOneChat, keywords = "pin shortcut icon conversation") {
+        if (section == SettingsSection.HOME_CHATS) SearchableSetting(SettingsSection.HOME_CHATS, L.homescreen.settings.aChatOnTheHomeScreen, hint = L.homescreen.settings.anIconThatOpensOneChat, keywords = "pin shortcut icon conversation") {
             Section(Icons.AutoMirrored.Outlined.Chat, L.homescreen.settings.aChatOnTheHomeScreen) {
                 Hint(
                     L.homescreen.settings.anIconThatOpensOneChat
@@ -211,12 +244,12 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
             }
         }
 
-        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.appIconMenu, keywords = "long press launcher shortcuts") {
+        if (section == SettingsSection.HOME_MENU) SearchableSetting(SettingsSection.HOME_MENU, L.homescreen.settings.appIconMenu, keywords = "long press launcher shortcuts") {
             Section(Icons.Outlined.TouchApp, L.homescreen.settings.appIconMenu) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.searchableSetting(
-                        SettingsSection.HOME_SCREEN, L.homescreen.settings.newestChats, hint = L.homescreen.settings.longPressTheAntigemIconYour, keywords = "recent app icon menu"
+                        SettingsSection.HOME_MENU, L.homescreen.settings.newestChats, hint = L.homescreen.settings.longPressTheAntigemIconYour, keywords = "recent app icon menu"
                     ).toggleRowSemantics(recentOn, { HomePrefs.setRecentInMenu(it) })
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -228,8 +261,32 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
             }
         }
 
-        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.scriptsShortcuts, hint = L.homescreen.settings.likeTermuxWidgetFilesInShortcuts, keywords = "termux widget bash tasks") {
+        if (section == SettingsSection.HOME_MENU && Build.VERSION.SDK_INT >= 25) {
+            val pinned by HomePrefs.menuScripts.collectAsState()
+            val capacity by androidx.compose.runtime.produceState<Int?>(null, context, scriptsTick) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val dynamic = androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(context)
+                        HomeShortcuts.menuScriptCapacity(context, dynamic)
+                    }.getOrNull()
+                }
+            }
+            val selected = listing?.scripts.orEmpty().filter { HomeShortcuts.scriptShortcutId(it) in pinned }
+            if (listing?.read == true && listing.error == null) {
+                capacity?.let { Hint(L.settings.personal.slots((it - selected.size).coerceAtLeast(0))) }
+            }
+            selected.forEach { script ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(script.label, Modifier.weight(1f))
+                    TextButton({ HomeShortcuts.setInMenu(context, script, false) }) { Text(L.common.remove) }
+                }
+            }
+            ai.antigem.ui.settings.home.DirectoryLinks(SettingsSection.HOME_SCRIPTS to Icons.Outlined.Terminal, open = open)
+        }
+        if (section == SettingsSection.HOME_SCRIPTS && listing != null) SearchableSetting(SettingsSection.HOME_SCRIPTS, L.homescreen.settings.scriptsShortcuts, hint = L.homescreen.settings.likeTermuxWidgetFilesInShortcuts, keywords = "termux widget bash tasks") {
             Section(Icons.Outlined.Terminal, L.homescreen.settings.scriptsShortcuts) {
+                val scriptList = listing
+                val scripts = scriptList.scripts
                 Hint(L.homescreen.settings.likeTermuxWidgetFilesInShortcuts)
                 if (scriptList.chroot) {
                     Spacer(Modifier.height(4.dp))
@@ -310,7 +367,7 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
                                 IconButton(onClick = { moreOpen = true }) {
                                     Icon(Icons.Outlined.MoreVert, L.homescreen.settings.moreForName(s.label))
                                 }
-                                DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                                AppDropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
                                     if (hasIconMenu) {
                                         DropdownMenuItem(
                                             text = { Text(L.homescreen.settings.inAppIconMenu) },
@@ -353,7 +410,7 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (scriptList.hasFolder) {
-                            OutlinedButton(onClick = { addingScript = true }) { Text(L.homescreen.settings.addAScript) }
+                            OutlinedButton(onClick = { addingScript = true }, modifier = Modifier.searchableSetting(SettingsSection.HOME_SCRIPTS, L.homescreen.settings.addAScript)) { Text(L.homescreen.settings.addAScript) }
                             Spacer(Modifier.width(4.dp))
                         }
                         IconButton(onClick = {
@@ -374,10 +431,10 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
             }
         }
 
-        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.widgetLook, keywords = "colors background opacity glass") {
+        if (section == SettingsSection.HOME_LOOK) SearchableSetting(SettingsSection.HOME_LOOK, L.homescreen.settings.widgetLook, keywords = "colors background opacity glass") {
             Section(Icons.Outlined.Palette, L.homescreen.settings.widgetLook) {
-                Text(L.homescreen.settings.colors, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(L.homescreen.settings.colors, modifier = Modifier.searchableSetting(SettingsSection.HOME_LOOK, L.homescreen.settings.colors), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = colors == HomePrefs.COLORS_APP, onClick = { HomePrefs.setColors(HomePrefs.COLORS_APP); HomeWidgets.refreshAll(context) },
                         label = { Text(L.homescreen.settings.antigemTheme) })
                     if (Build.VERSION.SDK_INT >= 31) {
@@ -386,8 +443,8 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(L.homescreen.settings.background, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(L.homescreen.settings.background, modifier = Modifier.searchableSetting(SettingsSection.HOME_LOOK, L.homescreen.settings.background), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(100 to L.homescreen.settings.solid, 85 to L.homescreen.settings.glass, 60 to L.common.clear).forEach { (v, label) ->
                         FilterChip(selected = opacity == v, onClick = { HomePrefs.setOpacity(v); HomeWidgets.refreshAll(context) }, label = { Text(label) })
                     }
@@ -396,7 +453,7 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.searchableSetting(
-                        SettingsSection.HOME_SCREEN, L.homescreen.settings.hideChatNames, hint = L.homescreen.settings.widgetsShowClaudeCodeChatAnd, keywords = "privacy titles widget"
+                        SettingsSection.HOME_LOOK, L.homescreen.settings.hideChatNames, hint = L.homescreen.settings.widgetsShowClaudeCodeChatAnd, keywords = "privacy titles widget"
                     ).toggleRowSemantics(hideTitles, { HomePrefs.setHideTitles(it); HomeWidgets.refreshAll(context) })
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -408,11 +465,12 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
             }
         }
 
-        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.linkKey, hint = L.homescreen.settings.shortcutsAndWidgetsCarryAKey, keywords = "security new reset leaked") {
+        if (section == SettingsSection.HOME_SECURITY) SearchableSetting(SettingsSection.HOME_SECURITY, L.homescreen.settings.linkKey, hint = L.homescreen.settings.shortcutsAndWidgetsCarryAKey, keywords = "security new reset leaked") {
             Section(Icons.Outlined.Key, L.homescreen.settings.linkKey) {
                 Hint(L.homescreen.settings.shortcutsAndWidgetsCarryAKey)
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { askNewKey = true }) { Text(L.homescreen.settings.newKey) }
+                OutlinedButton(onClick = { askNewKey = true },
+                    modifier = Modifier.searchableSetting(SettingsSection.HOME_SECURITY, L.homescreen.settings.newKey)) { Text(L.homescreen.settings.newKey) }
             }
         }
     }

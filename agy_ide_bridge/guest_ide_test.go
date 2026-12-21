@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -51,7 +52,8 @@ func TestGuestIDEPrivateSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := func(path, body, key string, status int, contains string) {
+	request := func(path, body, key string, status int, contains string) []byte {
+		t.Helper()
 		t.Helper()
 		method := "GET"
 		if body != "" {
@@ -66,14 +68,14 @@ func TestGuestIDEPrivateSession(t *testing.T) {
 		}
 		resp, err := conn.RoundTrip(req)
 		if err != nil {
-			t.Error(err)
-			return
+			t.Fatal(err)
 		}
 		defer resp.Body.Close()
 		data, err := io.ReadAll(resp.Body)
 		if err != nil || resp.StatusCode != status || !bytes.Contains(data, []byte(contains)) || bytes.Contains(data, []byte(secret)) {
 			t.Errorf("wrong response for %s: %d (%v)", path, resp.StatusCode, err)
 		}
+		return data
 	}
 	request("/api/health", "", "", 401, "")
 	request("/api/projects", "", strings.Repeat("0", 64), 401, "")
@@ -96,6 +98,46 @@ func TestGuestIDEPrivateSession(t *testing.T) {
 	request("/api/file/save", "{\"path\":\"demo/test.txt\",\"expectedHash\":\"NEW\",\"content\":\"first\"}", secret, 200, "hash")
 	request("/api/file/save", "{\"path\":\"demo/test.txt\",\"expectedHash\":\"NEW\",\"content\":\"later\"}", secret, 409, "conflict")
 	request("/api/file/read?path=demo/test.txt", "", secret, 200, "first")
+	// Exercise V3's search and replacement on the private guest connection, including
+	// the stale-preview guard. A matching file in a sibling project must be untouched.
+	sibling := filepath.Join(root, "test.txt")
+	if err := os.WriteFile(sibling, []byte("first"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(root, "demo")
+	query, err := json.Marshal(map[string]string{"root": project, "query": "first", "replacement": "second"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const search = "/api/search/project"
+	const replace = "/api/search/project/replace"
+	request(search, string(query), "", 401, "")
+	data := request(search, string(query), secret, 200, "test.txt")
+	var preview struct {
+		Files []map[string]any
+	}
+	if err := json.Unmarshal(data, &preview); err != nil || len(preview.Files) != 1 {
+		t.Fatalf("guest preview: %v, %d files", err, len(preview.Files))
+	}
+	file := preview.Files[0]
+	file["root"] = project
+	file["replacement"] = "second"
+	payload, err := json.Marshal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request(replace, string(payload), "", 401, "")
+	request(replace, string(payload), secret, 200, "hash")
+	request(replace, string(payload), secret, 200, "hash") // Retrying the applied edit is idempotent.
+	request("/api/file/read?path=demo/test.txt", "", secret, 200, "second")
+	if err := os.WriteFile(filepath.Join(project, "test.txt"), []byte("newer edit"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	request(replace, string(payload), secret, 409, "")
+	request("/api/file/read?path=demo/test.txt", "", secret, 200, "newer edit")
+	if got, err := os.ReadFile(sibling); err != nil || string(got) != "first" {
+		t.Fatal("replacement affected a sibling project")
+	}
 	for _, path := range []string{"/api/term/list", "/api/shutdown", "/api/mcp/config", "/api/auth/start-login"} {
 		request(path, "", secret, 404, "")
 	}

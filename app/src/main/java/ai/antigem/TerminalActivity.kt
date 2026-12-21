@@ -18,6 +18,7 @@ class TerminalActivity : SafeComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (redirectToAlphaPreview()) return
         enableEdgeToEdge()
         showTermuxIconInRecents()
         ai.antigem.data.service.AntiGemService.start(this, fromForeground = true)

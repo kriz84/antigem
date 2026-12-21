@@ -301,7 +301,7 @@ object PcConnect {
             }
             override fun onDiscoveryStarted(serviceType: String) { trySend(emptyList()) }
             override fun onDiscoveryStopped(serviceType: String) {}
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) { close(IllegalStateException("Searching the Wi-Fi failed ($errorCode)")) }
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) { close(IllegalStateException(L.settings.connections.wifi(errorCode))) }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
         }
         nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
@@ -320,9 +320,9 @@ object PcConnect {
 
     // ------------------------------------------------------------------------------------------------ pairing
 
-    class PairingException(message: String) : Exception(message)
+    class PairingException(message: String, val saved: PairedPc? = null) : Exception(message)
 
-    /** What pairing reports along the way ("Checking the code…"). */
+    /** What pairing reports along the way (L.settings.connections.pcCheck). */
     fun interface Progress { fun step(text: String) }
 
     /**
@@ -331,29 +331,29 @@ object PcConnect {
      */
     suspend fun pair(address: String, port: Int, code: String, progress: Progress = Progress {}): PairedPc = withContext(Dispatchers.IO) {
         val digits = code.filter { it.isDigit() }
-        if (digits.length != 6) throw PairingException("Enter the 6-digit code shown on the PC.")
+        if (digits.length != 6) throw PairingException(L.settings.connections.pcCode)
         val base = "http://${if (address.contains(':')) "[$address]" else address}:$port"
-        progress.step("Preparing this phone's key…")
+        progress.step(L.settings.connections.pcKeys)
         val (_, publicKey) = clientKey()
         val phoneId = phoneId()
         val phoneName = phoneName()
 
-        progress.step("Checking the code…")
+        progress.step(L.settings.connections.pcCheck)
         val side = PcPairingCrypto.PhoneSide(digits, phoneId)
         val start = postJson("$base/antigem/pair/start", JSONObject()
             .put("v", 1).put("phoneId", phoneId).put("phoneName", phoneName).put("x", side.xHex))
-        val session = start.optString("session").ifBlank { throw PairingException("The PC answered something unexpected. Update AntiGem in VS Code.") }
+        val session = start.optString("session").ifBlank { throw PairingException(L.settings.connections.pcVersion) }
         val keys = try {
             side.finish(start.getString("y"))
         } catch (e: Exception) {
-            throw PairingException("The PC answered something unexpected. Update AntiGem in VS Code.")
+            throw PairingException(L.settings.connections.pcVersion)
         }
         val pcConfirm = runCatching { PcPairingCrypto.fromHex(start.getString("confirm")) }.getOrNull()
         if (pcConfirm == null || !PcPairingCrypto.same(pcConfirm, keys.pcConfirm)) {
-            throw PairingException("Wrong code. Check the 6 digits on the PC (a new code appears after 3 wrong tries).")
+            throw PairingException(L.settings.connections.wrong)
         }
 
-        progress.step("Exchanging keys… (on a Windows PC: approve the admin prompt there)")
+        progress.step(L.settings.connections.exchange)
         // "app": which AntiGem paired (release ai.antigem, debug ai.antidev can both be on one phone): the PC lists them apart
         val box = PcPairingCrypto.seal(keys.phoneToPc, JSONObject()
             .put("phoneId", phoneId).put("phoneName", phoneName).put("publicKey", publicKey)
@@ -366,16 +366,16 @@ object PcConnect {
         val info = try {
             JSONObject(String(PcPairingCrypto.open(keys.pcToPhone, done.getString("box")), Charsets.UTF_8))
         } catch (e: Exception) {
-            throw PairingException("The PC's answer could not be verified. Try again with a new code.")
+            throw PairingException(L.settings.connections.unverified)
         }
 
         val hostKeys = info.optJSONArray("hostKeys")?.let { a ->
             (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { HostKeyEntry(it.optString("type"), it.optString("key")) } }
         }.orEmpty().filter { it.type.isNotBlank() && it.key.isNotBlank() }
-        val chosen = chooseHostKey(hostKeys) ?: throw PairingException("The PC's SSH server sent no key this app can use.")
+        val chosen = chooseHostKey(hostKeys) ?: throw PairingException(L.settings.connections.keyMissing)
         val reported = info.optJSONArray("addresses")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
         val now = System.currentTimeMillis()
-        val pcId = info.optString("pcId").ifBlank { throw PairingException("The PC's answer is incomplete. Update AntiGem in VS Code.") }
+        val pcId = info.optString("pcId").ifBlank { throw PairingException(L.settings.connections.pcVersion) }
         val pc = PairedPc(
             id = pcId,
             name = info.optString("pcName").ifBlank { "PC" },
@@ -383,7 +383,7 @@ object PcConnect {
             addresses = (listOf(address) + reported).distinct(),
             lastAddress = address,
             sshPort = info.optInt("sshPort", 22),
-            user = info.optString("user").ifBlank { throw PairingException("The PC did not say which user to log in as.") },
+            user = info.optString("user").ifBlank { throw PairingException(L.settings.connections.noUser) },
             bridgePort = info.optInt("bridgePort", 1244),
             hubPort = info.optInt("hubPort", 1245),
             hostKeyType = chosen.type,
@@ -396,9 +396,9 @@ object PcConnect {
         pc.orderedAddresses().forEach { SshSessionFactory.pinHostKey(it, pc.sshPort, pc.hostKey) }
         writePcs(_pcs.value.filterNot { it.id == pc.id } + pc)
 
-        progress.step("Testing the connection…")
+        progress.step(L.settings.connections.testing)
         testConnection(pc)?.let { problem ->
-            throw PairingException("Paired, but the SSH login to the PC failed: $problem")
+            throw PairingException(L.settings.connections.pcSaved(problem), pc)
         }
         pc
     }
@@ -406,7 +406,7 @@ object PcConnect {
     /** Logs in with this phone's key and reads the bridge token. Null when it works, else the reason. */
     suspend fun testConnection(pc: PairedPc): String? = withContext(Dispatchers.IO) {
         val (privateKey, _) = clientKey()
-        val address = reachableAddress(pc) ?: return@withContext "${pc.lastAddress}:${pc.sshPort} cannot be reached (same Wi-Fi? SSH server on?)"
+        val address = reachableAddress(pc) ?: return@withContext L.settings.connections.noPc(pc.lastAddress + ":" + pc.sshPort)
         var s: Session? = null
         try {
             s = SshSessionFactory.open(address, pc.sshPort, pc.user, "", connectTimeoutMs = 10_000,
@@ -450,19 +450,19 @@ object PcConnect {
             if (code !in 200..299) {
                 val msg = json?.optString("error")?.takeIf { it.isNotBlank() }
                 throw PairingException(msg ?: when (code) {
-                    404 -> "This PC is not pairing right now. Open \"Connect phone\" in AntiGem on the PC."
-                    410 -> "The code expired. Use the new code shown on the PC."
-                    423 -> "Too many wrong codes. Use the new code shown on the PC."
-                    else -> "The PC refused the pairing (HTTP $code)."
+                    404 -> L.settings.connections.notPairing
+                    410 -> L.settings.connections.expired
+                    423 -> L.settings.connections.tooMany
+                    else -> L.settings.connections.refused(code)
                 })
             }
-            return json ?: throw PairingException("The PC answered something unexpected. Update AntiGem in VS Code.")
+            return json ?: throw PairingException(L.settings.connections.pcVersion)
         } catch (e: PairingException) {
             throw e
         } catch (e: java.net.SocketTimeoutException) {
-            throw PairingException("The PC did not answer. Are both on the same Wi-Fi?")
+            throw PairingException(L.settings.connections.networkError)
         } catch (e: java.io.IOException) {
-            throw PairingException("Cannot reach the PC (${e.message ?: "network error"}). Is \"Connect phone\" open in AntiGem on the PC?")
+            throw PairingException(L.settings.connections.networkError)
         } finally {
             c.disconnect()
         }

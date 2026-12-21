@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -39,20 +41,26 @@ import ai.antigem.i18n.L
 fun ToolOutputDialog(
     title: String,
     output: String,
+    sourceLanguage: String? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     var wrapLines by remember { mutableStateOf(true) }
     val rows = remember(output) { toolOutputRows(output) }
     val lineCount = remember(output) { countLines(output) }
-    val textColor = ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText)
-    val style = remember(textColor) {
-        TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 16.sp, color = textColor)
+    val textColor = if (sourceLanguage != null) MaterialTheme.colorScheme.onSurface
+        else ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText)
+    val type = ai.antigem.theme.LocalChatType.current
+    val style = remember(textColor, type) {
+        type?.code?.copy(color = textColor) ?: TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 16.sp, color = textColor)
     }
     // without wrapping every row is as wide as the longest one (a monospace font: characters × one character's width)
     val measurer = rememberTextMeasurer()
-    val charWidthPx = remember(style) { measurer.measure("0", style).size.width }
+    val charWidthPx = remember(style, measurer) { measurer.measure("0", style).size.width }
     val longestRow = remember(rows) { rows.maxOfOrNull { it.length } ?: 0 }
+    val listState = rememberLazyListState()
+    val sourceRows = sourceLanguage?.let { rememberReadRows(rows, longestRow, it, listState) }
+    fun rowText(index: Int) = sourceRows?.value?.get(index) ?: AnnotatedString(rows[index])
     val noWrapWidth = with(LocalDensity.current) { (charWidthPx * longestRow).toDp() } + 8.dp
     val horizontalScroll = rememberScrollState()
 
@@ -118,7 +126,8 @@ fun ToolOutputDialog(
 
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = ai.antigem.theme.AppColors.terminalBg,
+                    color = if (sourceLanguage != null) MaterialTheme.colorScheme.surfaceContainer
+                        else ai.antigem.theme.AppColors.terminalBg,
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -126,11 +135,12 @@ fun ToolOutputDialog(
                 ) {
                     if (wrapLines) {
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(12.dp)
                         ) {
-                            items(rows.size) { i -> Text(text = rows[i], style = style) }
+                            items(rows.size) { i -> Text(text = rowText(i), style = style) }
                         }
                     } else {
                         Box(
@@ -140,11 +150,12 @@ fun ToolOutputDialog(
                                 .horizontalScroll(horizontalScroll)
                         ) {
                             LazyColumn(
+                                state = listState,
                                 modifier = Modifier
                                     .width(noWrapWidth)
                                     .fillMaxHeight()
                             ) {
-                                items(rows.size) { i -> Text(text = rows[i], style = style, softWrap = false, maxLines = 1) }
+                                items(rows.size) { i -> Text(text = rowText(i), style = style, softWrap = false, maxLines = 1) }
                             }
                         }
                     }
@@ -185,90 +196,4 @@ fun ToolOutputDialog(
             }
         }
     }
-}
-
-/** What a tool card shows of an output: its start, and whether (and how) it was shortened. */
-class ToolOutputPreview(
-    val text: String,
-    /** Lines of the output shown (all of them when only long lines were cut). */
-    val shownLines: Int,
-    val totalLines: Int,
-    /** Something is not shown: lines after [shownLines], or the end of very long lines. */
-    val shortened: Boolean
-)
-
-/** Lines a tool card shows before "Open full output". */
-private const val PREVIEW_MAX_LINES = 200
-/** Characters a tool card shows at most (one very long line counts too). */
-private const val PREVIEW_MAX_CHARS = 20_000
-/** A line longer than this is cut in the card (the dialog shows all of it). */
-private const val PREVIEW_MAX_LINE_CHARS = 2_000
-/** The dialog cuts a longer line into rows of this size, so no single row is huge to lay out. */
-private const val DIALOG_MAX_ROW_CHARS = 4_000
-
-private fun countLines(text: String): Int {
-    var n = 1
-    for (c in text) if (c == '\n') n++
-    return n
-}
-
-/**
- * The start of [output] for a tool card: at most [PREVIEW_MAX_LINES] lines and [PREVIEW_MAX_CHARS] characters, each
- * line cut at [PREVIEW_MAX_LINE_CHARS]. A short output comes back as it is (the very same string).
- */
-fun toolOutputPreview(output: String): ToolOutputPreview {
-    val total = countLines(output)
-    if (output.length <= PREVIEW_MAX_CHARS && total <= PREVIEW_MAX_LINES) {
-        var longLine = false
-        var start = 0
-        while (start <= output.length) {
-            val end = output.indexOf('\n', start).let { if (it < 0) output.length else it }
-            if (end - start > PREVIEW_MAX_LINE_CHARS) { longLine = true; break }
-            start = end + 1
-        }
-        if (!longLine) return ToolOutputPreview(output, total, total, shortened = false)
-    }
-    val out = StringBuilder(minOf(output.length, PREVIEW_MAX_CHARS) + 64)
-    var shown = 0
-    var cut = false
-    var start = 0
-    while (start <= output.length && shown < PREVIEW_MAX_LINES && out.length < PREVIEW_MAX_CHARS) {
-        val end = output.indexOf('\n', start).let { if (it < 0) output.length else it }
-        if (shown > 0) out.append('\n')
-        val room = minOf(PREVIEW_MAX_LINE_CHARS, PREVIEW_MAX_CHARS - out.length).coerceAtLeast(0)
-        if (end - start > room) {
-            out.append(output, start, start + room).append('…')
-            cut = true
-        } else {
-            out.append(output, start, end)
-        }
-        shown++
-        if (end >= output.length) break
-        start = end + 1
-    }
-    return ToolOutputPreview(out.toString(), shown, total, shortened = cut || shown < total)
-}
-
-/** [output] as the dialog's rows: one per line, a very long line cut into several (a trailing \r is dropped). */
-private fun toolOutputRows(output: String): List<String> {
-    val rows = ArrayList<String>()
-    var start = 0
-    while (start <= output.length) {
-        var end = output.indexOf('\n', start).let { if (it < 0) output.length else it }
-        val next = end + 1
-        if (end > start && output[end - 1] == '\r') end--
-        var s = start
-        if (end - s <= DIALOG_MAX_ROW_CHARS) {
-            rows.add(output.substring(s, end))
-        } else {
-            while (s < end) {
-                val e = minOf(end, s + DIALOG_MAX_ROW_CHARS)
-                rows.add(output.substring(s, e))
-                s = e
-            }
-        }
-        if (next > output.length) break
-        start = next
-    }
-    return rows
 }

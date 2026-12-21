@@ -1,6 +1,7 @@
 package ai.antigem.data.agent.dsh
 
 import ai.antigem.data.memory.memoryPage
+import ai.antigem.data.memory.readChatPage
 import ai.antigem.ui.chat.ChatPerf
 import ai.antigem.data.agent.opencode.bool
 import ai.antigem.data.agent.opencode.long
@@ -10,7 +11,7 @@ import ai.antigem.data.agent.opencode.str
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.AgyBridgeService
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
@@ -408,14 +409,18 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
     private suspend fun execute(request: Request): String = withContext(Dispatchers.IO) {
         client.newCall(request).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
-            val isJson = text.trimStart().let { it.startsWith("{") || it.startsWith("[") }
-            if (resp.code == 404 && !isJson) throw DshUnavailableException("This server has no DeepSeek Harness support yet. Update and restart the server.", outdated = true)
-            if (resp.code == 503 && text.contains("\"disabled\":true")) {
-                throw DshUnavailableException("The server was started with DeepSeek Harness turned off. Restart it to use it.", disabled = true)
-            }
-            if (!resp.isSuccessful && !isJson) error(text.trim().take(200).ifBlank { "HTTP ${resp.code}" })
+            if (!resp.isSuccessful) checkHttpError(resp.code, text)
             text
         }
+    }
+
+    private fun checkHttpError(code: Int, text: String) {
+        val isJson = text.trimStart().let { it.startsWith("{") || it.startsWith("[") }
+        if (code == 404 && !isJson) throw DshUnavailableException("This server has no DeepSeek Harness support yet. Update and restart the server.", outdated = true)
+        if (code == 503 && text.contains("\"disabled\":true")) {
+            throw DshUnavailableException("The server was started with DeepSeek Harness turned off. Restart it to use it.", disabled = true)
+        }
+        if (!isJson) error(text.trim().take(200).ifBlank { "HTTP $code" })
     }
 
     private fun get(path: String) = Request.Builder().url(url(path)).get().build()
@@ -476,11 +481,16 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                runCatching { DshJson.parseToJsonElement(text).obj() }.getOrNull()?.let { trySend(DshSocketEvent.Frame(it)) }
+                runCatching { DshJson.parseToJsonElement(text).obj() }.getOrNull()?.let { trySendBlocking(DshSocketEvent.Frame(it)) }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                // Reply to the peer's close so onClosed can finish the flow and trigger reconnect.
+                webSocket.close(1000, null)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                trySend(DshSocketEvent.Closed(null))
+                trySendBlocking(DshSocketEvent.Closed(null))
                 close()
             }
 
@@ -498,8 +508,9 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
         }
         val ws = bridge.wsClient.newWebSocket(Request.Builder().url(wsUrl).build(), listener)
         awaitClose { ws.close(1000, null) }
-        // never drop a frame: a lost turn/end would leave the chat running forever
-    }.buffer(Channel.UNLIMITED)
+        // Bound decoded frames during replay or a slow page read. Backpressure the
+        // socket reader instead of dropping deltas or accumulating tool output.
+    }.buffer(8)
 
     // ---- process, install
 
@@ -588,6 +599,13 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
         })), L.agent.dshBridgeClient.couldNotSwitchTheModel)
     }
 
+    /** Interrupt just this reply. Older bridges must never fall back to killing every session job. */
+    suspend fun cancelTurn(sessionId: String): Result<Unit> = runCatching {
+        checked(execute(post("/cancel-turn", buildJsonObject { put("session_id", sessionId) })),
+            L.agent.dshBridgeClient.couldNotStop)
+        Unit
+    }
+
     /** Stop: the chat's turn and its shell jobs. */
     suspend fun cancel(sessionId: String): Result<JsonElement> = runCatching {
         checked(execute(post("/cancel", buildJsonObject { put("session_id", sessionId) })), L.agent.dshBridgeClient.couldNotStop)["result"] ?: JsonNull
@@ -608,7 +626,7 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
 
     /**
      * The last [tail] turns ([beforeSeq]: older than that; [maxBytes] > 0: fewer when they are bigger than that, the
-     * newest always), events after [afterSeq], or (both 0/-1) the whole chat. A bridge without `max_bytes` ignores it.
+     * newest always), events after [afterSeq] (up to [maxBytes], if set), or the whole chat.
      */
     suspend fun transcript(sessionId: String, tail: Int = 0, beforeSeq: Long = -1, afterSeq: Long = -1, maxBytes: Int = 0, previews: Boolean = false, memory: Boolean = false): Result<DshTranscriptPage> = runCatching {
         val q = StringBuilder("/transcript?session=").append(enc(sessionId))
@@ -616,22 +634,32 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
         if (afterSeq >= 0) q.append("&after_seq=").append(afterSeq)
         else if (tail > 0) {
             q.append("&tail=").append(tail)
-            if (maxBytes > 0) q.append("&max_bytes=").append(maxBytes)
-            // big tool results cut (read whole with event() when a card is opened)
-            if (previews) q.append("&preview=1")
             if (beforeSeq >= 0) q.append("&before_seq=").append(beforeSeq)
         }
+        if (maxBytes > 0) q.append("&max_bytes=").append(maxBytes)
+        if (previews) q.append("&preview=1")
+        val request = get(q.toString())
         val perfStart = if (ChatPerf.on) System.nanoTime() else 0L
         if (memory) {
-            val page = client.memoryPage<TranscriptResponse>(get(q.toString()), DshJson)
+            val page = client.memoryPage<TranscriptResponse>(request, DshJson)
             check(page.success) { page.error ?: "Could not read the chat" }
             return@runCatching checkNotNull(page.transcript)
         }
-        val text = execute(get(q.toString()))
-        val perfFetched = if (ChatPerf.on) System.nanoTime() else 0L
-        val r = withContext(Dispatchers.Default) { DshJson.decodeFromString<TranscriptResponse>(text) }
-        if (ChatPerf.on) ChatPerf.net("dsh transcript tail=$tail before=$beforeSeq after=$afterSeq", text.length.toLong(),
-            (perfFetched - perfStart) / 1_000_000, (System.nanoTime() - perfFetched) / 1_000_000)
+        val r = if (tail > 0 || afterSeq >= 0) withContext(Dispatchers.IO) {
+            // Older pages read an existing log with the ordinary bridge timeout.
+            val http = if (beforeSeq >= 0 && afterSeq < 0) bridge.client else client
+            http.newCall(request).execute().use { response ->
+                val headersAt = if (ChatPerf.on) System.nanoTime() else 0L
+                if (!response.isSuccessful) checkHttpError(response.code, response.peekBody(4096).string())
+                checkNotNull(response.body).readChatPage<TranscriptResponse>(DshJson) { bytes ->
+                    if (ChatPerf.on) ChatPerf.net("dsh transcript tail=$tail before=$beforeSeq after=$afterSeq", bytes,
+                        (headersAt - perfStart) / 1_000_000, (System.nanoTime() - headersAt) / 1_000_000)
+                }
+            }
+        } else {
+            val text = execute(request)
+            withContext(Dispatchers.Default) { DshJson.decodeFromString<TranscriptResponse>(text) }
+        }
         if (!r.success) error(r.error ?: "Could not read the chat")
         r.transcript ?: DshTranscriptPage(session = sessionId)
     }

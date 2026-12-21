@@ -1,9 +1,11 @@
 package ai.antigem.ui.agents
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import ai.antigem.ui.components.AppDropdownMenu
+import ai.antigem.theme.ChatType
+import ai.antigem.theme.LocalChatType
+import ai.antigem.ui.components.messagePanel
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +30,6 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -110,7 +111,8 @@ fun AgentApprovalPanel(
     items: List<ApprovalItem>,
     modifier: Modifier = Modifier,
     onAllowAll: (() -> Unit)? = null,
-    onDenyAll: (() -> Unit)? = null
+    onDenyAll: (() -> Unit)? = null,
+    active: Boolean = true
 ) {
     val item = items.firstOrNull() ?: return
     ai.antigem.ui.components.FilterObscuredTouches() // an overlay can't tap "Allow" through this panel (Android 7–11)
@@ -122,18 +124,19 @@ fun AgentApprovalPanel(
         border = BorderStroke(1.dp, accent.copy(alpha = 0.38f)),
         shadowElevation = 6.dp
     ) {
-        AnimatedContent(targetState = item, contentKey = { it.key }, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "approval") { current ->
-            key(current.key) {
-                ApprovalBody(current, count = items.size, onAllowAll = onAllowAll, onDenyAll = onDenyAll)
-            }
+        // Only the current request owns buttons. During the outer exit animation
+        // the last request remains visible but can no longer send a decision.
+        key(item.agent, item.key) {
+            ApprovalBody(item, items.size, onAllowAll, onDenyAll, active)
         }
     }
 }
 
 @Composable
-private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit)?, onDenyAll: (() -> Unit)?) {
+private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit)?, onDenyAll: (() -> Unit)?, active: Boolean) {
     val accent = item.agent.accent()
     val talkBackOn = rememberTalkBackOn()
+    val decision = rememberPanelDecision(active)
     var denying by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf("") }
     var alwaysMenu by remember { mutableStateOf(false) }
@@ -171,20 +174,20 @@ private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit
             }
             if (count > 1 && (onAllowAll != null || onDenyAll != null)) {
                 Box {
-                    IconButton(onClick = { overflow = true }, modifier = Modifier.a11yMinTouchTarget(talkBackOn).size(32.dp)) {
+                    IconButton(enabled = decision.enabled, onClick = { overflow = true }, modifier = Modifier.a11yMinTouchTarget(talkBackOn).size(32.dp)) {
                         Icon(Icons.Outlined.MoreVert, L.common.more, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
                     }
-                    DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
+                    AppDropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                         onAllowAll?.let {
                             DropdownMenuItem(text = { Text(L.agents.agentApproval.allowAllCount(count)) }, onClick = {
                                 overflow = false
-                                it()
+                                decision.send(it)
                             })
                         }
                         onDenyAll?.let {
                             DropdownMenuItem(text = { Text(L.agents.agentApproval.denyAllCount(count), color = DenyRed) }, onClick = {
                                 overflow = false
-                                it()
+                                decision.send(it)
                             })
                         }
                     }
@@ -208,19 +211,15 @@ private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit
             }
             if (!item.preview.isNullOrBlank()) {
                 Spacer(Modifier.height(8.dp))
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Box(Modifier.fillMaxWidth().messagePanel(
+                    MaterialTheme.colorScheme.surfaceContainer,
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = if (ai.antigem.theme.isAppInDarkTheme()) .13f else .075f)
+                )) {
                     Text(
                         previewText(item.preview),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
+                        style = ChatType.answer.code,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.heightIn(max = 170.dp).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)
+                        modifier = Modifier.heightIn(max = 170.dp).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 11.dp)
                     )
                 }
             }
@@ -232,7 +231,9 @@ private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).padding(10.dp)) {
-                        MarkdownContent(content = item.markdown)
+                        CompositionLocalProvider(LocalChatType provides ChatType.answer) {
+                            MarkdownContent(content = item.markdown)
+                        }
                     }
                 }
             }
@@ -256,7 +257,8 @@ private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit
                     TextButton(onClick = { denying = false }) { Text(L.common.back) }
                     Spacer(Modifier.width(6.dp))
                     Button(
-                        onClick = { item.onDeny(feedback.trim().ifBlank { null }) },
+                        enabled = decision.enabled,
+                        onClick = { decision.send { item.onDeny(feedback.trim().ifBlank { null }) } },
                         colors = ButtonDefaults.buttonColors(containerColor = if (item.secondary.isEmpty()) DenyRed else accent),
                         shape = RoundedCornerShape(12.dp)
                     ) { Text(item.denyLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
@@ -267,7 +269,7 @@ private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit
             if (item.secondary.isNotEmpty()) {
                 // plan review: stacked choices
                 Button(
-                    onClick = item.primary.onClick,
+                    enabled = decision.enabled, onClick = { decision.send(item.primary.onClick) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = AllowGreen)
@@ -279,11 +281,11 @@ private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit
                 }
                 item.secondary.forEach { choice ->
                     Spacer(Modifier.height(6.dp))
-                    OutlinedButton(onClick = choice.onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    OutlinedButton(enabled = decision.enabled, onClick = { decision.send(choice.onClick) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                         Text(choice.label, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
-                TextButton(onClick = { denying = true }, modifier = Modifier.fillMaxWidth()) {
+                TextButton(enabled = decision.enabled, onClick = { denying = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         "${item.denyLabel}…",
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
@@ -294,7 +296,7 @@ private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit
             }
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { denying = true }, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                TextButton(enabled = decision.enabled, onClick = { denying = true }, contentPadding = PaddingValues(horizontal = 10.dp)) {
                     Icon(Icons.Outlined.Close, null, tint = DenyRed, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(item.denyLabel, color = DenyRed, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -303,7 +305,7 @@ private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit
                 if (item.always.isNotEmpty()) {
                     Box {
                         OutlinedButton(
-                            onClick = { alwaysMenu = true },
+                            enabled = decision.enabled, onClick = { alwaysMenu = true },
                             shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(start = 12.dp, end = 6.dp),
                             // TalkBack: "Always allow options" rather than a bare "Always" (it opens the list of always-allow choices)
@@ -312,7 +314,7 @@ private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit
                             Text(L.agents.agentApproval.always, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                             Icon(Icons.Outlined.ExpandMore, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                         }
-                        DropdownMenu(expanded = alwaysMenu, onDismissRequest = { alwaysMenu = false }) {
+                        AppDropdownMenu(expanded = alwaysMenu, onDismissRequest = { alwaysMenu = false }) {
                             item.always.forEach { choice ->
                                 DropdownMenuItem(
                                     text = {
@@ -323,7 +325,7 @@ private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit
                                     },
                                     onClick = {
                                         alwaysMenu = false
-                                        choice.onClick()
+                                        decision.send(choice.onClick)
                                     }
                                 )
                             }
@@ -332,7 +334,7 @@ private fun ApprovalBody(item: ApprovalItem, count: Int, onAllowAll: (() -> Unit
                     Spacer(Modifier.width(8.dp))
                 }
                 Button(
-                    onClick = item.primary.onClick,
+                    enabled = decision.enabled, onClick = { decision.send(item.primary.onClick) },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = AllowGreen),
                     contentPadding = PaddingValues(horizontal = 18.dp)
@@ -357,4 +359,31 @@ private fun previewText(raw: String): AnnotatedString = buildAnnotatedString {
             else -> append(line)
         }
     }
+}
+
+// Both panels retain outgoing content briefly. Latch synchronously before dispatch
+// and allow retry if the backend leaves the same request pending after an error.
+internal class PanelDecision {
+    var active = true
+    var sending by mutableStateOf(false)
+    val enabled get() = active && !sending
+
+    fun send(action: () -> Unit) {
+        if (!enabled) return
+        sending = true
+        action()
+    }
+}
+
+@Composable
+internal fun rememberPanelDecision(active: Boolean, id: String? = null): PanelDecision {
+    val decision = remember(id) { PanelDecision() }
+    decision.active = active
+    LaunchedEffect(decision, decision.sending) {
+        if (decision.sending) {
+            kotlinx.coroutines.delay(650)
+            decision.sending = false
+        }
+    }
+    return decision
 }

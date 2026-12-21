@@ -59,14 +59,14 @@ fun AgentSheetHeader(
     actions: (@Composable () -> Unit)? = null
 ) {
     Row(modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        AgentMark(agent, size = 36.dp)
-        Spacer(Modifier.width(12.dp))
+        ai.antigem.ui.components.AgentLogo(agent, Modifier.size(24.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() })
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() })
             Text(
                 listOfNotNull(agent.label(), detail).joinToString(" · "),
                 fontSize = 12.sp,
-                color = agent.accent(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -122,7 +122,7 @@ fun <T> SegmentedSelector(
             Surface(
                 onClick = { onSelect(value) },
                 shape = RoundedCornerShape(9.dp),
-                color = if (isOn) accent else Color.Transparent,
+                color = if (isOn) accent.copy(alpha = .16f) else Color.Transparent,
                 // TalkBack: "Selected" / "Not selected"
                 modifier = Modifier.weight(1f).semantics { this.selected = isOn }
             ) {
@@ -131,7 +131,7 @@ fun <T> SegmentedSelector(
                         text,
                         fontSize = 12.sp,
                         fontWeight = if (isOn) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isOn) Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                        color = if (isOn) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

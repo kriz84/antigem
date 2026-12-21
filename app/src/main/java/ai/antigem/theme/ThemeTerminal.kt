@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Typeface
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +42,6 @@ object ThemeTerminal {
     private const val KEY = "terminal_use_app_theme"
     private const val KEY_FONT_NAME = "terminal_custom_font_name"
     private const val KEY_FONT_STAMP = "terminal_custom_font_stamp"
-    private const val MAX_FONT_BYTES = 50L * 1024 * 1024
     private const val MAX_COLORS_BYTES = 256L * 1024
     private const val TERMUX_FONT_PATH_LABEL = "~/.termux/font.ttf"
 
@@ -165,44 +163,17 @@ object ThemeTerminal {
         return ioMutex.withLock {
             val imported = withContext(Dispatchers.IO) {
                 val target = fontFile(ctx)
-                val parent = target.parentFile ?: return@withContext null
-                parent.mkdirs()
-                val tmp = File(parent, "font.ttf.tmp")
-                try {
-                    val copied = ctx.contentResolver.openInputStream(uri)?.use { input ->
-                        var total = 0L
-                        val buf = ByteArray(64 * 1024)
-                        tmp.outputStream().use { out ->
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                total += n
-                                if (total > MAX_FONT_BYTES) return@use false
-                                out.write(buf, 0, n)
-                            }
-                        }
-                        total >= 12L
-                    } ?: false
-                    if (!copied || !hasValidFontHeader(tmp)) return@withContext null
-                    val verified = decodeTypeface(tmp) ?: return@withContext null
-                    val renamed = tmp.renameTo(target) || run { target.delete(); tmp.renameTo(target) }
-                    if (!renamed) return@withContext null
-                    val finalTf = decodeTypeface(target) ?: verified
-                    val stamp = fileStamp(target)
-                    val displayName = queryDisplayName(ctx, uri)?.takeIf { it.isNotBlank() } ?: TERMUX_FONT_PATH_LABEL
-                    loadedFontStamp = stamp
-                    if (stamp != null) {
-                        sp?.edit()
-                            ?.putString(KEY_FONT_NAME, displayName)
-                            ?.putString(KEY_FONT_STAMP, stamp.key())
-                            ?.apply()
-                    }
-                    finalTf to displayName
-                } catch (_: Throwable) {
-                    null
-                } finally {
-                    if (tmp.exists()) runCatching { tmp.delete() }
+                val (face, name) = FontFiles.replace(ctx, uri, target) ?: return@withContext null
+                val stamp = fileStamp(target)
+                val displayName = name ?: TERMUX_FONT_PATH_LABEL
+                loadedFontStamp = stamp
+                if (stamp != null) {
+                    sp?.edit()
+                        ?.putString(KEY_FONT_NAME, displayName)
+                        ?.putString(KEY_FONT_STAMP, stamp.key())
+                        ?.apply()
                 }
+                face to displayName
             } ?: return@withLock false
 
             withContext(Dispatchers.Main.immediate) {
@@ -215,19 +186,22 @@ object ThemeTerminal {
     }
 
     /** Deletes `~/.termux/font.ttf` and immediately restores [Typeface.MONOSPACE]. */
-    suspend fun resetFont(context: Context) {
+    suspend fun resetFont(context: Context): Boolean {
         val ctx = appContext ?: context.applicationContext.also { init(it) }
-        ioMutex.withLock {
-            withContext(Dispatchers.IO) {
-                runCatching { fontFile(ctx).delete() }
+        return ioMutex.withLock {
+            val removed = withContext(Dispatchers.IO) {
+                val file = fontFile(ctx)
+                if (file.exists() && !file.delete()) return@withContext false
                 loadedFontStamp = null
                 sp?.edit()?.remove(KEY_FONT_NAME)?.remove(KEY_FONT_STAMP)?.apply()
+                true
             }
-            withContext(Dispatchers.Main.immediate) {
+            if (removed) withContext(Dispatchers.Main.immediate) {
                 typeface = Typeface.MONOSPACE
                 hasCustomFont = false
                 customFontLabel = null
             }
+            removed
         }
     }
 
@@ -256,9 +230,7 @@ object ThemeTerminal {
                 fontUpdate = if (fStamp == null) {
                     FontUpdate(Typeface.MONOSPACE, hasCustom = false, label = null, invalid = false)
                 } else {
-                    val tf = if (fStamp.size in 12L..MAX_FONT_BYTES && hasValidFontHeader(fFile)) {
-                        decodeTypeface(fFile)
-                    } else null
+                    val tf = FontFiles.load(fFile)
                     if (tf != null) {
                         val savedStamp = sp?.getString(KEY_FONT_STAMP, null)
                         val label = if (savedStamp == fStamp.key()) {
@@ -306,35 +278,6 @@ object ThemeTerminal {
             }
         }
         ReloadResult(fontInvalid = disk.fontInvalid)
-    }
-
-    private fun queryDisplayName(context: Context, uri: Uri): String? = runCatching {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
-        }
-    }.getOrNull()
-
-    /** Checks standard TrueType / OpenType / TTC SFNT magic headers before invoking FreeType. */
-    private fun hasValidFontHeader(file: File): Boolean {
-        val head = ByteArray(4)
-        val n = runCatching { file.inputStream().use { it.read(head) } }.getOrDefault(0)
-        if (n < 4) return false
-        val b0 = head[0].toInt() and 0xFF
-        val b1 = head[1].toInt() and 0xFF
-        val b2 = head[2].toInt() and 0xFF
-        val b3 = head[3].toInt() and 0xFF
-        return (b0 == 0x00 && b1 == 0x01 && b2 == 0x00 && b3 == 0x00) || // TrueType
-            (b0 == 'O'.code && b1 == 'T'.code && b2 == 'T'.code && b3 == 'O'.code) || // OpenType CFF
-            (b0 == 't'.code && b1 == 'r'.code && b2 == 'u'.code && b3 == 'e'.code) || // Apple TrueType
-            (b0 == 't'.code && b1 == 't'.code && b2 == 'c'.code && b3 == 'f'.code) || // TrueType Collection
-            (b0 == 't'.code && b1 == 'y'.code && b2 == 'p'.code && b3 == '1'.code)    // SFNT Type1
-    }
-
-    private fun decodeTypeface(file: File): Typeface? = try {
-        val tf = Typeface.createFromFile(file)
-        if (tf != null && tf !== Typeface.DEFAULT) tf else null
-    } catch (_: Throwable) {
-        null
     }
 
     /** Parses `~/.termux/colors.properties` safely, keeping every valid color entry even if another line is malformed. */

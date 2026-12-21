@@ -78,28 +78,30 @@ private fun matches(t: TeamTask, f: String) = when (f) {
 /** Tasks (Teams home) or a team's Board: top-level tasks with their children folded under them. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TasksList(teamId: String?, version: Long, onTask: (String) -> Unit) {
+internal fun TasksList(
+    teamId: String?, version: Long, onTask: (String) -> Unit, bars: PaddingValues, introduction: @Composable () -> Unit
+) {
     var filter by rememberSaveable(teamId) { mutableStateOf("open") }
     val all = remember(version) { if (TeamCore.attached) TeamCore.db.tasks() else emptyList() }
     val shown = all.filter { (teamId == null || it.team == teamId) && it.parent == null && matches(it, filter) }.sortedByDescending { it.num }
-    Column(Modifier.fillMaxSize()) {
-        LazyRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(FILTERS) { f ->
-                val n = all.count { (teamId == null || it.team == teamId) && it.parent == null && matches(it, f) }
-                FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(if (n > 0 && f != "done") "${filterLabel(f)} $n" else filterLabel(f)) })
+    TeamsList(bars, introduction) {
+        item("filters") {
+            LazyRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(FILTERS) { f ->
+                    val n = all.count { (teamId == null || it.team == teamId) && it.parent == null && matches(it, f) }
+                    FilterChip(
+                        selected = filter == f, onClick = { filter = f }, shape = RoundedCornerShape(50),
+                        label = { Text(if (n > 0 && f != "done") "${filterLabel(f)} $n" else filterLabel(f)) }
+                    )
+                }
             }
         }
-        if (shown.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(L.teams.tasksUi.noTasksHereGiveOneWith, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            return
-        }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-            items(shown, key = { it.id }) { t ->
+        if (shown.isEmpty()) item("empty") { TeamsEmpty(L.teams.tasksUi.noTasksHereGiveOneWith) }
+        items(shown, key = { "task:${it.id}" }) { task ->
+            TeamsRow {
                 Column {
-                    TaskRow(t, 0, onTask)
-                    all.filter { it.parent == t.id }.sortedBy { it.num }.forEach { k -> TaskRow(k, 1, onTask) }
+                    TaskRow(task, 0, onTask)
+                    all.filter { it.parent == task.id }.sortedBy { it.num }.forEach { TaskRow(it, 1, onTask) }
                 }
             }
         }
@@ -130,7 +132,13 @@ fun TaskPage(vm: ChatViewModel, taskId: String, onBack: () -> Unit, onTask: (Str
     val version by TeamCore.version.collectAsState()
     val t = remember(taskId, version) { TeamCore.db.task(taskId) }
     if (t == null) {
-        LaunchedEffect(Unit) { onBack() }
+        val active = ai.antigem.ui.navigation.LocalBranchActive.current
+        LaunchedEffect(active) {
+            if (active) {
+                ai.antigem.ui.components.AppToastHelper.showToast(L.teams.screen.targetUnavailable)
+                onBack()
+            }
+        }
         return
     }
     val kids = remember(taskId, version) { TeamCore.db.tasks("parent = ?", arrayOf(taskId)).sortedBy { it.num } }

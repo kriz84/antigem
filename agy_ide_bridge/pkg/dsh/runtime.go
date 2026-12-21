@@ -591,6 +591,12 @@ export function apply(ctx, config) {
   const methods = {
     ping: () => ({ ok: true, pid: process.pid }),
     live: () => ctx.agents.list().map((a) => a.id),
+    cancelTurn: ({ sessionId }) => {
+      const agent = ctx.agents.get(sessionId);
+      if (!agent) throw new Error("No active agent for this session");
+      agent.cancel({ kind: "user" });
+      return { cancelled: true };
+    },
     cancel: ({ sessionId }) => {
       const agent = ctx.agents.get(sessionId);
       if (agent) agent.cancel({ kind: "user" });

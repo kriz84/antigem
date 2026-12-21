@@ -1,6 +1,10 @@
 package ai.antigem.data.remote.core.hubws
 
 import ai.antigem.data.remote.core.AgyOkHttpClient
+import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.remote.inspector.NetworkInspectorManager
+import ai.antigem.data.remote.inspector.NetworkLogEntry
+import com.squareup.wire.GrpcStatus
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
@@ -51,15 +55,46 @@ object HubTransport {
     /** The client AgyLanguageService uses for [hubUrl] ("http://127.0.0.1:1239"). */
     fun grpcClient(hubUrl: String): GrpcClient = when (_mode.value) {
         Mode.HTTP2 -> GrpcClient.Builder().client(AgyOkHttpClient.client).baseUrl(hubUrl).build()
-        Mode.WEBSOCKET -> WebSocketGrpcClient(HubWebSocket(hubUrl, wsClient()))
+        Mode.WEBSOCKET -> WebSocketGrpcClient(HubWebSocket(hubUrl, wsClient(), AndroidHubBindings))
     }
 
     /**
-     * The WebSocket's client: the same proxy selector, timeouts, pool and ping interval (remote hubs) as gRPC, without
+     * The WebSocket's client: the same proxy selector, timeouts, pool and ping interval as gRPC, without
      * its interceptors (they are for HTTP calls; the edge header is set on the upgrade, the token inside each call).
      */
     private fun wsClient(): OkHttpClient = AgyOkHttpClient.client.newBuilder().apply {
         interceptors().clear()
         networkInterceptors().clear()
     }.build()
+}
+
+private object AndroidHubBindings : HubBindings {
+    override val userAgent = "antiGem-Android-Native"
+    override val framedHeader get() = AuthPreferences.currentFramedHeader
+    override val standardCsrf get() = AuthPreferences.pcOverride != null
+    override fun csrf() = AgyOkHttpClient.resolveCsrfToken()
+    override fun edgeHeader() = AuthPreferences.edgeHeader()
+
+    override fun inspectStart(url: String, id: String, procedure: String, stream: Boolean, now: Long) {
+        if (!NetworkInspectorManager.isEnabled) return
+        runCatching {
+            NetworkInspectorManager.recordStart(
+                NetworkLogEntry(
+                    id = id, timestamp = now, url = url + procedure, path = procedure, method = "WS",
+                    protocol = "WebSocket", serviceType = "AGY Daemon (WebSocket)", startTimeMs = now, isStreaming = stream,
+                    requestHeaders = mapOf("Content-Type" to if (stream) "application/connect+json" else "application/json"),
+                ),
+            )
+        }
+    }
+
+    override fun inspectEnd(id: String, startedAt: Long, statusCode: Int, status: GrpcStatus, failed: Boolean) {
+        if (!NetworkInspectorManager.isEnabled) return
+        runCatching {
+            val ms = System.currentTimeMillis() - startedAt
+            if (failed && status != GrpcStatus.OK) NetworkInspectorManager.recordError(id, status.code.toString(), ms)
+            else NetworkInspectorManager.recordComplete(id, statusCode, status.code.toString(), ms)
+        }
+    }
+
 }

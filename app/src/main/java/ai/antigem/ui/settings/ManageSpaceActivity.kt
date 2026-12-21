@@ -70,7 +70,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.preferences.AuthPreferences
-import ai.antigem.theme.ClaudeTerracotta
+import ai.antigem.ui.settings.components.settingsCardColor
+import androidx.compose.material.icons.outlined.*
 import ai.antigem.theme.GeminiTheme
 import ai.antigem.theme.isSystemInDarkThemeRobust
 import kotlinx.coroutines.Dispatchers
@@ -234,14 +235,14 @@ private fun ManageSpaceScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.surface
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             // Header
             Row(
@@ -270,23 +271,10 @@ private fun ManageSpaceScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             // Storage Breakdown Card
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = settingsCardColor()) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(ClaudeTerracotta.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Storage, contentDescription = null, tint = ClaudeTerracotta, modifier = Modifier.size(22.dp))
-                        }
+                        Icon(Icons.Outlined.Storage, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(L.settings.manageSpaceActivity.totalAppFootprint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -294,7 +282,7 @@ private fun ManageSpaceScreen(
                                 if (isCalculating) L.settings.manageSpaceActivity.calculatingStorage else Formatter.formatFileSize(context, totalDataBytes),
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = ClaudeTerracotta
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -309,23 +297,18 @@ private fun ManageSpaceScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Option 1: Safe Cache Cleanup
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = settingsCardColor()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CleaningServices, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Outlined.CleaningServices, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(L.settings.manageSpaceActivity.temporaryCache, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Text(
-                                text = L.settings.manageSpaceActivity.sizeFormatfilesize(Formatter.formatFileSize(context, cacheBytes)),
+                                text = if (isCalculating) L.settings.manageSpaceActivity.calculatingStorage else L.settings.manageSpaceActivity.sizeFormatfilesize(Formatter.formatFileSize(context, cacheBytes)),
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                             )
@@ -339,7 +322,9 @@ private fun ManageSpaceScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedButton(
+                        enabled = !isCalculating,
                         onClick = {
+                            isCalculating = true
                             scope.launch(Dispatchers.IO) {
                                 try {
                                     context.cacheDir.deleteRecursively()
@@ -356,18 +341,13 @@ private fun ManageSpaceScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Option 2: Full Reset (Danger Zone with Confirmation)
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.15f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = settingsCardColor()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Outlined.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(24.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = L.settings.manageSpaceActivity.dangerZoneFactoryReset,
@@ -378,7 +358,7 @@ private fun ManageSpaceScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = L.settings.manageSpaceActivity.performsACompleteWipeOfAll,
+                        text = L.settings.manageSpaceActivity.performsACompleteWipeOfAll + " " + L.settings.systemPages.outside,
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
@@ -401,7 +381,7 @@ private fun ManageSpaceScreen(
     if (showResetConfirmation) {
         AlertDialog(
             onDismissRequest = { showResetConfirmation = false },
-            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            icon = { Icon(Icons.Outlined.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(L.settings.manageSpaceActivity.confirmFullReset, fontWeight = FontWeight.Bold) },
             text = { Text(L.settings.manageSpaceActivity.areYouSureYouWantTo) },
             confirmButton = {
@@ -462,7 +442,7 @@ private fun ManageSpaceScreen(
                             text = "iknowwhatiamdoing", // typed back and compared: never translated  // i18n: keep (compared with what the user types)
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            color = ClaudeTerracotta,
+                            color = MaterialTheme.colorScheme.primary,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )

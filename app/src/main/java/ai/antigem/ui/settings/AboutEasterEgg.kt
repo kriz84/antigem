@@ -48,7 +48,7 @@ private const val MESSAGE_MS = 2600L
 private class Gem(val x: Float, val delay: Float, val speed: Float, val size: Float, val spin: Float, val color: Color)
 
 /** Animations are off in the phone's settings (Developer options → Animator duration scale 0): no rain, only the message. */
-private fun animationsOff(context: android.content.Context): Boolean = runCatching {
+internal fun animationsOff(context: android.content.Context): Boolean = runCatching {
     android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 }.getOrDefault(false)
 

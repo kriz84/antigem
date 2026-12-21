@@ -1,5 +1,6 @@
 package ai.antigem.ui.teams
 
+import ai.antigem.ui.components.AppDropdownMenu
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +70,16 @@ private val ROLES = listOf(
 fun MemberEditor(vm: ChatViewModel, memberId: String?, onDone: (createdId: String?) -> Unit) {
     val members by TeamCore.members.collectAsState()
     val old = members.firstOrNull { it.id == memberId }
+    if (memberId != null && old == null) {
+        val active = ai.antigem.ui.navigation.LocalBranchActive.current
+        androidx.compose.runtime.LaunchedEffect(active) {
+            if (active) {
+                ai.antigem.ui.components.AppToastHelper.showToast(L.teams.screen.targetUnavailable)
+                onDone(null)
+            }
+        }
+        return
+    }
     val enabled by vm.enabledAgents.collectAsState()
     val agents = AgentKind.entries.filter { it != AgentKind.LOCAL && it in enabled }
     var name by remember { mutableStateOf(old?.name.orEmpty()) }
@@ -214,7 +224,7 @@ internal fun ModelPicker(vm: ChatViewModel, agent: AgentKind, label: String, mod
         val shown = models.firstOrNull { it.id == model }?.displayName ?: model.ifBlank { L.teams.memberEditor.agentsDefault }
         val missing = model.isNotBlank() && models.isNotEmpty() && models.none { it.id == model }
         TextButton(onClick = { open = true }) { Text(if (missing) L.teams.memberEditor.shownNoLongerOffered(shown) else shown, color = if (missing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(L.teams.memberEditor.agentsDefault) }, onClick = { open = false; onModel("") })
             models.forEach { m -> DropdownMenuItem(text = { Text(m.displayName.ifBlank { m.id }) }, onClick = { open = false; onModel(m.id) }) }
             if (models.isEmpty()) DropdownMenuItem(text = { Text(L.teams.memberEditor.theModelListIsNotLoaded) }, onClick = { open = false }, enabled = false)
@@ -223,7 +233,7 @@ internal fun ModelPicker(vm: ChatViewModel, agent: AgentKind, label: String, mod
     val levels = MemberHealth.effortLevels(vm, agent, model)
     if (levels.isNotEmpty()) Box {
         TextButton(onClick = { openEffort = true }) { Text(L.teams.memberEditor.thinkingValue(effort.ifBlank { L.teams.memberEditor.modelDefault2 })) }
-        DropdownMenu(expanded = openEffort, onDismissRequest = { openEffort = false }) {
+        AppDropdownMenu(expanded = openEffort, onDismissRequest = { openEffort = false }) {
             DropdownMenuItem(text = { Text(L.teams.memberEditor.modelDefault) }, onClick = { openEffort = false; onEffort("") })
             levels.forEach { l -> DropdownMenuItem(text = { Text(l) }, onClick = { openEffort = false; onEffort(l) }) }
         }

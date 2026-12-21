@@ -2,6 +2,7 @@ package ai.antigem.ui.onboarding
 
 import ai.antigem.i18n.L
 import ai.antigem.theme.AppColors
+import ai.antigem.ui.components.chatGlass
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 import androidx.compose.animation.AnimatedContent
@@ -10,7 +11,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -18,7 +18,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,22 +38,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +54,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -74,6 +68,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -81,8 +76,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.glass.glassPress
 
 /** Material's emphasized curves: a page arriving slows into place, a page leaving speeds away. */
 internal val EnterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -92,8 +87,7 @@ internal val ExitEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 internal val SetupMaxWidth = 560.dp
 
 /**
- * One page of the setup: the round icon, title and text, the page's own content (scrolls), and its buttons fixed at
- * the bottom. [bottom] is left out when null (the page has nothing to press, e.g. while installing).
+ * Standard setup heading, content and optional actions. Installing pages can omit [bottom].
  */
 @Composable
 internal fun SetupPage(
@@ -106,75 +100,55 @@ internal fun SetupPage(
     bottom: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(
-            Modifier
-                .weight(1f)
-                .widthIn(max = SetupMaxWidth)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(14.dp))
-            when {
-                hero != null -> hero()
-                icon != null -> HeroIcon(icon, tint)
-            }
-            Spacer(Modifier.height(16.dp))
+    SetupBody(modifier, bottom) {
+        when {
+            hero != null -> hero()
+            icon != null -> HeroIcon(icon, tint)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            title,
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { heading() }.staggerIn(0)
+        )
+        if (subtitle != null) {
+            Spacer(Modifier.height(8.dp))
             Text(
-                title,
-                fontSize = 24.sp,
-                lineHeight = 30.sp,
-                fontWeight = FontWeight.Bold,
+                subtitle,
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
                 textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.semantics { heading() }.staggerIn(0)
-            )
-            if (subtitle != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    subtitle,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.66f),
-                    modifier = Modifier.padding(horizontal = 4.dp).staggerIn(1)
-                )
-            }
-            Spacer(Modifier.height(22.dp))
-            content()
-            Spacer(Modifier.height(20.dp))
-        }
-        if (bottom != null) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-            Column(
-                Modifier.widthIn(max = SetupMaxWidth).fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                content = bottom
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.73f),
+                modifier = Modifier.padding(horizontal = 4.dp).staggerIn(1)
             )
         }
+        Spacer(Modifier.height(22.dp))
+        content()
     }
 }
 
-/** A soft round badge that pops in (a little overshoot) a moment after the page arrives; [content] in its middle. */
+/** A glass badge with the step symbol centered above the heading. */
 @Composable
 internal fun HeroCircle(tint: Color, size: Int = 76, content: @Composable BoxScope.() -> Unit) {
     val pop = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        delay(90)
-        pop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
+        pop.animateTo(1f, spring(dampingRatio = .88f, stiffness = 360f))
     }
     Box(
         Modifier
             .size(size.dp)
             .graphicsLayer {
-                val s = 0.6f + 0.4f * pop.value
+                val s = .84f + .16f * pop.value
                 scaleX = s; scaleY = s
                 alpha = pop.value.coerceIn(0f, 1f)
             }
-            .clip(CircleShape)
-            .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.30f), tint.copy(alpha = 0.07f)))),
+            .chatGlass(CircleShape)
+            .background(tint.copy(alpha = .10f), CircleShape)
+            .border(1.dp, tint.copy(alpha = .18f), CircleShape),
         contentAlignment = Alignment.Center,
         content = content
     )
@@ -196,16 +170,12 @@ internal fun HeroIcon(icon: ImageVector, tint: Color, size: Int = 76) {
     }
 }
 
-/**
- * Fades the element up into place, [index] steps after the page arrives (45 ms apart), the first time it is shown.
- * Later changes on the same page (a tick, a switch) don't play it again.
- */
+/** Keep the stagger inside Compose's motion scale, including when animations are off. */
 @Composable
 internal fun Modifier.staggerIn(index: Int): Modifier {
     val p = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        delay(110L + index * 45L)
-        p.animateTo(1f, tween(320, easing = EnterEasing))
+        p.animateTo(1f, tween(280, delayMillis = index.coerceAtMost(5) * 35, easing = EnterEasing))
     }
     val shift = with(LocalDensity.current) { 10.dp.toPx() }
     return this.graphicsLayer {
@@ -219,62 +189,117 @@ internal fun SetupPrimaryButton(
     text: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    icon: ImageVector? = null,
-    color: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimary
+    icon: ImageVector? = null
 ) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = color,
-            contentColor = contentColor,
-            disabledContainerColor = AppColors.fill,
-            disabledContentColor = AppColors.textSecondary
-        ),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+    SetupAction(text, onClick, Modifier.fillMaxWidth(), icon, primary = true, enabled = enabled)
+}
+
+/** The visible capsule is 36 dp tall at normal text scale. Its full 48 dp slot responds to taps. */
+@Composable
+internal fun PermissionAllowButton(onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val ink = MaterialTheme.colorScheme.onSurface
+    Box(
+        Modifier.widthIn(min = 72.dp).heightIn(min = 48.dp)
+            .glassPress(interaction)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(vertical = 6.dp)
+            .setupGlass(radius = 18)
+            .background(ink.copy(alpha = .06f))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-        }
-        // a new label (e.g. after ticking an agent) fades in instead of jumping
-        AnimatedContent(targetState = text, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "primaryLabel") {
-            Text(it, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        }
+        Text(
+            L.common.allow, color = ink, fontSize = 14.sp, lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium, textAlign = TextAlign.Center
+        )
     }
 }
 
 @Composable
-internal fun SetupTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(onClick = onClick, modifier = modifier) {
-        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), textAlign = TextAlign.Center)
+internal fun SetupTextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    icon: ImageVector? = null,
+    destructive: Boolean = false
+) {
+    SetupAction(text, onClick, modifier, icon, primary = false, destructive = destructive)
+}
+
+@Composable
+private fun SetupAction(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    icon: ImageVector?,
+    primary: Boolean,
+    enabled: Boolean = true,
+    destructive: Boolean = false
+) {
+    val colors = MaterialTheme.colorScheme
+    val ink = when {
+        !enabled -> colors.onSurface.copy(alpha = .48f)
+        destructive -> colors.error
+        primary -> colors.onSurface
+        else -> colors.onSurfaceVariant
+    }
+    val action = if (primary) {
+        val interaction = remember { MutableInteractionSource() }
+        modifier.heightIn(min = 56.dp)
+            .glassPress(interaction, enabled = enabled)
+            .setupGlass(radius = 28)
+            .clickable(
+                interactionSource = interaction, indication = null, enabled = enabled,
+                role = Role.Button, onClick = onClick
+            )
+    } else {
+        // Secondary actions have no resting surface. Keep the full touch target and press feedback.
+        modifier.heightIn(min = 48.dp).clip(SetupShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    }
+    Row(
+        action.padding(horizontal = if (primary) 20.dp else 8.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(if (primary) 20.dp else 18.dp), tint = ink)
+        AnimatedContent(
+            targetState = text,
+            transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) },
+            label = "setupActionLabel"
+        ) { label ->
+            Text(
+                label, color = ink, textAlign = TextAlign.Center,
+                fontSize = if (primary) 16.sp else 14.sp,
+                lineHeight = if (primary) 22.sp else 19.sp,
+                fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Normal
+            )
+        }
     }
 }
 
-/** A plain card of the setup (the app's card color, a thin border). [tint] colors it softly (success, warning). */
+/** Grouped content uses the theme card surface. Status messages keep their semantic tint. */
 @Composable
 internal fun SetupCard(modifier: Modifier = Modifier, tint: Color? = null, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = tint?.copy(alpha = 0.08f) ?: AppColors.card,
-        border = BorderStroke(1.dp, tint?.copy(alpha = 0.35f) ?: AppColors.border.copy(alpha = 0.6f)),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(16.dp), content = content)
-    }
+    val tone = if (tint == null) Modifier else Modifier.background(tint.copy(alpha = .08f), SetupShape)
+        .border(1.dp, tint.copy(alpha = .32f), SetupShape)
+    Column(
+        modifier.fillMaxWidth().clip(SetupShape).background(MaterialTheme.colorScheme.surfaceContainer)
+            .then(tone).padding(16.dp),
+        content = content
+    )
 }
 
-/** A small section title inside a page ("THEME", "BUDDY"). */
+/** A section heading for grouped setup choices. */
 @Composable
 internal fun SetupSectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(),
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+        text,
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = .75f),
         modifier = modifier.fillMaxWidth().padding(start = 2.dp, top = 8.dp, bottom = 8.dp).semantics { heading() }
     )
 }
@@ -297,9 +322,9 @@ internal fun SetupSwitchRow(
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text(title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(2.dp))
-            Text(subtitle, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f))
+            Text(subtitle, fontSize = 13.sp, lineHeight = 18.sp, color = AppColors.textSecondary)
         }
         Spacer(Modifier.width(10.dp))
         Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.mergedIntoRow())
@@ -317,53 +342,40 @@ internal fun RowIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.
     }
 }
 
-/**
- * The setup's progress at the top: one bar per numbered step (they fill as the steps are done), then "‹  STEP 3 OF 5 ·
- * YOUR AGENTS". [onBack] null hides the back arrow (nothing to go back to, or not now: installing).
- */
+/** Stable back slot while an install or safety question owns navigation. */
 @Composable
-internal fun SetupStepBar(step: Int, total: Int, label: String, onBack: (() -> Unit)?) {
-    Column(Modifier.widthIn(max = SetupMaxWidth).fillMaxWidth().padding(start = 12.dp, end = 22.dp, top = 10.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (i in 1..total) {
-                val fill by animateFloatAsState(if (i <= step) 1f else 0f, tween(420, easing = EnterEasing), label = "stepFill$i")
-                Box(
-                    Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-                ) {
-                    Box(Modifier.fillMaxWidth(fill).height(4.dp).background(MaterialTheme.colorScheme.primary))
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                androidx.compose.animation.AnimatedVisibility(visible = onBack != null, enter = fadeIn(), exit = fadeOut()) {
-                    IconButton(onClick = { onBack?.invoke() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = L.common.back,
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                            modifier = Modifier.size(20.dp)
-                        )
+internal fun SetupStepBar(step: Int, total: Int, onBack: (() -> Unit)?) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.widthIn(max = SetupMaxWidth).fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Box(Modifier.size(40.dp).setupGlass(20), contentAlignment = Alignment.Center) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, L.common.back, Modifier.size(20.dp), tint = colors.onSurface)
                     }
                 }
             }
-            AnimatedContent(
-                targetState = label,
-                transitionSpec = { fadeIn(tween(240, delayMillis = 60)) togetherWith fadeOut(tween(120)) },
-                label = "stepLabel",
-                modifier = Modifier.weight(1f)
-            ) { text ->
-                Text(
-                    text.uppercase(),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    maxLines = 1,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            for (i in 1..total) {
+                val fill by animateFloatAsState(
+                    if (i <= step) 1f else 0f, tween(320, easing = EnterEasing), label = "stepFill$i"
                 )
+                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(colors.onSurface.copy(alpha = .12f))) {
+                    Box(Modifier.fillMaxWidth(fill).height(5.dp).background(colors.primary))
+                }
             }
         }
+        Text(
+            L.onboarding.host.stepOfTotal(step.coerceAtLeast(1), total),
+            modifier = Modifier.widthIn(max = 124.dp),
+            fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
+            color = colors.onSurface.copy(alpha = .8f)
+        )
     }
 }
 
@@ -397,12 +409,10 @@ internal fun AnimatedCheckMark(size: Dp, color: Color, modifier: Modifier = Modi
     val tick = remember { Animatable(0f) }
     val ring = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        delay(120)
         coroutineScope {
-            launch { circle.animateTo(1f, tween(520, easing = FastOutSlowInEasing)) }
-            delay(380)
-            launch { ring.animateTo(1f, tween(760, easing = LinearOutSlowInEasing)) }
-            tick.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+            launch { circle.animateTo(1f, tween(520, delayMillis = 120, easing = FastOutSlowInEasing)) }
+            launch { ring.animateTo(1f, tween(760, delayMillis = 500, easing = LinearOutSlowInEasing)) }
+            tick.animateTo(1f, tween(340, delayMillis = 500, easing = FastOutSlowInEasing))
         }
     }
     Canvas(modifier.size(size).clearAndSetSemantics { }) {
@@ -459,8 +469,7 @@ internal fun ConfettiBurst(modifier: Modifier = Modifier, originY: Float = 0.2f)
     }
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        delay(350)
-        t.animateTo(1f, tween(1700, easing = LinearEasing))
+        t.animateTo(1f, tween(1700, delayMillis = 350, easing = LinearEasing))
     }
     Canvas(modifier.fillMaxSize().clearAndSetSemantics { }) {
         val p = t.value

@@ -1,5 +1,6 @@
 package ai.antigem.ui.claude
 
+import ai.antigem.theme.ChatType
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,6 +98,14 @@ fun ClaudeNavCard(
 /** Plain content card. */
 @Composable
 fun ClaudeCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (ai.antigem.ui.settings.components.inSettingsPage()) {
+        androidx.compose.foundation.layout.Box(modifier.fillMaxWidth()) {
+            ai.antigem.ui.settings.components.SettingsCardRow {
+                Column(Modifier.padding(16.dp)) { content() }
+            }
+        }
+        return
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -118,7 +128,7 @@ fun UsageBar(label: String, usedFraction: Double, resetText: String?, modifier: 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, fontSize = if (compact) 10.5.sp else 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
             Text(
-                "${(usedFraction * 100).toInt()}% used" + (resetText?.let { " · resets $it" } ?: ""),
+                L.settings.agents.percent((usedFraction * 100).toInt()) + (resetText?.let { " · " + L.settings.agents.resetInfo(it) } ?: ""),
                 fontSize = if (compact) 10.sp else 11.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
             )
@@ -149,6 +159,9 @@ fun ControlChip(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null
 ) {
+    // Chat tools have a glyph. Text-only choices in Claude settings keep their selected pill.
+    val flat = icon != null
+    val tint = if (flat) lerp(color, MaterialTheme.colorScheme.onSurface, if (highlighted) .32f else .17f) else color
     Surface(
         // TalkBack on: a tappable chip is at least 48dp (nothing changes otherwise)
         modifier = modifier.a11yMinTouchTarget(LocalTalkBackOn.current && (onClick != null || onLongClick != null)).clip(RoundedCornerShape(14.dp)).then(
@@ -163,17 +176,16 @@ fun ControlChip(
             }
         ),
         shape = RoundedCornerShape(14.dp),
-        // the tint mixed onto the background, solid: over a theme's wallpaper a see-through tint let the picture
-        // show through and the chip's text got hard to read (OpenCode's green Thinking chip on Mountain Mist)
-        color = if (highlighted) color.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.background) else MaterialTheme.colorScheme.background,
-        border = BorderStroke(1.dp, if (highlighted) color.copy(alpha = 0.45f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+        color = if (flat) Color.Transparent else if (highlighted) color.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.background) else MaterialTheme.colorScheme.background,
+        border = if (flat) null else BorderStroke(1.dp, if (highlighted) color.copy(alpha = 0.45f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
     ) {
-        Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = if (flat) 7.dp else 9.dp, vertical = if (flat) 7.dp else 5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(icon, null, tint = color, modifier = Modifier.size(13.dp))
-                Spacer(Modifier.width(4.dp))
+                Icon(icon, null, tint = tint, modifier = Modifier.size(if (flat) 15.dp else 13.dp))
+                Spacer(Modifier.width(5.dp))
             }
-            Text(text, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
+            if (flat) Text(text, style = ChatType.effort, color = tint, maxLines = 1)
+            else Text(text, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
         }
     }
 }
@@ -183,7 +195,7 @@ fun formatReset(iso: String?, epochSeconds: Long? = null): String? {
     val millis = epochSeconds?.let { it * 1000 } ?: iso?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
     ?: return null
     val diff = millis - System.currentTimeMillis()
-    if (diff <= 0) return "now"
+    if (diff <= 0) return L.settings.agents.now
     val mins = diff / 60_000
     return when {
         mins < 60 -> L.claude.uiKit.inMinsM(mins)

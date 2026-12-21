@@ -56,6 +56,25 @@ class ChangelogHistoryTest(unittest.TestCase):
         self.assertEqual(subprocess.check_output([sys.executable, self.script, "--version", "1-beta.5"],
                                                  cwd=self.root, text=True).strip(), "- Fork five")
 
+    def test_v3_orders_all_channels_by_code_even_after_the_alpha_disappears(self):
+        releases = {
+            "version_name": "2.0.9", "version_code": 169,
+            "alpha": {"version_name": "3.0.0-alpha.2", "version_code": 171},
+            "beta": {"version_name": "3.0.0-beta.1", "version_code": 172},
+        }
+        version = self.root / "version.json"
+        version.write_text(json.dumps(releases), encoding="utf-8")
+        self.git("add", "version.json")
+        self.git("commit", "-m", "Three releases")
+        del releases["alpha"]
+        version.write_text(json.dumps(releases), encoding="utf-8")
+        self.git("add", "version.json")
+        self.git("commit", "-m", "Retire alpha")
+        result = self.generate({"2.0.9": ["Stable note"], "3.0.0-beta.1": ["Beta note"],
+                                "3.0.0-alpha.2": ["Alpha note"]})
+        self.assertLess(result.index("Beta note"), result.index("Alpha note"))
+        self.assertLess(result.index("Alpha note"), result.index("Stable note"))
+
     def test_bad_version_or_entry_never_replaces_the_existing_file(self):
         previous = self.generate({"1-beta.4": ["Fork four"]})
         for invalid in ({"1-beta.99": ["Unknown"]}, {"1-beta.4": "string"}, {"1-beta.4": [""]}):

@@ -9,7 +9,8 @@ import ai.antigem.data.run.RunManager
 import ai.antigem.data.run.RunStatus
 import ai.antigem.domain.model.Conversation
 import ai.antigem.theme.AppColors
-import ai.antigem.theme.ClaudeTerracotta
+import ai.antigem.theme.LocalChatScheme
+import ai.antigem.theme.ModernUi
 import ai.antigem.ui.browser.BrowserSessionManager
 import android.app.Activity
 import android.graphics.Bitmap
@@ -26,7 +27,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesomeMosaic
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.EditNote
@@ -75,7 +77,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -100,11 +101,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -225,7 +226,8 @@ object PageSnapshots {
 
 /**
  * On a page's root (inside its show/hide layer): records the page's drawing for its picture in the page overview,
- * only while the overview is in use ([enabled]); otherwise it draws as before.
+ * only while the overview is in use ([enabled]). The visible Compose page can
+ * also supply the navigation pills independently of the overview preference.
  */
 @Composable
 fun Modifier.pageSnapshotSource(mode: AppViewMode, enabled: Boolean): Modifier {
@@ -234,38 +236,13 @@ fun Modifier.pageSnapshotSource(mode: AppViewMode, enabled: Boolean): Modifier {
         PageSnapshots.sources[mode] = layer
         onDispose { if (PageSnapshots.sources[mode] === layer) PageSnapshots.sources.remove(mode) }
     }
-    if (!enabled) return this
-    return this.drawWithContent {
+    val navigation = LocalNavigationGlass.current
+    val source = if (navigation?.mode == mode) capturePage(navigation.page) else this
+    if (!enabled) return source
+    return source.drawWithContent {
         layer.record { this@drawWithContent.drawContent() }
         drawLayer(layer)
     }
-}
-
-/**
- * The shown page as Compose state that tells [onLeave] which page is being left, before the change is drawn.
- * Every page change in MainActivity goes through it, however it was asked for.
- */
-class PageChangeState(initial: AppViewMode, private val onLeave: (AppViewMode) -> Unit) : MutableState<AppViewMode> {
-    private val state = mutableStateOf(initial)
-
-    init {
-        // the pages shown before a crash, for the crash report
-        ai.antigem.crash.CrashBreadcrumbs.add("page ${initial.name}")
-    }
-
-    override var value: AppViewMode
-        get() = state.value
-        set(newValue) {
-            val old = state.value
-            if (newValue != old) {
-                ai.antigem.crash.CrashBreadcrumbs.add("page ${old.name} -> ${newValue.name}")
-                onLeave(old)
-            }
-            state.value = newValue
-        }
-
-    override fun component1(): AppViewMode = value
-    override fun component2(): (AppViewMode) -> Unit = { value = it }
 }
 
 private data class OverviewPage(val id: String, val mode: AppViewMode, val label: String, val icon: ImageVector)
@@ -305,7 +282,7 @@ private fun knownOverviewLayout(layout: String): String =
 @Composable
 fun PageOverview(
     visible: Boolean,
-    currentViewMode: AppViewMode,
+    currentViewMode: AppViewMode?,
     items: List<String>,
     layout: String,
     chatWorking: StateFlow<Boolean>,
@@ -346,7 +323,8 @@ fun PageOverview(
         // The header's switch shows the new layout at once; the saved setting follows
         var shownLayout by remember(layout) { mutableStateOf(knownOverviewLayout(layout)) }
 
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        val canvas = LocalChatScheme.current.material.surface
+        Surface(modifier = Modifier.fillMaxSize(), color = canvas) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -363,25 +341,32 @@ fun PageOverview(
                         Text(
                             text = L.components.pageOverview.pages,
                             fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.semantics { heading() }
                         )
                         Text(
                             text = L.components.pageOverview.tapToOpenHoldAndDrag,
                             fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    LayoutSwitch(
-                        selected = shownLayout,
-                        onSelect = { chosen ->
+                    Box {
+                        // The fixed header has only the chat canvas behind it. Keep the
+                        // glass source local so it never samples a covered page or itself.
+                        val backdrop = if (ModernUi.effects && ModernUi.effectsAvailable(view)) {
+                            rememberPane(canvas)
+                        } else null
+                        if (backdrop != null) {
+                            Spacer(Modifier.matchParentSize().capturePage(backdrop).background(canvas))
+                        }
+                        LayoutSwitch(shownLayout, backdrop) { chosen ->
                             shownLayout = chosen
                             onLayoutChange(chosen)
                         }
-                    )
+                    }
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
@@ -399,7 +384,8 @@ fun PageOverview(
                 }
                 when (shownLayout) {
                     "FIT" -> FitPages(pages, reorder) { page, modifier ->
-                        FitPageCard(
+                        PageCard(
+                            fit = true,
                             page = page,
                             isCurrent = page.mode == currentViewMode,
                             status = pageStatus(page.id, chatWorking, chatConversation),
@@ -438,13 +424,12 @@ fun PageOverview(
 
 /** The header's layout switch: Large cards, Fit screen, List. */
 @Composable
-private fun LayoutSwitch(selected: String, onSelect: (String) -> Unit) {
+private fun LayoutSwitch(selected: String, backdrop: ChatBackdrop?, onSelect: (String) -> Unit) {
     val talkBackOn = rememberTalkBackOn()
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-            .padding(2.dp)
+            .navigationPillGlass(CircleShape, backdrop)
+            .padding(3.dp)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
@@ -453,9 +438,9 @@ private fun LayoutSwitch(selected: String, onSelect: (String) -> Unit) {
             Box(
                 modifier = Modifier
                     .a11yMinTouchTarget(talkBackOn)
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (isSelected) ClaudeTerracotta.copy(alpha = 0.16f) else Color.Transparent)
+                    .size(width = 40.dp, height = 34.dp)
+                    .clip(CircleShape)
+                    .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = .18f) else Color.Transparent)
                     // selectable: TalkBack says which layout is on (same tap and ripple as clickable)
                     .selectable(selected = isSelected, role = Role.RadioButton) { if (!isSelected) onSelect(id) },
                 contentAlignment = Alignment.Center
@@ -463,7 +448,7 @@ private fun LayoutSwitch(selected: String, onSelect: (String) -> Unit) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(19.dp)
                 )
             }
@@ -697,89 +682,80 @@ private fun PageTiles(
     }
 }
 
+private fun Modifier.openPage(page: OverviewPage, isCurrent: Boolean, onClick: () -> Unit) =
+    semantics { if (isCurrent) stateDescription = L.components.a11y.currentPage }
+        .clickable(
+            role = Role.Button,
+            onClickLabel = if (isCurrent) L.components.pageOverview.closePageOverview else L.components.pageOverview.openLabel(page.label),
+            onClick = onClick
+        )
+
 @Composable
 private fun PageCard(
     page: OverviewPage,
     isCurrent: Boolean,
     status: PageStatus,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier,
+    fit: Boolean = false
 ) {
     val shot = PageSnapshots.shots[page.mode]
-    val shape = RoundedCornerShape(14.dp)
-    Surface(
-        shape = shape,
-        color = AppColors.card,
-        border = if (isCurrent) BorderStroke(2.dp, ClaudeTerracotta)
-        else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            // TalkBack: "Current page" on the page shown now (a tap on it just closes the overview)
-            .semantics { if (isCurrent) stateDescription = L.components.a11y.currentPage }
-            .clickable(
-                onClickLabel = if (isCurrent) L.components.pageOverview.closePageOverview else L.components.pageOverview.openLabel(page.label),
-                onClick = onClick
+    val colors = LocalChatScheme.current.material
+    val shape = RoundedCornerShape(if (fit) 12.dp else 14.dp)
+    val caption = colors.onSurface.copy(alpha = .06f).compositeOver(colors.surface)
+    val preview = colors.onSurface.copy(alpha = .10f).compositeOver(colors.surface)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(caption)
+            .border(
+                width = if (isCurrent) 2.dp else 1.dp,
+                color = if (isCurrent) colors.primary else colors.onSurface.copy(alpha = .08f),
+                shape = shape
             )
+            .openPage(page, isCurrent, onClick)
     ) {
-        Column {
-            // The top of the page as it looked when it was left (or its icon before it has a picture)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.78f)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (shot != null) {
-                    Image(
-                        bitmap = shot,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = Alignment.TopCenter,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = page.icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
-                        modifier = Modifier.size(40.dp)
-                    )
-                }
+        Box(
+            Modifier.fillMaxWidth()
+                .then(if (fit) Modifier.weight(1f) else Modifier.aspectRatio(0.78f))
+                .background(preview),
+            contentAlignment = Alignment.Center
+        ) {
+            if (shot != null) {
+                Image(
+                    bitmap = shot, contentDescription = null,
+                    contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                // Private Space always uses this placeholder, even after a visit.
+                Icon(page.icon, null, Modifier.size(if (fit) 32.dp else 40.dp), tint = colors.onSurface.copy(alpha = .24f))
             }
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(if (fit) 6.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (fit) 2.dp else 4.dp)
+        ) {
             Row(
-                modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (fit) 4.dp else 6.dp)
             ) {
                 Icon(
-                    imageVector = page.icon,
-                    contentDescription = null,
-                    tint = if (isCurrent) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                    modifier = Modifier.size(16.dp)
+                    page.icon, null, Modifier.size(if (fit) 14.dp else 16.dp),
+                    tint = if (isCurrent) colors.primary else colors.onSurface.copy(alpha = .76f)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = page.label,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
+                    page.label, fontSize = if (fit) 12.sp else 14.sp, lineHeight = if (fit) 16.sp else 19.sp,
+                    fontWeight = FontWeight.SemiBold, color = colors.onSurface,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-            StatusLine(
-                status = status,
-                fontSize = 11.sp,
-                normalColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 10.dp)
-            )
+            StatusLine(status, if (fit) 11.sp else 12.sp, colors.onSurfaceVariant)
         }
     }
 }
 
 /**
  * Every page at once, without scrolling: picks the column count whose tiles would hold the biggest picture of a whole
- * page (the screen's shape) and puts the name and status over the picture. Scrolls only if tiles would get too small.
+ * page (the screen's shape). Scrolls only if tiles would get too small.
  */
 @Composable
 private fun FitPages(
@@ -797,6 +773,9 @@ private fun FitPages(
         val spaceW = maxWidth - 24.dp
         val spaceH = maxHeight - 18.dp
         val count = pages.size
+        // Two caption lines, their gap and vertical padding, including enlarged text.
+        val caption = with(LocalDensity.current) { maxOf(14.dp, 16.sp.toDp()) + (11.sp * 1.4f).toDp() } + 14.dp
+        val minTileHeight = maxOf(96.dp, caption + 36.dp)
         val columns = (1..count).maxByOrNull { c ->
             val rows = (count + c - 1) / c
             val tileW = (spaceW - gap * (c - 1)) / c
@@ -804,94 +783,17 @@ private fun FitPages(
             minOf(tileW.value / screenW, tileH.value / screenH)
         } ?: 1
         val rows = (count + columns - 1) / columns
-        val tooSmall = (spaceH - gap * (rows - 1)) / rows < MIN_FIT_TILE_HEIGHT
+        val tooSmall = (spaceH - gap * (rows - 1)) / rows < minTileHeight
         PageTiles(
             pages = pages,
             reorder = reorder,
             columns = columns,
             gap = gap,
             fillHeight = !tooSmall,
-            tileHeight = if (tooSmall) MIN_FIT_TILE_HEIGHT else null,
+            tileHeight = if (tooSmall) minTileHeight else null,
             bottomPadding = 12.dp,
             tile = tile
         )
-    }
-}
-
-private val MIN_FIT_TILE_HEIGHT = 96.dp
-
-@Composable
-private fun FitPageCard(
-    page: OverviewPage,
-    isCurrent: Boolean,
-    status: PageStatus,
-    onClick: () -> Unit,
-    modifier: Modifier
-) {
-    val shot = PageSnapshots.shots[page.mode]
-    val shape = RoundedCornerShape(12.dp)
-    Surface(
-        shape = shape,
-        color = AppColors.card,
-        border = if (isCurrent) BorderStroke(2.dp, ClaudeTerracotta)
-        else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        modifier = modifier
-            .clip(shape)
-            // TalkBack: "Current page" on the page shown now (a tap on it just closes the overview)
-            .semantics { if (isCurrent) stateDescription = L.components.a11y.currentPage }
-            .clickable(
-                onClickLabel = if (isCurrent) L.components.pageOverview.closePageOverview else L.components.pageOverview.openLabel(page.label),
-                onClick = onClick
-            )
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (shot != null) {
-                Image(
-                    bitmap = shot,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Icon(
-                    imageVector = page.icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(bottom = 24.dp)
-                        .size(34.dp)
-                )
-            }
-            // Name and status over the bottom of the picture, on a dark fade so they read on any page
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
-                    .padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 7.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = page.icon,
-                        contentDescription = null,
-                        tint = if (isCurrent) ClaudeTerracotta else Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = page.label,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                StatusLine(status = status, fontSize = 10.sp, normalColor = Color.White.copy(alpha = 0.75f))
-            }
-        }
     }
 }
 
@@ -904,55 +806,34 @@ private fun PageRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    Surface(
-        shape = shape,
-        color = AppColors.card,
-        border = if (isCurrent) BorderStroke(2.dp, ClaudeTerracotta)
-        else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            // TalkBack: "Current page" on the page shown now (a tap on it just closes the overview)
-            .semantics { if (isCurrent) stateDescription = L.components.a11y.currentPage }
-            .clickable(
-                onClickLabel = if (isCurrent) L.components.pageOverview.closePageOverview else L.components.pageOverview.openLabel(page.label),
-                onClick = onClick
-            )
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(if (isCurrent) colors.primary.copy(alpha = .12f) else Color.Transparent)
+            .openPage(page, isCurrent, onClick)
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = page.icon,
-                contentDescription = null,
-                tint = if (isCurrent) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                modifier = Modifier.size(22.dp)
+        Icon(
+            page.icon, null, Modifier.size(24.dp),
+            tint = if (isCurrent) colors.primary else colors.onSurface.copy(alpha = .76f)
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                page.label, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium,
+                color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = page.label,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-                StatusLine(
-                    status = status,
-                    fontSize = 11.5.sp,
-                    normalColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                )
-            }
+            StatusLine(status, 12.sp, colors.onSurfaceVariant)
         }
+        if (isCurrent) Icon(Icons.Outlined.Check, null, Modifier.size(19.dp), tint = colors.primary)
     }
 }
 
 /** A page's status text, green with a dot while it is working / running. */
 @Composable
-private fun StatusLine(status: PageStatus, fontSize: TextUnit, normalColor: Color, modifier: Modifier = Modifier) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+private fun StatusLine(status: PageStatus, fontSize: TextUnit, normalColor: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         if (status.live) {
             Box(
                 modifier = Modifier
@@ -965,6 +846,7 @@ private fun StatusLine(status: PageStatus, fontSize: TextUnit, normalColor: Colo
         Text(
             text = status.text,
             fontSize = fontSize,
+            lineHeight = fontSize * 1.4f,
             color = if (status.live) AppColors.success else normalColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

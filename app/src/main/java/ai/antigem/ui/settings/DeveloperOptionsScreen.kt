@@ -1,19 +1,15 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.BuildConfig
 import ai.antigem.data.debug.DeveloperOptions
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.components.*
+import ai.antigem.ui.settings.connections.ConnectionColumn
 import ai.antigem.i18n.LanguageManager
-import ai.antigem.theme.AppColors
-import ai.antigem.theme.ClaudeTerracotta
-import ai.antigem.theme.QuotaGreen
-import ai.antigem.ui.components.bouncyVerticalScroll
-import ai.antigem.ui.components.mergedIntoRow
-import ai.antigem.ui.components.toggleRowSemantics
 import ai.antigem.ui.settings.search.SearchableSetting
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,12 +31,8 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,7 +43,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -70,9 +61,6 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun DeveloperOptionsScreen(
-    cardBg: Color,
-    cardBorder: BorderStroke,
-    hudOn: Boolean,
     onNavigate: (SettingsSection) -> Unit,
     onTurnedOff: () -> Unit,
     onCloseSettings: () -> Unit,
@@ -81,7 +69,6 @@ internal fun DeveloperOptionsScreen(
     val scope = rememberCoroutineScope()
     var confirmReplay by remember { mutableStateOf(false) }
     var confirmRestart by remember { mutableStateOf(false) }
-    val c = AppColors
 
     if (confirmReplay) {
         AlertDialog(
@@ -94,7 +81,7 @@ internal fun DeveloperOptionsScreen(
                         confirmReplay = false
                         scope.launch { replaySetup(context); onCloseSettings() }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) { Text(L.settings.developer.replay, fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { confirmReplay = false }) { Text(L.common.cancel) } }
@@ -108,19 +95,16 @@ internal fun DeveloperOptionsScreen(
             confirmButton = {
                 Button(
                     onClick = { confirmRestart = false; restartApp(context) },
-                    colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) { Text(L.common.restart, fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { confirmRestart = false }) { Text(L.common.cancel) } }
         )
     }
 
-    Column(
-        Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    ConnectionColumn {
         // the master switch
-        DevCard(cardBg, cardBorder) {
+        SettingsCardRow {
             SearchableSetting(
                 SettingsSection.DEVELOPER, L.settings.developer.master, hint = L.settings.developer.masterHint,
                 keywords = "developer mode debug hide"
@@ -138,10 +122,11 @@ internal fun DeveloperOptionsScreen(
             }
         }
 
-        // updates
-        DevCard(cardBg, cardBorder) {
-            DevCardTitle(Icons.Outlined.NewReleases, L.settings.developer.updates)
-            SearchableSetting(
+        SettingsCardRow {
+            SearchableSetting(SettingsSection.DEVELOPER, L.settings.systemPages.updatesDisplay) {
+                SettingsGroupLabel(L.settings.systemPages.updatesDisplay)
+            }
+            if (!BuildConfig.IS_ALPHA) SearchableSetting(
                 SettingsSection.DEVELOPER, L.settings.developer.alwaysBeta, hint = L.settings.developer.alwaysBetaHint,
                 keywords = "beta preview testing stable channel"
             ) {
@@ -149,22 +134,7 @@ internal fun DeveloperOptionsScreen(
                     DeveloperOptions.setAlwaysBeta(context, on)
                 }
             }
-        }
-
-        // debugging pages (rows that open a page: found in search by the page itself)
-        SettingsRowGroup(
-            listOf(
-                SettingsRowItem(Icons.Outlined.Speed, c.success, SettingsSection.DIAGNOSTICS.title,
-                    if (hudOn) L.settings.dialog.hudOn else null, if (hudOn) QuotaGreen else null) { onNavigate(SettingsSection.DIAGNOSTICS) },
-                SettingsRowItem(Icons.AutoMirrored.Outlined.Subject, c.accentIndigo, SettingsSection.DEV_LOGS.title) { onNavigate(SettingsSection.DEV_LOGS) },
-                SettingsRowItem(Icons.Outlined.Memory, c.accentTeal, SettingsSection.DEV_RUNTIME.title) { onNavigate(SettingsSection.DEV_RUNTIME) },
-            ),
-            cardBg
-        )
-
-        // tools
-        DevCard(cardBg, cardBorder) {
-            DevCardTitle(Icons.Outlined.Build, L.settings.developer.tools)
+            if (!BuildConfig.IS_ALPHA) SettingsRule()
             SearchableSetting(
                 SettingsSection.DEVELOPER, L.settings.developer.perfMeter, hint = L.settings.developer.perfMeterHint,
                 keywords = "cpu process manager memory ram performance task overlay"
@@ -173,6 +143,7 @@ internal fun DeveloperOptionsScreen(
                     ai.antigem.data.debug.PerfMeter.switchTo(on)
                 }
             }
+            SettingsRule()
             SearchableSetting(
                 SettingsSection.DEVELOPER, L.settings.developer.pseudo, hint = L.settings.developer.pseudoHint,
                 keywords = "translation language untranslated layout i18n"
@@ -185,6 +156,16 @@ internal fun DeveloperOptionsScreen(
                     }
                 }
             }
+        }
+        ai.antigem.ui.settings.home.DirectoryLinks(
+            SettingsSection.DIAGNOSTICS to Icons.Outlined.Speed,
+            SettingsSection.DEV_LOGS to Icons.AutoMirrored.Outlined.Subject,
+            SettingsSection.DEV_RUNTIME to Icons.Outlined.Memory, open = onNavigate
+        )
+        SettingsCardRow {
+            SearchableSetting(SettingsSection.DEVELOPER, L.settings.systemPages.actions) {
+                SettingsGroupLabel(L.settings.systemPages.actions)
+            }
             SearchableSetting(
                 SettingsSection.DEVELOPER, L.settings.developer.replaySetup, hint = L.settings.developer.replaySetupHint,
                 keywords = "onboarding welcome first launch"
@@ -193,6 +174,7 @@ internal fun DeveloperOptionsScreen(
                     confirmReplay = true
                 }
             }
+            SettingsRule()
             SearchableSetting(
                 SettingsSection.DEVELOPER, L.settings.developer.resetNotices, hint = L.settings.developer.resetNoticesHint,
                 keywords = "tips dialogs once reset"
@@ -207,6 +189,7 @@ internal fun DeveloperOptionsScreen(
                     }
                 }
             }
+            SettingsRule()
             SearchableSetting(
                 SettingsSection.DEVELOPER, L.settings.developer.restartApp, hint = L.settings.developer.restartHint,
                 keywords = "reload relaunch kill"
@@ -222,10 +205,12 @@ internal fun DeveloperOptionsScreen(
 /** The setup again, its answers filled in from how the app is now (so finishing it unchanged keeps everything). */
 private suspend fun replaySetup(context: Context) {
     val app = context.applicationContext
+    val prefs = ai.antigem.data.preferences.AuthPreferences(app)
     val agents = ai.antigem.data.agent.AgentPreferences.enabledSync(app)
-    val gemmy = ai.antigem.data.preferences.AuthPreferences(app).isGemmyEnabled.first()
+    val gemmy = prefs.isGemmyEnabled.first()
+    val savedStyle = prefs.terminalLauncherStyle.first()
     val launcher = ai.antigem.data.preferences.TerminalLauncherManager
-    ai.antigem.ui.onboarding.FirstSetup.replay(agents, gemmy, launcher.isLauncherEnabled(app), launcher.getLauncherStyle(app))
+    ai.antigem.ui.onboarding.FirstSetup.replay(agents, gemmy, launcher.isLauncherEnabled(app), launcher.getLauncherStyle(app, savedStyle))
 }
 
 /** Closes the app and opens it again (as the network inspector's restart does). */
@@ -236,43 +221,16 @@ private fun restartApp(context: Context) {
 }
 
 @Composable
-internal fun DevCard(cardBg: Color, cardBorder: BorderStroke, content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = cardBg),
-        border = cardBorder
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-    }
-}
-
-@Composable
 internal fun DevCardTitle(icon: ImageVector, title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(icon, null, tint = ClaudeTerracotta, modifier = Modifier.size(20.dp))
-        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+        Text(title, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun DevSwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleRowSemantics(checked, onChange),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
-            Text(subtitle, fontSize = 11.5.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = QuotaGreen),
-            modifier = Modifier.mergedIntoRow()
-        )
-    }
-}
+private fun DevSwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+    SettingsSwitch(title, checked, onChange, hint = subtitle, compact = true)
 
 /** A tool: title and what it does, the whole row is the button ([action] names it, on the right and for TalkBack). */
 @Composable
@@ -281,13 +239,13 @@ private fun DevActionRow(title: String, subtitle: String, action: String, onClic
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClickLabel = action, onClick = onClick),
+            .clickable(role = Role.Button, onClickLabel = action, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+            Text(title, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
             Text(subtitle, fontSize = 11.5.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
         }
-        Text(action, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ClaudeTerracotta)
+        Text(action, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
     }
 }

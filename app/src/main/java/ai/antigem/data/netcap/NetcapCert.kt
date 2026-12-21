@@ -626,6 +626,7 @@ rebind() { ns_new ${'$'}1 || return 0; ns_unbind ${'$'}1; nsenter --mount=/proc/
  */
 object NetcapCertTask {
     data class State(
+        val runId: Long = 0,
         val running: Boolean = false,
         /** What runs: install, remove, module_install, module_remove, browsers_install, browsers_remove. */
         val action: String = "install",
@@ -655,7 +656,7 @@ object NetcapCertTask {
     private fun run(c: Context, action: String) {
         if (job?.isActive == true) return
         val app = c.applicationContext
-        _state.value = State(running = true, action = action)
+        _state.value = State(runId = _state.value.runId + 1, running = true, action = action)
         job = scope.launch {
             val r = when (action) {
                 "install" -> NetcapCert.install(app, ::add)

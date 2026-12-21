@@ -378,30 +378,32 @@ object SshSessionManager {
         pass: String
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val session = getOrCreateSession(host, port, user, pass)
-            val channel = session.openChannel("exec") as ChannelExec
-            channel.setCommand("uname -a && uptime && whoami")
-            val inStream = channel.inputStream
-            channel.connect(5000)
+            // A Settings test must never replace or disconnect the pooled command session.
+            val session = SshSessionFactory.open(host, port, user, pass, connectTimeoutMs = 10000, keepAliveMs = 20000)
+            try {
+                val channel = session.openChannel("exec") as ChannelExec
+                channel.setCommand("uname -a && uptime && whoami")
+                val inStream = channel.inputStream
+                channel.connect(5000)
 
-            val reader = BufferedReader(InputStreamReader(inStream))
-            val output = StringBuilder()
-            val buffer = CharArray(512)
-            var count = 0
-            while (count < 20 && (!channel.isClosed || inStream.available() > 0)) {
-                while (inStream.available() > 0) {
-                    val read = reader.read(buffer)
-                    if (read > 0) output.append(buffer, 0, read)
+                val reader = BufferedReader(InputStreamReader(inStream))
+                val output = StringBuilder()
+                val buffer = CharArray(512)
+                var count = 0
+                while (count < 20 && (!channel.isClosed || inStream.available() > 0)) {
+                    while (inStream.available() > 0) {
+                        val read = reader.read(buffer)
+                        if (read > 0) output.append(buffer, 0, read)
+                    }
+                    if (channel.isClosed) break
+                    delay(50)
+                    count++
                 }
-                if (channel.isClosed) break
-                delay(50)
-                count++
-            }
-            channel.disconnect()
-            Result.success(output.toString().ifEmpty { "Connected to Termux SSH successfully." })
+                channel.disconnect()
+                Result.success(output.toString().ifEmpty { ai.antigem.i18n.L.settings.dialog.sshConnectionSuccessful })
+            } finally { session.disconnect() }
         } catch (e: Exception) {
             Log.e(TAG, "[SSH] Connection test failed", e)
-            _connectionStatus.value = SshConnectionStatus.ERROR
             Result.failure(e)
         }
     }

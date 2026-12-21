@@ -172,11 +172,11 @@ fun AgyCliCard(modifier: Modifier = Modifier) {
     val checking by BridgeInfo.checking.collectAsState()
     val remote = AuthPreferences.currentRemoteMode
     val subtle = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-    LaunchedEffect(Unit) { BridgeInfo.refreshAgyCli() }
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { BridgeInfo.refreshAgyCli() }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+        shape = RoundedCornerShape(16.dp),
+        color = ai.antigem.ui.settings.components.settingsCardColor(),
         modifier = modifier.searchableSetting(SettingsSection.AGY_CLI, L.agents.bridgeUi.antigravityCliAgy, keywords = "install update version").fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
@@ -230,22 +230,7 @@ fun AgyCliCard(modifier: Modifier = Modifier) {
                     Text(L.agents.bridgeUi.updatedToAgyValueTheServer(it), fontSize = 12.sp, color = Ok)
                 }
             }
-            job?.let { j ->
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "${j.kind}: " + if (j.running) L.agents.bridgeUi.running else L.agents.bridgeUi.finishedExitExitcode(j.exitCode),
-                    fontSize = 12.sp,
-                    color = if (!j.running && j.exitCode != 0) Color.Red else subtle,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                )
-                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        j.log.lines().takeLast(30).joinToString("\n"),
-                        fontFamily = FontFamily.Monospace, fontSize = 10.5.sp,
-                        modifier = Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()).padding(8.dp)
-                    )
-                }
-            }
+            job?.let { j -> ai.antigem.ui.settings.agents.AgentJob(j.kind, j.running, j.exitCode, j.log) }
             Spacer(Modifier.height(6.dp))
             Text(
                 // x86_64 build on this device: the bridge installs agy's Linux build behind a launcher (hub/agy_linux_build.go)
@@ -274,9 +259,9 @@ fun AgyAccountCard(
     val cli by BridgeInfo.agyCli.collectAsState()
     val subtle = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-        modifier = modifier.searchableSetting(SettingsSection.AGY_CLI, L.common.account, keywords = "google sign in out login antigravity").fillMaxWidth()
+        shape = RoundedCornerShape(16.dp),
+        color = ai.antigem.ui.settings.components.settingsCardColor(),
+        modifier = modifier.searchableSetting(SettingsSection.AGY_ACCOUNT, L.common.account, keywords = "google sign in out login antigravity").fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
             Text(L.common.account, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.semantics { heading() })
@@ -339,7 +324,6 @@ fun AgyUninstallCard(modifier: Modifier = Modifier) {
         uninstalling = running && job?.kind == "uninstall",
         loadInfo = { BridgeInfo.agyUninstallInfo() },
         onConfirmUninstall = { deleteData -> BridgeInfo.uninstallAgy(deleteData) },
-        useSurfaceStyle = true,
         modifier = modifier.searchableSetting(
             SettingsSection.AGY_CLI,
             L.agents.bridgeUi.uninstallAntigravityCli,

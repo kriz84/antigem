@@ -1,5 +1,6 @@
 package ai.antigem.ui.run
 
+import ai.antigem.ui.components.AppDropdownMenu
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -565,7 +566,7 @@ private fun FolderRow(
                 Icon(Icons.Filled.UnfoldMore, L.run.screen.changeFolder, tint = AppColors.editorMuted, modifier = Modifier.size(20.dp))
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             val seen = mutableSetOf<String>()
             val choices = buildList {
                 activeProjectPath?.let { add(it to L.run.screen.ideProject) }
@@ -627,7 +628,7 @@ private fun CommandRow(
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, L.common.more, tint = AppColors.editorMuted) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Outlined.Edit, null) }, text = { Text(L.common.edit) }, onClick = { menu = false; onEdit() })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, text = { Text(L.run.screen.duplicate) }, onClick = { menu = false; onDuplicate() })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Outlined.Delete, null) }, text = { Text(L.common.delete) }, onClick = { menu = false; confirmDelete = true })

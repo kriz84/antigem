@@ -685,7 +685,9 @@ object BuiltInThemes {
         return copy(colors = m)
     }
 
-    fun default(dark: Boolean): AppTheme = all.first { it.id == if (dark) DARK_DEFAULT else LIGHT_DEFAULT }
+    private val fallbackLight by lazy { antigem(false) }
+    private val fallbackDark by lazy { discord() }
+    fun default(dark: Boolean): AppTheme = if (dark) fallbackDark else fallbackLight
 
     /**
      * A built-in theme's place among the recommended ones of its side: 0 = the default (also the top pick),

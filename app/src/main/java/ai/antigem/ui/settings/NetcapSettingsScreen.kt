@@ -1,4 +1,14 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package ai.antigem.ui.settings
+
+import ai.antigem.ui.settings.components.*
+import ai.antigem.ui.settings.search.LocalSettingsSearchNav
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchDependency
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 
 import ai.antigem.data.netcap.InterceptorLauncher
 import ai.antigem.data.netcap.NetcapFeature
@@ -93,8 +103,15 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
     // a downloaded build fetches the engine only when asked (the Download button below)
     var installed by remember { mutableStateOf(NetcapManager.engineInstalled(context)) }
     LaunchedEffect(st.engine) { installed = NetcapManager.engineInstalled(context) }
-    LaunchedEffect(active) { if (active) NetcapManager.ensureStarted(context) }
-    val mb = { bytes: Long -> "%.1f MB".format(bytes / 1_000_000.0) }
+    val foreground = setupForeground()
+    val target = LocalSettingsSearchNav.current?.target?.row
+    val needsDownload = !active || (!installed && st.engine != NetcapManager.Engine.RUNNING)
+    searchDependency(!featureOn, "netcap.preset.title", L.netcap.preset.title) { true }
+    if (featureOn) {
+        searchDependency(needsDownload, "netcap.settings.downloadTitle", S.downloadTitle) { it != "netcap.preset.title" }
+        searchDependency(!needsDownload, "netcap.preset.title", L.netcap.preset.title) { it == "netcap.settings.downloadTitle" }
+    }
+    val mb = { bytes: Long -> L.settings.setup.mb("%.1f".format(bytes / 1_000_000.0)) }
     // permissions and the certificate can change in the phone's Settings: read them again when coming back
     var resumed by remember { mutableIntStateOf(0) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -104,53 +121,56 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
-    val selected = remember { mutableStateListOf<String>().apply { addAll(NetcapManager.Prefs.lastApps(context)) } }
-    var query by remember { mutableStateOf("") }
-    var showSystem by remember { mutableStateOf(false) }
-    var apps by remember { mutableStateOf<List<NetcapApp>>(emptyList()) }
-    LaunchedEffect(showSystem) { apps = withContext(Dispatchers.IO) { loadNetcapApps(context, showSystem) } }
+    val previous = remember(context) { NetcapManager.Prefs.lastApps(context).distinct().toTypedArray() }
+    val selected = rememberSetupChoices(*previous)
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    if (target in listOf("netcap.settings.overlayPermission", "netcap.ui.floatingWhenLeave", "netcap.settings.homeIcon",
+            "netcap.screen.devServers", "netcap.screen.proxyPort")) SideEffect { advanced = true }
+    if (featureOn && !needsDownload && foreground && target == "netcap.screen.showSystemApps") SideEffect { picking = true }
+    if (featureOn && !needsDownload && picking && LocalSettingsPresented.current) {
+        CaptureApps(selected, onDismiss = { picking = false }) { result ->
+            selected.clear()
+            selected.addAll(result)
+            picking = false
+        }
+    }
     var captureBusy by remember { mutableStateOf(false) }
     var captureError by remember { mutableStateOf<String?>(null) }
     var askCert by remember { mutableStateOf(false) }
     // capture method: VPN (default) or root iptables, offered only when root is there
     var mode by remember { mutableStateOf(NetcapRootCapture.mode(context)) }
-    val rootOffered = remember(resumed) { NetcapRootCapture.rootOffered(context) }
+    val rootOffered = remember(resumed, active) { active && NetcapRootCapture.rootOffered(context) }
     var modeBusy by remember { mutableStateOf(false) }
     var modeError by remember { mutableStateOf<String?>(null) }
     var rootCommands by remember { mutableStateOf<String?>(null) }
 
-    var agentsMayStart by remember { mutableStateOf(NetcapManager.Prefs.agentsMayStart(context)) }
-    var showSecrets by remember { mutableStateOf(NetcapManager.Prefs.showSecrets(context)) }
+    var agentsMayStart by remember(resumed) { mutableStateOf(NetcapManager.Prefs.agentsMayStart(context)) }
+    var showSecrets by remember(resumed) { mutableStateOf(NetcapManager.Prefs.showSecrets(context)) }
     var devServers by remember { mutableStateOf(NetcapManager.Prefs.devServers(context).joinToString(", ")) }
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
     val scroll = rememberScrollState()
     val certAnchor = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
 
     Column(
-        Modifier.fillMaxSize().bouncyVerticalScroll(scroll).padding(16.dp),
+        Modifier.fillMaxSize().settingsScroll(scroll).padding(horizontal = 16.dp, vertical = SettingsGap),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // the feature's own switch
-        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
-                        .background((if (featureOn) QuotaGreen else dim).copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Outlined.NetworkCheck, null, tint = if (featureOn) QuotaGreen else dim, modifier = Modifier.size(24.dp)) }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(L.netcap.preset.title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text(if (featureOn) S.switchOnHint else S.switchOffHint, fontSize = 12.sp, color = dim)
-                }
-                Switch(checked = featureOn, onCheckedChange = { NetcapFeature.setOn(context, it) }, modifier = Modifier.semantics { contentDescription = L.netcap.preset.title })
+        SettingsCardRow {
+            SearchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.preset.title, hint = L.netcap.settings.switchOnHint, keywords = "engine enable") {
+                SettingsSwitch(L.netcap.preset.title, featureOn, { NetcapFeature.setOn(context, it) },
+                    hint = if (featureOn) S.switchOnHint else S.switchOffHint)
+            }
+            if (!featureOn && !installed) {
+                Text(S.downloadWhat(mb(NetcapManager.downloadSize)), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    fontSize = 13.sp, color = dim)
             }
         }
         if (!featureOn) return@Column
 
         // on, but the engine isn't on the phone yet: the download (only when the user presses it)
-        if (!active) {
-            Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+        if (needsDownload) {
+            SettingsCardRow {
                 Column(Modifier.searchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.settings.downloadTitle, keywords = "engine install")
                     .fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(S.downloadTitle, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
@@ -187,6 +207,10 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
             return@Column
         }
 
+        searchDependency(st.engine != NetcapManager.Engine.STOPPED, "netcap.preset.title", L.netcap.preset.title) {
+            it == "settings.setup.startEngine"
+        }
+        searchDependency(!st.capturing, "netcap.screen.appsToCapture", T.appsToCapture) { it == "netcap.screen.stopCapture" }
         // status
         val (tint, title) = when {
             st.engine == NetcapManager.Engine.STARTING -> MaterialTheme.colorScheme.primary to T.starting
@@ -194,12 +218,23 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
             st.capturing -> QuotaGreen to T.capturingApps(st.apps.joinToString(", "))
             else -> dim to T.notCapturing
         }
-        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+        SettingsCardRow {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(tint))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    if (st.engine == NetcapManager.Engine.STOPPED) {
+                        Text(L.settings.setup.engineReady, color = dim)
+                        TextButton(modifier = Modifier.searchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.settings.setup.startEngine),
+                            onClick = { scope.launch { NetcapManager.ensureStarted(context) } }) { Text(L.settings.setup.startEngine) }
+                    }
+                    if (st.capturing) {
+                        Button(onClick = { NetcapVpnService.stop() },
+                            modifier = Modifier.searchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.screen.stopCapture)) {
+                            Text(T.stopCapture)
+                        }
+                    }
                     if (st.engine == NetcapManager.Engine.RUNNING && st.session.isNotEmpty()) {
                         Text(T.requestsRecorded(st.flows, st.session), fontSize = 12.sp, color = dim)
                     }
@@ -210,99 +245,29 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
             }
         }
 
-        // the small window when leaving the app
-        val overlay = remember(resumed) { NetFloating.canOverlay(context) }
-        val pip = remember(resumed) { NetFloating.pipAllowed(context) }
-        var floatingOn by remember { mutableStateOf(NetFloating.isEnabled(context)) }
-        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(S.floatingTitle, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                Row(Modifier.searchableSetting(
-                    SettingsSection.NETWORK_INTERCEPTOR, L.netcap.ui.floatingWhenLeave, hint = L.netcap.settings.floatingHint, keywords = "bubble pip window"
-                ), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(L.netcap.ui.floatingWhenLeave, fontSize = 14.sp)
-                        Text(S.floatingHint, fontSize = 12.sp, color = dim)
-                    }
-                    Switch(checked = floatingOn, onCheckedChange = { floatingOn = it; NetFloating.setEnabled(context, it) }, modifier = Modifier.semantics { contentDescription = L.netcap.ui.floatingWhenLeave })
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                Row(Modifier.searchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.settings.overlayPermission, keywords = "draw overlay permission"),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(S.overlayPermission, fontSize = 14.sp)
-                        Text(
-                            if (overlay) S.overlayAllowed else S.overlayNotAllowed,
-                            fontSize = 12.sp, color = if (overlay) QuotaGreen else dim
-                        )
-                    }
-                    if (overlay) OutlinedButton(onClick = { NetFloating.openOverlaySettings(context) }) { Text(S.change) }
-                    else Button(onClick = { NetFloating.openOverlaySettings(context) }) { Text(S.allow) }
-                }
-                Text(
-                    when {
-                        overlay -> S.kindBubbleHint
-                        pip -> S.kindPipHint
-                        else -> S.kindNoneHint
-                    },
-                    fontSize = 12.sp, color = dim
-                )
-            }
-        }
-
-        // the separate "Interceptor" icon on the home screen
-        var iconOn by remember { mutableStateOf(InterceptorLauncher.isEnabled(context)) }
-        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
-            Row(Modifier.searchableSetting(
-                SettingsSection.NETWORK_INTERCEPTOR, L.netcap.settings.homeIcon, hint = L.netcap.settings.homeIconHint, keywords = "launcher shortcut"
-            ).fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(S.homeIcon, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(S.homeIconHint, fontSize = 12.sp, color = dim)
-                }
-                Switch(checked = iconOn, onCheckedChange = { iconOn = it; InterceptorLauncher.setEnabled(context, it) }, modifier = Modifier.semantics { contentDescription = S.homeIcon })
-            }
-        }
-
         // capture
-        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+        SettingsCardRow {
             Column(Modifier.searchableSetting(
                 SettingsSection.NETWORK_INTERCEPTOR, L.netcap.screen.appsToCapture, hint = L.netcap.screen.pickAppsHint, keywords = "select apps vpn traffic"
             ).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(T.appsToCapture, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                Text(T.pickAppsHint, fontSize = 12.sp, color = dim)
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    placeholder = { Text(T.searchApps) }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(Modifier.toggleRowSemantics(showSystem, { showSystem = it }, role = Role.Checkbox), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = showSystem, onCheckedChange = { showSystem = it }, modifier = Modifier.mergedIntoRow())
-                    Text(T.showSystemApps, fontSize = 13.sp)
-                }
-                val q = query.trim().lowercase()
-                val shown = apps.filter { it.pkg in selected || q.isEmpty() || it.label.lowercase().contains(q) || it.pkg.contains(q) }
-                    .sortedByDescending { it.pkg in selected }
-                    .take(if (q.isEmpty()) 12 else 60)
-                shown.forEach { app ->
-                    val on = app.pkg in selected
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                            .toggleable(value = on, role = Role.Checkbox) { if (on) selected.remove(app.pkg) else selected.add(app.pkg) }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(checked = on, onCheckedChange = { if (it) selected.add(app.pkg) else selected.remove(app.pkg) }, modifier = Modifier.mergedIntoRow())
-                        Column(Modifier.weight(1f)) {
-                            Text(app.label, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(app.pkg, fontSize = 11.sp, color = dim, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                Text(T.pickAppsHint, fontSize = 13.sp, color = dim)
+                Text(L.settings.setup.selectedApps(selected.size))
+                var showSelected by rememberSaveable { mutableStateOf(false) }
+                if (selected.isNotEmpty()) {
+                    Mono((if (showSelected) selected else selected.take(3)).joinToString("\n"))
+                    if (selected.size > 3) TextButton(onClick = { showSelected = !showSelected }) {
+                        Text(if (showSelected) L.common.hide else L.common.more)
                     }
+                }
+                OutlinedButton(enabled = !captureBusy, onClick = { picking = true }) { Text(T.appsToCapture) }
+                if (foreground) searchDependency(!rootOffered, "netcap.screen.appsToCapture", T.appsToCapture) {
+                    it == "netcap.settings.modeTitle"
                 }
                 if (rootOffered) {
                     Text(S.modeTitle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.searchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.settings.modeTitle, keywords = "root vpn iptables"))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = mode == NetcapRootCapture.Mode.VPN, enabled = !st.capturing && !modeBusy,
                             onClick = {
@@ -367,24 +332,24 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
                         Text(T.bankingWarning, fontSize = 12.sp)
                     }
                 }
+                if (mode == NetcapRootCapture.Mode.VPN) Hint(L.settings.setup.startNotice)
                 captureError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (st.capturing) {
-                        Button(onClick = { NetcapVpnService.stop() }) { Text(T.stopCapture) }
-                    }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val start = {
                         captureBusy = true
                         captureError = null
+                        val apps = selected.toList()
                         scope.launch {
-                            captureError = NetcapVpnService.startCapture(context, selected.toList()).exceptionOrNull()?.message
+                            captureError = NetcapVpnService.startCapture(context, apps).exceptionOrNull()?.message
                             captureBusy = false
                         }
                     }
                     Button(
-                        enabled = selected.isNotEmpty() && !captureBusy,
+                        enabled = selected.isNotEmpty() && !captureBusy && !modeBusy && st.engine != NetcapManager.Engine.STARTING,
+                        modifier = Modifier.searchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.screen.startCapture),
                         onClick = { if (certWarningNeeded(context)) askCert = true else start() }
                     ) { Text(if (captureBusy) T.working else T.startCapture) }
-                    if (askCert) {
+                    if (askCert && LocalSettingsPresented.current) {
                         CertMissingDialog(
                             onInstall = {
                                 askCert = false
@@ -399,7 +364,7 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
             }
         }
 
-        rootCommands?.let { script ->
+        if (LocalSettingsPresented.current) rootCommands?.let { script ->
             AlertDialog(
                 onDismissRequest = { rootCommands = null },
                 title = { Text(S.rootCommandsTitle) },
@@ -436,48 +401,85 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
             NetcapCertSection(cardBg, cardBorder, resumed)
         }
         val jumpToCert by NetSettingsJump.cert.collectAsState()
-        LaunchedEffect(jumpToCert) {
+        if (foreground) LaunchedEffect(jumpToCert) {
             if (jumpToCert) {
-                kotlinx.coroutines.delay(250) // after the page has laid out
+                withFrameNanos { }
                 certAnchor.bringIntoView()
                 NetSettingsJump.consume()
             }
         }
 
-        // agents
-        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+        SettingsCardRow {
+            SettingsGroupLabel(T.agents)
+            SearchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.screen.allowAgentsStart, hint = L.netcap.screen.allowAgentsStartHint, keywords = "ai mcp capture") {
+                SettingsSwitch(T.allowAgentsStart, agentsMayStart, {
+                    agentsMayStart = it
+                    NetcapManager.Prefs.setAgentsMayStart(context, it)
+                }, hint = T.allowAgentsStartHint)
+            }
+            SettingsRule()
+            SearchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.screen.showSecrets, hint = L.netcap.screen.showSecretsHint, keywords = "tokens passwords headers ai") {
+                SettingsSwitch(T.showSecrets, showSecrets, {
+                    showSecrets = it
+                    NetcapManager.Prefs.setShowSecrets(context, it)
+                }, hint = T.showSecretsHint)
+            }
+            Text(T.mcpHint, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), fontSize = 13.sp, color = dim)
+        }
+
+        SetupDisclosure(L.settings.setup.advanced, advanced, { advanced = it },
+            Modifier.searchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.settings.setup.advanced))
+        if (!advanced) return@Column
+        // the small window when leaving the app
+        val overlay = remember(resumed) { NetFloating.canOverlay(context) }
+        val pip = remember(resumed) { NetFloating.pipAllowed(context) }
+        var floatingOn by remember(resumed) { mutableStateOf(NetFloating.isEnabled(context)) }
+        SettingsCardRow {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(T.agents, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                Row(Modifier.searchableSetting(
-                    SettingsSection.NETWORK_INTERCEPTOR, L.netcap.screen.allowAgentsStart, hint = L.netcap.screen.allowAgentsStartHint, keywords = "ai mcp capture"
-                ), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(T.allowAgentsStart, fontSize = 14.sp)
-                        Text(T.allowAgentsStartHint, fontSize = 12.sp, color = dim)
-                    }
-                    Switch(checked = agentsMayStart, onCheckedChange = {
-                        agentsMayStart = it
-                        NetcapManager.Prefs.setAgentsMayStart(context, it)
-                    }, modifier = Modifier.semantics { contentDescription = T.allowAgentsStart })
+                Text(S.floatingTitle, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                SearchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.ui.floatingWhenLeave, hint = L.netcap.settings.floatingHint, keywords = "bubble pip window") {
+                    SettingsSwitch(L.netcap.ui.floatingWhenLeave, floatingOn, {
+                        floatingOn = it
+                        NetFloating.setEnabled(context, it)
+                    }, hint = S.floatingHint)
                 }
-                Row(Modifier.searchableSetting(
-                    SettingsSection.NETWORK_INTERCEPTOR, L.netcap.screen.showSecrets, hint = L.netcap.screen.showSecretsHint, keywords = "tokens passwords headers ai"
-                ), verticalAlignment = Alignment.CenterVertically) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                Row(Modifier.searchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.settings.overlayPermission, keywords = "draw overlay permission"),
+                    verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(T.showSecrets, fontSize = 14.sp)
-                        Text(T.showSecretsHint, fontSize = 12.sp, color = dim)
+                        Text(S.overlayPermission, fontSize = 14.sp)
+                        Text(
+                            if (overlay) S.overlayAllowed else S.overlayNotAllowed,
+                            fontSize = 12.sp, color = if (overlay) QuotaGreen else dim
+                        )
                     }
-                    Switch(checked = showSecrets, onCheckedChange = {
-                        showSecrets = it
-                        NetcapManager.Prefs.setShowSecrets(context, it)
-                    }, modifier = Modifier.semantics { contentDescription = T.showSecrets })
+                    if (overlay) OutlinedButton(onClick = { NetFloating.openOverlaySettings(context) }) { Text(S.change) }
+                    else Button(onClick = { NetFloating.openOverlaySettings(context) }) { Text(S.allow) }
                 }
-                Text(T.mcpHint, fontSize = 12.sp, color = dim)
+                Text(
+                    when {
+                        overlay -> S.kindBubbleHint
+                        pip -> S.kindPipHint
+                        else -> S.kindNoneHint
+                    },
+                    fontSize = 12.sp, color = dim
+                )
+            }
+        }
+
+        // the separate "Interceptor" icon on the home screen
+        var iconOn by remember(resumed) { mutableStateOf(InterceptorLauncher.isEnabled(context)) }
+        SettingsCardRow {
+            SearchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.settings.homeIcon, hint = L.netcap.settings.homeIconHint, keywords = "launcher shortcut") {
+                SettingsSwitch(S.homeIcon, iconOn, {
+                    iconOn = it
+                    InterceptorLauncher.setEnabled(context, it)
+                }, hint = S.homeIconHint)
             }
         }
 
         // the user's own test servers with self-signed certificates
-        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+        SettingsCardRow {
             Column(Modifier.searchableSetting(
                 SettingsSection.NETWORK_INTERCEPTOR, L.netcap.screen.devServers, hint = L.netcap.screen.devServersHint, keywords = "trust certificate local"
             ).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -485,7 +487,7 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
                 Text(T.devServersHint, fontSize = 12.sp, color = dim)
                 OutlinedTextField(
                     value = devServers, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("192.168.1.10, dev.example.test", fontFamily = FontFamily.Monospace, fontSize = 12.sp) },
+                    placeholder = { Text(L.settings.setup.serverExample, fontFamily = FontFamily.Monospace, fontSize = 12.sp) },
                     onValueChange = { devServers = it; NetcapManager.Prefs.setDevServers(context, it) }
                 )
             }
@@ -493,7 +495,7 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
 
         // proxy port for terminal tools
         val proxyCmd = "export HTTP_PROXY=http://127.0.0.1:${NetcapManager.proxyPort} HTTPS_PROXY=http://127.0.0.1:${NetcapManager.proxyPort}"
-        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+        SettingsCardRow {
             Column(Modifier.searchableSetting(
                 SettingsSection.NETWORK_INTERCEPTOR, L.netcap.screen.proxyPort, hint = L.netcap.screen.proxyHint, keywords = "http proxy terminal curl"
             ).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -508,4 +510,67 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
             }
         }
     }
+}
+
+/** Only the picker enumerates packages. Cancel discards its draft, including hidden system apps. */
+@Composable
+private fun CaptureApps(selected: List<String>, onDismiss: () -> Unit, apply: (List<String>) -> Unit) {
+    val context = LocalContext.current
+    val draft = rememberSetupChoices(*selected.toTypedArray())
+    var query by rememberSaveable { mutableStateOf("") }
+    var system by rememberSaveable { mutableStateOf(false) }
+    var apps by remember(system) { mutableStateOf<List<NetcapApp>?>(null) }
+    var failed by remember(system) { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    if (setupForeground()) LaunchedEffect(system, attempt) {
+        failed = false
+        apps = withContext(Dispatchers.IO) { runCatching { loadNetcapApps(context, system) }.getOrNull() }
+        failed = apps == null
+    }
+    val T = L.netcap.screen
+    val shown = remember(apps, query, system) {
+        val available = apps.orEmpty().associateBy { it.pkg }
+        val all = selected.distinct().map { available[it] ?: NetcapApp(it, it) } + apps.orEmpty().filter { it.pkg !in selected }
+        val q = query.trim()
+        all.filter { it.label.contains(q, true) || it.pkg.contains(q, true) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(T.appsToCapture) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                item {
+                    OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(T.searchApps) },
+                        modifier = Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .searchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.screen.showSystemApps)
+                        .toggleable(system, role = Role.Checkbox) { system = it },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(system, onCheckedChange = null)
+                        Text(T.showSystemApps, Modifier.padding(start = 12.dp))
+                    }
+                    when {
+                        failed -> TextButton(onClick = { attempt++ }) { Text(L.common.retry) }
+                        apps == null -> Text(L.common.loading)
+                        shown.isEmpty() -> Text(L.settings.setup.noApps)
+                    }
+                }
+                items(shown, key = { it.pkg }) { app ->
+                    val chosen = app.pkg in draft
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        .toggleable(chosen, role = Role.Checkbox) { on ->
+                            if (on) draft.add(app.pkg) else draft.remove(app.pkg)
+                        }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(chosen, onCheckedChange = null)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(app.label)
+                            if (app.label != app.pkg) Hint(app.pkg)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { apply(draft.toList()) }) { Text(L.settings.setup.useApps(draft.size)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.cancel) } }
+    )
 }

@@ -78,7 +78,7 @@ internal fun ToolOutputText(
     // a file read: its line numbers as a gutter
     val firstNumber = toolCall.firstLine?.takeIf { isViewFile && diff == null }
         ?.let { it + if (folded && fromEnd) preview.totalLines - foldAt else 0 }
-    val shownOutput = remember(visible, diff, firstNumber, diffColors.addedText, diffColors.addedBg, diffColors.removedText, diffColors.removedBg) {
+    val plainOutput = remember(visible, diff, firstNumber, diffColors.addedText, diffColors.addedBg, diffColors.removedText, diffColors.removedBg, diffColors.hunk) {
         when {
             diff != null -> highlightDiffView(visible, diff, diffColors)
             firstNumber != null -> {
@@ -97,6 +97,9 @@ internal fun ToolOutputText(
             else -> AnnotatedString(visible)
         }
     }
+    val language = if (isViewFile && !isFailed && diff == null) toolCall.readLanguage() else null
+    val shownOutput = if (language == null) plainOutput else
+        rememberReadPreview(plainOutput, visible, language, firstNumber).value
     // the chat's text selection: the output is the card's second text; its line numbers (a read's gutter, a diff's old
     // and new numbers) are left out when copied
     val gutter = when {
@@ -107,10 +110,9 @@ internal fun ToolOutputText(
     val outputFeed = ai.antigem.ui.components.feedselect.rememberFeedText(1L, gutter = gutter)
     Text(
         text = shownOutput,
-        fontFamily = FontFamily.Monospace,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        color = ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText),
+        style = ai.antigem.theme.LocalChatType.current?.code ?: androidx.compose.ui.text.TextStyle(
+            fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 16.sp),
+        color = messageInk()?.base ?: ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText),
         onTextLayout = { outputFeed?.onTextLayout?.invoke(it) },
         modifier = Modifier
             .fillMaxWidth()

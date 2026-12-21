@@ -6,7 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import ai.antigem.SafeComponentActivity
-import androidx.activity.compose.BackHandler
+import ai.antigem.ui.navigation.*
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
@@ -47,6 +47,7 @@ class FloatingChatActivity : SafeComponentActivity() {
     private val chatViewModel: ChatViewModel by lazy { ChatViewModelHolder.get(application) }
 
     /** The app text size this window started with (Settings → Appearance → App text size), and the saved one then. */
+    private var chatLink by mutableStateOf<ChatTarget?>(null)
     private var appFontScale = 1f
     private var appFontScaleSaved = 1f
 
@@ -64,6 +65,7 @@ class FloatingChatActivity : SafeComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        ai.antigem.data.local.LocalServerManager.onChatVisible(applicationContext)
         AntiGemService.startForChatScreen(this)
     }
 
@@ -107,6 +109,8 @@ class FloatingChatActivity : SafeComponentActivity() {
             GeminiTheme(darkTheme = useDarkTheme) {
                 FloatingChatWindow(
                     viewModel = chatViewModel,
+                    chatLink = chatLink,
+                    consumed = { if (chatLink == it) chatLink = null },
                     onOpenFullApp = {
                         val intent = Intent(this, MainActivity::class.java).apply {
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -133,7 +137,7 @@ class FloatingChatActivity : SafeComponentActivity() {
 
     private fun openRequestedChat(intent: Intent) {
         val target = HomeLinks.parse(intent.data) as? HomeLinks.Target.Chat ?: return
-        chatViewModel.openChatFromOutside(target.id, target.agent)
+        chatLink = ChatTarget(target.id, target.agent)
     }
 
     @Suppress("DEPRECATION")
@@ -143,32 +147,41 @@ class FloatingChatActivity : SafeComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FloatingChatWindow(
+internal fun FloatingChatWindow(
     viewModel: ChatViewModel,
+    chatLink: ChatTarget? = null,
+    consumed: (ChatTarget) -> Unit = {},
     onOpenFullApp: () -> Unit,
     onMinimize: () -> Unit
 ) {
-    var currentViewMode by rememberSaveable { mutableStateOf(AppViewMode.CHAT) }
+    val history = rememberWindowHistory(AppViewMode.CHAT, floating = true)
+    val nav = rememberWindowNavigation(history, viewModel, onRoot = onMinimize)
+    LaunchedEffect(chatLink) {
+        if (chatLink != null) {
+            nav.openChatLink(chatLink)
+            consumed(chatLink)
+        }
+    }
+    val currentViewMode = history.pane
+    val visibleMode = history.activeMode
+    val visitId = nav.visitId
     var hasEverOpenedTerminal by rememberSaveable { mutableStateOf(false) }
 
     if (currentViewMode == AppViewMode.TERMINAL) {
         hasEverOpenedTerminal = true
     }
 
-    BackHandler(enabled = currentViewMode == AppViewMode.IDE || currentViewMode == AppViewMode.TERMINAL) {
-        currentViewMode = AppViewMode.CHAT
-    }
-
-    BackHandler(enabled = currentViewMode == AppViewMode.CHAT) {
-        onMinimize()
-    }
-
     val density = LocalDensity.current
-    val imeInsets = WindowInsets.ime
+    var historyOpen by remember { mutableStateOf(false) }
+    val inHistory = visibleMode == AppViewMode.CHAT && historyOpen
+    // The outer card consumes the IME before it reaches the sidebar. Follow the keyboard
+    // for history, and keep the instant target inset for the chat editor.
+    val imeInsets = if (visibleMode == AppViewMode.CHAT && !inHistory) WindowInsets.imeAnimationTarget else WindowInsets.ime
     val navInsets = WindowInsets.navigationBars
-    val isKeyboardOpen by remember(imeInsets, density) {
-        derivedStateOf { imeInsets.getBottom(density) > navInsets.getBottom(density) }
+    val isKeyboardOpen by remember(imeInsets, navInsets, density, inHistory) {
+        derivedStateOf { !inHistory && imeInsets.getBottom(density) > navInsets.getBottom(density) }
     }
 
     Box(
@@ -181,7 +194,7 @@ fun FloatingChatWindow(
                 onClick = { onMinimize() }
             )
             .statusBarsPadding()
-            .imePadding()
+            .windowInsetsPadding(imeInsets)
     ) {
         Column(
             modifier = Modifier
@@ -219,97 +232,80 @@ fun FloatingChatWindow(
                     shadowElevation = 18.dp,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 ) {
+                    WindowContent(nav, viewModel, covered = false) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         // Persistent Floating Chat Screen
-                        Box(
+                        PaneBox(visibleMode == AppViewMode.CHAT,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer {
-                                    val isVisible = currentViewMode == AppViewMode.CHAT
-                                    alpha = if (isVisible) 1f else 0f
-                                    translationX = if (isVisible) 0f else -20000f
-                                }
+                                .paneLayer(nav, AppViewMode.CHAT)
                                 // hidden: out of TalkBack's and the keyboard's reach (draws the same)
-                                .hiddenWhileOffscreen(currentViewMode == AppViewMode.CHAT)
+                                .hiddenWhileOffscreen(visibleMode == AppViewMode.CHAT)
                         ) {
                             ChatScreen(
                                 viewModel = viewModel,
                                 isInFloatingWindow = true,
+                                onHistoryOpenChanged = { historyOpen = it },
+                                windowVisible = visibleMode == AppViewMode.CHAT,
                                 onOpenFullScreen = onOpenFullApp,
                                 onMinimizeWindow = onMinimize,
-                                onNavigateToIde = { currentViewMode = AppViewMode.IDE },
-                                onNavigateToTerminal = { currentViewMode = AppViewMode.TERMINAL },
-                                onNavigateToBrowser = { currentViewMode = AppViewMode.BROWSER }
+                                onNavigateToIde = { nav.open(AppViewMode.IDE) },
+                                onNavigateToTerminal = { nav.open(AppViewMode.TERMINAL) },
+                                onNavigateToBrowser = { nav.open(AppViewMode.BROWSER) }
                             )
                         }
 
                         // Persistent Floating IDE Screen
-                        Box(
+                        PaneBox(visibleMode == AppViewMode.IDE,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer {
-                                    val isVisible = currentViewMode == AppViewMode.IDE
-                                    alpha = if (isVisible) 1f else 0f
-                                    translationX = if (isVisible) 0f else 20000f
-                                }
+                                .paneLayer(nav, AppViewMode.IDE)
                                 // hidden: out of TalkBack's and the keyboard's reach (draws the same)
-                                .hiddenWhileOffscreen(currentViewMode == AppViewMode.IDE)
+                                .hiddenWhileOffscreen(visibleMode == AppViewMode.IDE)
                         ) {
                             IdeScreen(
                                 viewModel = viewModel,
-                                isVisible = currentViewMode == AppViewMode.IDE,
-                                onNavigateToChat = { currentViewMode = AppViewMode.CHAT },
+                                isVisible = visibleMode == AppViewMode.IDE,
                                 onExecuteRunCommand = { cmd ->
                                     // Connect with terminal / chat execution
                                 },
-                                onNavigateToTerminal = { currentViewMode = AppViewMode.TERMINAL },
-                                onNavigateToBrowser = { currentViewMode = AppViewMode.BROWSER }
+                                onNavigateToTerminal = { nav.open(AppViewMode.TERMINAL) },
+                                onNavigateToBrowser = { nav.open(AppViewMode.BROWSER) }
                             )
                         }
 
                         // Persistent Floating Terminal Screen
-                        Box(
+                        PaneBox(visibleMode == AppViewMode.TERMINAL,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer {
-                                    val isVisible = currentViewMode == AppViewMode.TERMINAL
-                                    alpha = if (isVisible) 1f else 0f
-                                    translationX = if (isVisible) 0f else 20000f
-                                }
+                                .paneLayer(nav, AppViewMode.TERMINAL)
                                 // hidden: out of TalkBack's and the keyboard's reach (draws the same)
-                                .hiddenWhileOffscreen(currentViewMode == AppViewMode.TERMINAL)
+                                .hiddenWhileOffscreen(visibleMode == AppViewMode.TERMINAL)
                         ) {
                             val terminalSessions by ai.antigem.data.local.LocalTerminalManager.sessions.collectAsState()
                             if (currentViewMode == AppViewMode.TERMINAL || (hasEverOpenedTerminal && terminalSessions.isNotEmpty())) {
                                 LocalTerminalContent(
-                                    onClose = { currentViewMode = AppViewMode.CHAT },
-                                    isVisible = currentViewMode == AppViewMode.TERMINAL,
-                                    // the drawer's gear: Settings lives on the chat screen
-                                    onOpenSettings = {
-                                        currentViewMode = AppViewMode.CHAT
-                                        viewModel.requestSettingsSection("TERMINAL")
-                                    }
+                                    onClose = { if (history.activeMode == AppViewMode.TERMINAL) nav.back(visitId) },
+                                    isVisible = visibleMode == AppViewMode.TERMINAL
                                 )
                             }
                         }
 
                         // Persistent Floating Browser Screen
-                        Box(
+                        PaneBox(visibleMode == AppViewMode.BROWSER,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer {
-                                    val isVisible = currentViewMode == AppViewMode.BROWSER
-                                    alpha = if (isVisible) 1f else 0f
-                                    translationX = if (isVisible) 0f else 20000f
-                                }
+                                .paneLayer(nav, AppViewMode.BROWSER)
                                 // hidden: out of TalkBack's and the keyboard's reach (draws the same)
-                                .hiddenWhileOffscreen(currentViewMode == AppViewMode.BROWSER)
+                                .hiddenWhileOffscreen(visibleMode == AppViewMode.BROWSER)
                         ) {
                             BrowserScreen(
-                                isVisible = currentViewMode == AppViewMode.BROWSER,
-                                onClose = { currentViewMode = AppViewMode.CHAT }
+                                isVisible = visibleMode == AppViewMode.BROWSER,
+                                onClose = { if (history.activeMode == AppViewMode.BROWSER) nav.back(visitId) }
                             )
                         }
+                        WindowSettingsLayer(viewModel, covered = false)
+                    }
                     }
                 }
             }

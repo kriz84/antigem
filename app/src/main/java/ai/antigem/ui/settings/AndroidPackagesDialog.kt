@@ -9,7 +9,7 @@ import ai.antigem.data.local.droidspaces.PackageTools
 import ai.antigem.data.local.droidspaces.ChrootTools
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
-import ai.antigem.ui.settings.search.SettingsSearchNav
+import ai.antigem.ui.settings.search.LocalSettingsSearchNav
 import ai.antigem.ui.settings.search.searchableSetting
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -274,7 +274,7 @@ internal fun PackageDialog(
     var preview by remember { mutableStateOf(false) }
     var obsolete by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    val search = SettingsSearchNav.target?.takeIf { it.section == SettingsSection.ANDROID_DEV }?.title
+    val search = LocalSettingsSearchNav.current?.target?.takeIf { it.section == SettingsSection.ANDROID_DEV }?.title
     val requestedGroups = remember(parts) {
         buildSet {
             if (Component.NDK in parts) add(ToolGroup.NDK)

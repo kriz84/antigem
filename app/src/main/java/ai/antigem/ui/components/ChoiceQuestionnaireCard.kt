@@ -31,7 +31,6 @@ import ai.antigem.data.remote.dto.AskQuestionOptionDto
 import ai.antigem.data.remote.dto.AskQuestionResponseItemDto
 import ai.antigem.domain.model.*
 import ai.antigem.theme.ClaudeTerracotta
-import ai.antigem.theme.QuotaGreen
 import ai.antigem.i18n.L
 
 /** True where the chat shows unanswered questions in the docked question panel; the card then stays compact. */
@@ -49,44 +48,29 @@ fun ChoiceQuestionnaireCard(
 
     val isCompleted = toolCall.status == "SUCCESS" || toolCall.status == "COMPLETED" || toolCall.status == "DONE"
 
+    if (isCompleted && (toolCall.output.isNotBlank() || !questionnaire?.questions.isNullOrEmpty())) {
+        val pairs = remember(toolCall.output, questionnaire) {
+            parseAnswerSummary(toolCall.output, questionnaire)
+        }
+        SubmittedAnswers(pairs, modifier)
+        return
+    }
+
     if (questionnaire == null || questionnaire.questions.isEmpty()) {
-        // Fallback display if unparseable
-        Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            shape = RoundedCornerShape(12.dp),
-            color = ai.antigem.theme.AppColors.card,
-            border = BorderStroke(1.dp, ai.antigem.theme.AppColors.border)
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                        contentDescription = null,
-                        tint = ClaudeTerracotta,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = L.components.choiceQuestionnaireCard.questionnaire,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ai.antigem.theme.AppColors.onBackground
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = toolCall.command,
-                    fontSize = 12.sp,
-                    color = ai.antigem.theme.AppColors.textSecondary
-                )
+        val colors = MaterialTheme.colorScheme
+        Column(modifier.fillMaxWidth().blockMargin(4.dp).messagePanel().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.AutoMirrored.Outlined.HelpOutline, null, Modifier.size(16.dp), tint = colors.primary)
+                Text(L.components.choiceQuestionnaireCard.questionnaire, fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold, color = colors.onSurface)
             }
+            Text(toolCall.command, fontSize = 12.sp, lineHeight = 17.sp, color = colors.onSurfaceVariant)
         }
         return
     }
 
-    if (LocalQuestionPanelActive.current && !isCompleted) {
+    if (LocalQuestionPanelActive.current) {
         QuestionPanelStatusRow(toolCall, questionnaire, modifier)
         return
     }
@@ -104,262 +88,162 @@ fun ChoiceQuestionnaireCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        shape = RoundedCornerShape(14.dp),
+            .blockMargin(6.dp),
+        shape = RoundedCornerShape(12.dp),
         color = ai.antigem.theme.AppColors.card,
-        border = BorderStroke(
-            1.2.dp,
-            if (isCompleted) QuotaGreen.copy(alpha = 0.5f) else ai.antigem.theme.AppColors.border
-        )
+        border = BorderStroke(1.2.dp, ai.antigem.theme.AppColors.border)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp)
         ) {
-            if (isCompleted) {
-                // Completed Summary State
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = QuotaGreen,
-                        modifier = Modifier.size(17.dp)
+            questionnaire.questions.forEachIndexed { qIndex, question ->
+                val isOtherChecked = otherSelected[question.id] == true
+                val currentCustomText = customAnswers[question.id] ?: ""
+
+                QuestionBlockView(
+                    question = question,
+                    questionNumber = qIndex + 1,
+                    totalQuestions = questionnaire.questions.size,
+                    selectedOptions = selectedOptions,
+                    isOtherChecked = isOtherChecked,
+                    customText = currentCustomText,
+                    onOptionToggled = { optId ->
+                        val current = selectedOptions[question.id] ?: emptySet()
+                        if (question.isMultiSelect) {
+                            val next = if (current.contains(optId)) current - optId else current + optId
+                            selectedOptions[question.id] = next
+                        } else {
+                            otherSelected[question.id] = false
+                            selectedOptions[question.id] = if (current.contains(optId)) emptySet() else setOf(optId)
+                        }
+                    },
+                    onOtherToggled = {
+                        val nextChecked = !isOtherChecked
+                        otherSelected[question.id] = nextChecked
+                        if (!question.isMultiSelect && nextChecked) {
+                            selectedOptions[question.id] = emptySet()
+                        }
+                    },
+                    onCustomTextChanged = { text ->
+                        customAnswers[question.id] = text
+                    }
+                )
+
+                if (qIndex < questionnaire.questions.lastIndex) {
+                    Spacer(modifier = Modifier.height(18.dp))
+                    HorizontalDivider(
+                        color = ai.antigem.theme.AppColors.card,
+                        thickness = 1.dp,
+                        modifier = Modifier.padding(vertical = 4.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Action Bar matching Screenshot (Cancel on left, Skip and Submit on right)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Left: Cancel Button
+                TextButton(
+                    onClick = { onCancel?.invoke() },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(32.dp)
+                ) {
                     Text(
-                        text = L.components.choiceQuestionnaireCard.preferencesSubmitted,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ai.antigem.theme.AppColors.onBackground
+                        text = L.common.cancel,
+                        fontSize = 12.5.sp,
+                        color = ai.antigem.theme.AppColors.textSecondary
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                val pairs = remember(toolCall.output, questionnaire) {
-                    parseAnswerSummary(toolCall.output, questionnaire)
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(ai.antigem.theme.AppColors.fill)
-                        .border(BorderStroke(1.dp, ai.antigem.theme.AppColors.border), RoundedCornerShape(8.dp))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    pairs.forEachIndexed { index, item ->
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            // Question row with Q prefix
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Text(
-                                    text = L.components.choiceQuestionnaireCard.q,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ai.antigem.theme.AppColors.info,
-                                    modifier = Modifier.padding(end = 6.dp)
-                                )
-                                Text(
-                                    text = item.question,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = ai.antigem.theme.AppColors.onBackground,
-                                    lineHeight = 17.sp,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(4.dp))
-
-                            // Answer row with A / arrow prefix
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Text(
-                                    text = "↳ A:",
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = QuotaGreen,
-                                    modifier = Modifier.padding(start = 6.dp, end = 6.dp)
-                                )
-                                Text(
-                                    text = item.answer,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = ai.antigem.theme.AppColors.onBackground,
-                                    lineHeight = 17.sp,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-
-                        if (index < pairs.lastIndex) {
-                            HorizontalDivider(
-                                color = ai.antigem.theme.AppColors.card,
-                                thickness = 1.dp,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
-                    }
-                }
-            } else {
-                // Interactive Questionnaire matching IMG20260923211226.jpg design
-                questionnaire.questions.forEachIndexed { qIndex, question ->
-                    val isOtherChecked = otherSelected[question.id] == true
-                    val currentCustomText = customAnswers[question.id] ?: ""
-
-                    QuestionBlockView(
-                        question = question,
-                        questionNumber = qIndex + 1,
-                        totalQuestions = questionnaire.questions.size,
-                        selectedOptions = selectedOptions,
-                        isOtherChecked = isOtherChecked,
-                        customText = currentCustomText,
-                        onOptionToggled = { optId ->
-                            val current = selectedOptions[question.id] ?: emptySet()
-                            if (question.isMultiSelect) {
-                                val next = if (current.contains(optId)) current - optId else current + optId
-                                selectedOptions[question.id] = next
-                            } else {
-                                otherSelected[question.id] = false
-                                selectedOptions[question.id] = if (current.contains(optId)) emptySet() else setOf(optId)
-                            }
-                        },
-                        onOtherToggled = {
-                            val nextChecked = !isOtherChecked
-                            otherSelected[question.id] = nextChecked
-                            if (!question.isMultiSelect && nextChecked) {
-                                selectedOptions[question.id] = emptySet()
-                            }
-                        },
-                        onCustomTextChanged = { text ->
-                            customAnswers[question.id] = text
-                        }
-                    )
-
-                    if (qIndex < questionnaire.questions.lastIndex) {
-                        Spacer(modifier = Modifier.height(18.dp))
-                        HorizontalDivider(
-                            color = ai.antigem.theme.AppColors.card,
-                            thickness = 1.dp,
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Action Bar matching Screenshot (Cancel on left, Skip and Submit on right)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    // Left: Cancel Button
+                // Right: Skip and Continue/Submit Buttons
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
-                        onClick = { onCancel?.invoke() },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        onClick = {
+                            val skipResponses = questionnaire.questions.map { q ->
+                                AskQuestionResponseItemDto(
+                                    question = q.prompt,
+                                    options = q.options.map { AskQuestionOptionDto(id = it.id, text = it.label) },
+                                    isMultiSelect = if (q.isMultiSelect) true else null,
+                                    skipped = true
+                                )
+                            }
+                            onSkip(skipResponses)
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(32.dp)
                     ) {
                         Text(
-                            text = L.common.cancel,
+                            text = L.common.skip,
                             fontSize = 12.5.sp,
                             color = ai.antigem.theme.AppColors.textSecondary
                         )
                     }
 
-                    // Right: Skip and Continue/Submit Buttons
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(
-                            onClick = {
-                                val skipResponses = questionnaire.questions.map { q ->
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Button(
+                        onClick = {
+                            val responses = questionnaire.questions.map { q ->
+                                val opts = q.options.map { AskQuestionOptionDto(id = it.id, text = it.label) }
+                                val selected = selectedOptions[q.id] ?: emptySet()
+                                val isOther = otherSelected[q.id] == true
+                                val customText = customAnswers[q.id]?.trim().orEmpty()
+
+                                if (selected.isEmpty() && (!isOther || customText.isBlank())) {
                                     AskQuestionResponseItemDto(
                                         question = q.prompt,
-                                        options = q.options.map { AskQuestionOptionDto(id = it.id, text = it.label) },
+                                        options = opts,
                                         isMultiSelect = if (q.isMultiSelect) true else null,
                                         skipped = true
                                     )
+                                } else {
+                                    AskQuestionResponseItemDto(
+                                        question = q.prompt,
+                                        options = opts,
+                                        isMultiSelect = if (q.isMultiSelect) true else null,
+                                        selectedOptionIds = if (selected.isNotEmpty()) selected.toList() else null,
+                                        writeInResponse = if (isOther && customText.isNotBlank()) customText else null
+                                    )
                                 }
-                                onSkip(skipResponses)
-                            },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(32.dp)
-                        ) {
-                            Text(
-                                text = L.common.skip,
-                                fontSize = 12.5.sp,
-                                color = ai.antigem.theme.AppColors.textSecondary
+                            }
+                            val summary = formatSelectionsSummary(
+                                questionnaire = questionnaire,
+                                selectedOptions = selectedOptions,
+                                otherSelected = otherSelected,
+                                customAnswers = customAnswers
                             )
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Button(
-                            onClick = {
-                                val responses = questionnaire.questions.map { q ->
-                                    val opts = q.options.map { AskQuestionOptionDto(id = it.id, text = it.label) }
-                                    val selected = selectedOptions[q.id] ?: emptySet()
-                                    val isOther = otherSelected[q.id] == true
-                                    val customText = customAnswers[q.id]?.trim().orEmpty()
-
-                                    if (selected.isEmpty() && (!isOther || customText.isBlank())) {
-                                        AskQuestionResponseItemDto(
-                                            question = q.prompt,
-                                            options = opts,
-                                            isMultiSelect = if (q.isMultiSelect) true else null,
-                                            skipped = true
-                                        )
-                                    } else {
-                                        AskQuestionResponseItemDto(
-                                            question = q.prompt,
-                                            options = opts,
-                                            isMultiSelect = if (q.isMultiSelect) true else null,
-                                            selectedOptionIds = if (selected.isNotEmpty()) selected.toList() else null,
-                                            writeInResponse = if (isOther && customText.isNotBlank()) customText else null
-                                        )
-                                    }
-                                }
-                                val summary = formatSelectionsSummary(
-                                    questionnaire = questionnaire,
-                                    selectedOptions = selectedOptions,
-                                    otherSelected = otherSelected,
-                                    customAnswers = customAnswers
-                                )
-                                onSubmit(responses, summary)
-                            },
-                            enabled = hasSelections,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ClaudeTerracotta,
-                                disabledContainerColor = ClaudeTerracotta.copy(alpha = 0.3f),
-                                contentColor = Color.White,
-                                disabledContentColor = Color.White.copy(alpha = 0.5f)
-                            ),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(34.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Send,
-                                contentDescription = null,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (questionnaire.questions.size > 1) L.components.choiceQuestionnaireCard.submitAll else L.components.choiceQuestionnaireCard.submit,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                            onSubmit(responses, summary)
+                        },
+                        enabled = hasSelections,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ClaudeTerracotta,
+                            disabledContainerColor = ClaudeTerracotta.copy(alpha = 0.3f),
+                            contentColor = Color.White,
+                            disabledContentColor = Color.White.copy(alpha = 0.5f)
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                        modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Send,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (questionnaire.questions.size > 1) L.components.choiceQuestionnaireCard.submitAll else L.components.choiceQuestionnaireCard.submit,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -437,10 +321,11 @@ private fun QuestionBlockView(
             }
         }
 
-        if (!question.description.isNullOrBlank()) {
+        val description = question.description
+        if (!description.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = question.description,
+                text = description,
                 fontSize = 11.5.sp,
                 color = ai.antigem.theme.AppColors.textSecondary,
                 modifier = Modifier.padding(start = 24.dp)
@@ -731,47 +616,71 @@ private fun parseAnswerSummary(output: String, questionnaire: ChoiceQuestionnair
 }
 
 
-/** Compact in-chat state of a question answered through the docked panel. */
+/** Keep each question and the submitted text together, including write-ins and skipped answers. */
+@Composable
+private fun SubmittedAnswers(pairs: List<QuestionAnswerSummary>, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val labels = L.components.choiceQuestionnaireCard
+    Column(modifier.fillMaxWidth().blockMargin(6.dp).messagePanel()) {
+        pairs.forEachIndexed { index, pair ->
+            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 14.dp),
+                thickness = .5.dp, color = colors.onSurface.copy(alpha = .1f))
+            Column(
+                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Icon(Icons.AutoMirrored.Outlined.HelpOutline, null, Modifier.padding(top = 1.dp).size(16.dp),
+                        tint = colors.onSurfaceVariant)
+                    Text(pair.question, Modifier.weight(1f), fontSize = 13.sp, lineHeight = 19.sp,
+                        color = colors.onSurfaceVariant)
+                }
+                val skipped = pair.answer == labels.skipped
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Icon(if (skipped) Icons.Default.Remove else ChatActionIcons.Check,
+                        if (skipped) null else labels.answerSubmitted, Modifier.padding(top = 2.dp).size(16.dp),
+                        tint = if (skipped) colors.onSurfaceVariant else colors.primary)
+                    Text(pair.answer, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 20.sp,
+                        fontWeight = FontWeight.Medium, color = if (skipped) colors.onSurfaceVariant else colors.onSurface)
+                }
+            }
+        }
+    }
+}
+
+/** The docked panel owns interaction while this row shows progress in the transcript. */
 @Composable
 private fun QuestionPanelStatusRow(toolCall: ToolCall, questionnaire: ChoiceQuestionnaire, modifier: Modifier) {
     val waiting = toolCall.status == "AWAITING_CHOICE"
-    val (title, tint) = when {
-        waiting -> L.components.choiceQuestionnaireCard.waitingForYourAnswer to ClaudeTerracotta
-        toolCall.status == "RUNNING" -> L.components.choiceQuestionnaireCard.answerSent to QuotaGreen
-        else -> L.components.choiceQuestionnaireCard.questionDismissed to MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+    val sent = toolCall.status == "RUNNING"
+    val colors = MaterialTheme.colorScheme
+    val labels = L.components.choiceQuestionnaireCard
+    val title = when {
+        waiting -> labels.waitingForYourAnswer
+        sent -> labels.answerSent
+        else -> labels.questionDismissed
     }
-    Surface(
-        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = tint.copy(alpha = 0.06f),
-        border = BorderStroke(1.dp, tint.copy(alpha = 0.3f))
-    ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Top) {
-            Icon(
-                if (waiting) Icons.AutoMirrored.Outlined.HelpOutline else Icons.Default.CheckCircle,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                questionnaire.questions.take(3).forEach { q ->
-                    Text(
-                        "• ${q.prompt}",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                        maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-                if (questionnaire.questions.size > 3) {
-                    Text("+${questionnaire.questions.size - 3} more", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                }
-                if (waiting) {
-                    Text(L.components.choiceQuestionnaireCard.answerInThePanelAboveThe, fontSize = 11.5.sp, color = tint, modifier = Modifier.padding(top = 4.dp))
-                }
+    Row(modifier.fillMaxWidth().blockMargin(4.dp).messagePanel().padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Icon(
+            when {
+                waiting -> Icons.AutoMirrored.Outlined.HelpOutline
+                sent -> ChatActionIcons.Check
+                else -> Icons.Default.Close
+            },
+            null, Modifier.padding(top = 2.dp).size(16.dp),
+            tint = if (waiting || sent) colors.primary else colors.onSurfaceVariant
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, fontSize = 13.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            questionnaire.questions.take(3).forEach { q ->
+                Text(q.prompt, fontSize = 12.5.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant,
+                    maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
+            if (questionnaire.questions.size > 3) {
+                Text("+${questionnaire.questions.size - 3}", fontSize = 12.sp, color = colors.onSurfaceVariant)
+            }
+            if (waiting) Text(labels.answerInThePanelAboveThe, fontSize = 12.sp, lineHeight = 17.sp, color = colors.primary)
         }
     }
 }

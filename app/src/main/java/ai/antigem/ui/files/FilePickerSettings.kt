@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,8 +42,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.components.*
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
+import ai.antigem.ui.settings.search.searchTarget
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 
@@ -64,7 +70,13 @@ fun FilePickerSettingsCard(modifier: Modifier = Modifier) {
         if (ai.antigem.BuildConfig.HAS_CHROOT) installs.firstOrNull { it.path == activePath } else null
     }
     val homeDir = remember { LocalEnvironmentManager.getHomeDir(context) }
-    val homeReady = remember { homeDir.isDirectory }
+    var homeReady by remember { mutableStateOf(homeDir.isDirectory) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        homeReady = homeDir.isDirectory
+        enabled = AntiGemDocumentsProvider.isEnabled(context)
+        hiddenShown = AntiGemDocumentsProvider.isHiddenShown(context)
+        chrootShown = AntiGemDocumentsProvider.isChrootShown(context)
+    }
 
     fun open(rootId: String, documentId: String) {
         if (!AntiGemDocumentsProvider.openInFilesApp(context, rootId, documentId)) {
@@ -77,6 +89,21 @@ fun FilePickerSettingsCard(modifier: Modifier = Modifier) {
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val roots = buildList {
+            if (enabled && homeReady) add(L.files.filePickerSettings.antigemHome)
+            if (enabled && chrootShown && chroot != null) add(L.common.ubuntuChroot)
+            if (isEmpty()) add(L.settings.systemPages.noRoots)
+            else if (hiddenShown) add(L.settings.systemPages.sampleHidden)
+        }
+        SettingsPreview(description = roots.joinToString()) {
+            roots.forEach { name ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.FolderShared, null, Modifier.size(24.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text(name)
+                }
+            }
+        }
         Section(Icons.Outlined.FolderShared, L.files.filePickerSettings.systemFilePicker) {
             Hint(
                 L.files.filePickerSettings.otherAppsCanOpenAndSave
@@ -88,6 +115,7 @@ fun FilePickerSettingsCard(modifier: Modifier = Modifier) {
                     AntiGemDocumentsProvider.setEnabled(context, it)
                 }
             }
+            SettingsRule()
             SearchableSetting(SettingsSection.FILE_PICKER, L.files.filePickerSettings.showHiddenFolders, hint = L.files.filePickerSettings.sshClaudeBashrcAndOtherDot, keywords = "dotfiles dot files") {
                 SwitchLine(L.files.filePickerSettings.showHiddenFolders, L.files.filePickerSettings.sshClaudeBashrcAndOtherDot, hiddenShown && enabled, enabled = enabled) {
                     hiddenShown = it
@@ -103,17 +131,17 @@ fun FilePickerSettingsCard(modifier: Modifier = Modifier) {
                 PathText(homeDir.absolutePath)
                 if (!homeReady) {
                     Spacer(Modifier.height(6.dp))
-                    Text(L.files.filePickerSettings.notSetUpYetItShows, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
-                } else {
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { open(AntiGemDocumentsProvider.ROOT_HOME, "${AntiGemDocumentsProvider.ROOT_HOME}:") },
-                        enabled = enabled
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(L.files.filePickerSettings.openInFiles)
-                    }
+                    Text(L.files.filePickerSettings.notSetUpYetItShows, Modifier.padding(horizontal = 16.dp), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { open(AntiGemDocumentsProvider.ROOT_HOME, "${AntiGemDocumentsProvider.ROOT_HOME}:") },
+                    enabled = enabled && homeReady,
+                    modifier = Modifier.padding(horizontal = 16.dp).searchableSetting(SettingsSection.FILE_PICKER, L.files.filePickerSettings.openInFiles)
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(L.files.filePickerSettings.openInFiles)
                 }
             }
         }
@@ -121,11 +149,7 @@ fun FilePickerSettingsCard(modifier: Modifier = Modifier) {
         if (chroot != null) {
             val home = AntiGemDocumentsProvider.chrootHome(chroot.user.ifBlank { "ubuntu" })
             Section(Icons.Outlined.Terminal, L.common.ubuntuChroot) {
-                Hint(
-                    "Ubuntu's home folder, read and written through the chroot's IDE bridge as your Ubuntu user. " +
-                        "It works while the chroot runs (with \"Keep running\", also when AntiGem is closed); otherwise the " +
-                        "picker says that Ubuntu is not running."
-                )
+                Hint(L.settings.systemPages.ubuntuFiles)
                 Spacer(Modifier.height(6.dp))
                 PathText(home)
                 Spacer(Modifier.height(4.dp))
@@ -138,11 +162,21 @@ fun FilePickerSettingsCard(modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(4.dp))
                 OutlinedButton(
                     onClick = { open(AntiGemDocumentsProvider.ROOT_CHROOT, "${AntiGemDocumentsProvider.ROOT_CHROOT}:$home") },
-                    enabled = enabled && chrootShown
+                    enabled = enabled && chrootShown,
+                    modifier = Modifier.padding(horizontal = 16.dp).searchableSetting(SettingsSection.FILE_PICKER, L.settings.systemPages.openUbuntu)
                 ) {
                     Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(L.files.filePickerSettings.openInFiles)
+                    Text(L.settings.systemPages.openUbuntu)
+                }
+            }
+        } else {
+            Column(Modifier.searchTarget(SettingsSection.FILE_PICKER, L.files.filePickerSettings.showUbuntusHome, keywords = "chroot folder")) {
+                SettingsCardRow {
+                    SettingsSwitch(L.files.filePickerSettings.showUbuntusHome, false, {}, enabled = false,
+                        hint = if (ai.antigem.BuildConfig.HAS_CHROOT) L.settings.systemPages.unavailableRoot else L.settings.dialog.pageUnavailable)
+                    TextButton(onClick = {}, enabled = false, modifier = Modifier.padding(horizontal = 16.dp)
+                        .searchTarget(SettingsSection.FILE_PICKER, L.settings.systemPages.openUbuntu)) { Text(L.settings.systemPages.openUbuntu) }
                 }
             }
         }
@@ -157,42 +191,28 @@ fun FilePickerSettingsCard(modifier: Modifier = Modifier) {
 
 @Composable
 private fun Section(icon: ImageVector, title: String, content: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
-            Spacer(Modifier.height(6.dp))
-            content()
+    SettingsCardRow {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(16.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium)
         }
+        content()
+        Spacer(Modifier.height(12.dp))
     }
 }
 
 @Composable
 private fun Hint(text: String) {
-    Text(text, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+    Text(text, Modifier.padding(horizontal = 16.dp), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
 }
 
 @Composable
 private fun PathText(path: String) {
-    Text(path, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
+    Text(path, Modifier.padding(horizontal = 16.dp), fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
 }
 
 @Composable
 private fun SwitchLine(title: String, subtitle: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).toggleRowSemantics(checked, onChange, enabled = enabled), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f)
-            )
-            if (subtitle != null) {
-                Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.65f else 0.35f))
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled, modifier = Modifier.mergedIntoRow())
-    }
+    SettingsSwitch(title, checked, onChange, enabled, subtitle)
 }

@@ -56,36 +56,16 @@ import java.io.File
 import java.security.MessageDigest
 import ai.antigem.i18n.L
 
-/** The STEM blocks a fenced code block can be (by its language), each drawn from the downloaded bundle. */
-enum class StemKind(val component: RenderComponent, val label: String, val lang: String, val interactive: Boolean) {
-    SMILES(RenderComponent.SMILES, "MOLECULE", "smiles", false),
-    FUNCTION_PLOT(RenderComponent.FUNCTION_PLOT, "FUNCTION PLOT", "functionplot", true),
-    JSXGRAPH(RenderComponent.JSXGRAPH, "GEOMETRY", "jsxgraph", true),
-    MATTER(RenderComponent.MATTER, "SIMULATION", "matter", true),
-    TIKZ(RenderComponent.TIKZ, "TIKZ", "tikz", false);
-
-    companion object {
-        fun fromLang(lang: String): StemKind? = when (lang.trim().lowercase()) {
-            "smiles" -> SMILES
-            "functionplot", "function-plot", "function_plot" -> FUNCTION_PLOT
-            "jsxgraph" -> JSXGRAPH
-            "matter", "matterjs", "matter-js", "matter.js" -> MATTER
-            "tikz", "circuitikz", "tikzpicture" -> TIKZ
-            else -> null
-        }
-    }
-}
-
 /**
  * A STEM block in the chat: Diagram / Code tabs, copy, fullscreen (and restart for simulations). When its part is
- * switched off or the bundle isn't installed, it is an ordinary code block.
+ * switched off, the bundle isn't installed, or the block is still streaming, it is an ordinary code block.
  */
 @Composable
-fun StemBlockView(kind: StemKind, code: String, modifier: Modifier = Modifier) {
+fun StemBlockView(kind: StemKind, code: String, modifier: Modifier = Modifier, complete: Boolean = true) {
     val context = LocalContext.current
     remember { RenderBundle.init(context) }
     val active by RenderBundle.active.collectAsState()
-    if (kind.component !in active) {
+    if (!complete || kind.component !in active) {
         CodeBlock(code = code, language = kind.lang, modifier = modifier)
         return
     }
@@ -109,23 +89,25 @@ fun StemBlockView(kind: StemKind, code: String, modifier: Modifier = Modifier) {
     // TikZ: the compiled SVG once known (fullscreen shows it without compiling again)
     var tikzSvg by remember(code) { mutableStateOf<String?>(null) }
 
+    val panel = messageInk()
     Surface(
-        modifier = modifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = modifier.fillMaxWidth().blockMargin(6.dp),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+        color = if (panel != null) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        border = if (panel != null) BorderStroke(.5.dp, panel.border) else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .heightIn(min = 34.dp)
+                    .background(panel?.codeHeader ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                    .padding(start = 14.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Outlined.Science, null, tint = ClaudeTerracotta, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(kind.label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ClaudeTerracotta, letterSpacing = 0.5.sp)
+                Text(kind.label, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = panel?.secondary ?: ClaudeTerracotta)
                 Spacer(Modifier.weight(1f))
                 StemTabs(selectedTab) { selectedTab = it }
                 Spacer(Modifier.width(4.dp))

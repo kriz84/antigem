@@ -121,15 +121,27 @@ object PluginRepositories {
         val text = input.trim().removeSuffix("/").removeSuffix(".git").replace(Regex("^(https?://)?(www\\.)?github\\.com/"), "")
         val tree = Regex("^($NAME)/($NAME)/tree/(.+)$").find(text)
         val plain = Regex("^($NAME)/($NAME)(?:@(.+))?$").find(text)
-        val match = tree ?: plain ?: throw IllegalArgumentException("Use owner/repo, owner/repo@branch or a github.com repository URL")
+        val match = tree ?: plain ?: throw IllegalArgumentException(L.settings.pluginRepositoriesTab.ownerRepoOwnerRepoBranchOr)
         val ref = match.groupValues[3]
-        require(ref.none { it.isWhitespace() } && ref.split('/').none { it.isEmpty() || it == ".." } || ref.isEmpty()) { "Invalid branch or tag: $ref" }
+        require(ref.none { it.isWhitespace() } && ref.split('/').none { it.isEmpty() || it == ".." } || ref.isEmpty()) { L.settings.extensions.badRef(ref) }
         return PluginRepo(match.groupValues[1], match.groupValues[2], ref)
     }
 
     fun add(repo: PluginRepo) {
-        require(repos.none { it.label.equals(repo.label, ignoreCase = true) }) { "${repo.label} is already added" }
+        require(repos.none { it.label.equals(repo.label, ignoreCase = true) }) { L.settings.extensions.duplicate(repo.label) }
         repos.add(repo); persist()
+    }
+
+    fun replace(previous: PluginRepo, replacement: PluginRepo) {
+        val index = repos.indexOf(previous)
+        require(index >= 0) { L.settings.shell.unavailable }
+        require(repos.none { it != previous && it.label.equals(replacement.label, ignoreCase = true) }) {
+            L.settings.extensions.duplicate(replacement.label)
+        }
+        repos[index] = replacement
+        listings.remove(previous.label)
+        errors.remove(previous.label)
+        persist()
     }
 
     fun remove(repo: PluginRepo) {
@@ -143,13 +155,16 @@ object PluginRepositories {
 
     suspend fun refreshAll() = coroutineScope { repos.toList().map { async { refresh(it) } }.awaitAll() }
 
-    suspend fun refresh(repo: PluginRepo) {
-        if (repo.label in loading) return
-        withContext(Dispatchers.Main) { loading.add(repo.label) }
-        val result = runCatching { PluginBridge.repoList(repo.label) }
-        withContext(Dispatchers.Main) {
+    suspend fun refresh(repo: PluginRepo) = withContext(Dispatchers.Main) {
+        if (repo.label in loading) return@withContext
+        loading.add(repo.label)
+        try {
+            val result = runCatching { PluginBridge.repoList(repo.label) }
+            if (repo !in repos) return@withContext
             result.onSuccess { listings[repo.label] = it; errors.remove(repo.label) }
                 .onFailure { errors[repo.label] = it.message ?: L.browser.pluginRepositories.couldNotReadLabel(repo.label) }
+            Unit
+        } finally {
             loading.remove(repo.label)
         }
     }

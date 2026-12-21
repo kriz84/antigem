@@ -46,8 +46,8 @@ import kotlinx.coroutines.launch
  * Runs on [AttentionHub]'s thread and only when the feed changes.
  */
 object AgentNotifier {
-    private const val CH_NEEDS = "agent_needs_you"
-    private const val CH_DONE = "agent_finished"
+    internal const val CH_NEEDS = "agent_needs_you"
+    internal const val CH_DONE = "agent_finished"
     private const val NOTIF_ID = 7802
     private const val TAG_NEEDS = "needs:"
     private const val TAG_DONE = "done:"
@@ -508,7 +508,7 @@ object AgentNotifier {
             duration(c)?.takeIf { !failed && c.final.isNotBlank() }?.let { L.attention.notifier.finishedInValue(it) }
         ).joinToString(" · ")
         val b = NotificationCompat.Builder(app, CH_DONE)
-            .setSmallIcon(if (failed) R.drawable.ic_notif_attention else R.drawable.ic_home_check)
+            .setSmallIcon(if (failed) R.drawable.ic_notif_attention else R.drawable.ic_notif_check)
             .setContentTitle(title)
             .setContentText(text)
             .setSubText(sub)

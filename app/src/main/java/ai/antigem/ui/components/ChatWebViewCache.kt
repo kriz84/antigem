@@ -323,7 +323,7 @@ fun KeptWebView(
     val item = LocalWebViewSlot.current
     if (!keep || cache == null || item == null) {
         ChatWebViewCache.dlog("KeptWebView plain part=${part} keep=${keep} cache=${cache != null} item=${item}")
-        AndroidView(factory = factory, update = update, onRelease = { ChatWebViewCache.destroyView(it) }, modifier = modifier)
+        AndroidView(factory = factory, update = update, onRelease = { ChatWebViewCache.destroyView(it) }, modifier = modifier.nativeChatContent())
         return
     }
     val slot = "$item/$part"
@@ -349,7 +349,7 @@ fun KeptWebView(
                 shown.view = null
                 cache.release(slot, it, owner)
             },
-            modifier = modifier.onGloballyPositioned { c -> shown.set(c.boundsInWindow().let { it.width > 0f && it.height > 0f }) }
+            modifier = modifier.nativeChatContent().onGloballyPositioned { c -> shown.set(c.boundsInWindow().let { it.width > 0f && it.height > 0f }) }
         )
     }
 }

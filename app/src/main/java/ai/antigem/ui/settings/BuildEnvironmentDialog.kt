@@ -10,7 +10,7 @@ import ai.antigem.data.local.chroot.ChrootSetup
 import ai.antigem.data.local.LinuxRuntime
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
-import ai.antigem.ui.settings.search.SettingsSearchNav
+import ai.antigem.ui.settings.search.LocalSettingsSearchNav
 import ai.antigem.ui.settings.search.searchableSetting
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -162,7 +162,7 @@ internal fun BuildEnvironmentDialog(pinnedGuest: LinuxRuntime.Guest? = null, for
     var source by remember(runtime, active, guest) {
         mutableStateOf(if (remote) EnvironmentSource.BRIDGE else EnvironmentSource.SHELL)
     }
-    val search = SettingsSearchNav.target?.takeIf { it.section == SettingsSection.ANDROID_DEV }
+    val search = LocalSettingsSearchNav.current?.target?.takeIf { it.section == SettingsSection.ANDROID_DEV }
     var view by remember { mutableStateOf(environmentTab(search?.title) ?: EnvironmentView.VARIABLES) }
     var query by remember(view, guest, source) { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }

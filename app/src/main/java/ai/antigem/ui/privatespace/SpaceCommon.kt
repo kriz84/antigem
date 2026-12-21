@@ -1,6 +1,6 @@
 package ai.antigem.ui.privatespace
 
-import ai.antigem.theme.chatPartBackground
+import ai.antigem.ui.components.ToolHeader
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.content.Context
@@ -35,7 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.*
@@ -52,7 +51,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.semantics.contentDataType
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
@@ -318,24 +316,7 @@ internal fun dots(value: String): String = if (value.isEmpty()) "" else "•".re
 
 @Composable
 internal fun SpaceTopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
-    // see-through over the page's wallpaper (no shadow then: it would show through as a grey band)
-    val barColor = chatPartBackground()
-    Surface(color = barColor, shadowElevation = if (barColor == Color.Transparent) 0.dp else 1.dp) {
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = L.common.back) }
-            Text(
-                title,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }
-            )
-            actions()
-        }
-    }
+    ToolHeader(title, onBack, actions = actions)
 }
 
 /**
@@ -527,11 +508,11 @@ internal fun BusyButton(text: String, busy: Boolean, enabled: Boolean, onClick: 
     Button(
         onClick = onClick,
         enabled = enabled && !busy,
-        colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta, contentColor = Color.White),
+        colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta, contentColor = MaterialTheme.colorScheme.onPrimary),
         modifier = modifier.fillMaxWidth().height(50.dp)
     ) {
         if (busy) {
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
             Spacer(Modifier.width(10.dp))
         }
         Text(text, fontSize = 16.sp)
@@ -540,7 +521,7 @@ internal fun BusyButton(text: String, busy: Boolean, enabled: Boolean, onClick: 
 
 @Composable
 internal fun InfoCard(icon: ImageVector, text: String, color: Color = MaterialTheme.colorScheme.primary, onDismiss: (() -> Unit)? = null) {
-    Surface(shape = RoundedCornerShape(12.dp), color = color.copy(alpha = 0.1f), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(18.dp), color = color.copy(alpha = 0.1f), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))

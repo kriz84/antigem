@@ -5,14 +5,18 @@ import ai.antigem.data.preferences.TerminalLauncherManager
 import ai.antigem.data.updater.AppUpdateInfo
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.i18n.L
-import ai.antigem.theme.AppColors
-import ai.antigem.theme.themeWallpaper
+import ai.antigem.theme.EtaSurface
+import ai.antigem.theme.LocalChatScheme
+import ai.antigem.theme.ModernUi
+import ai.antigem.ui.components.capturePage
+import ai.antigem.ui.components.hiddenWhileOffscreen
+import ai.antigem.ui.components.rememberPane
 import ai.antigem.ui.chat.ChatViewModel
 import ai.antigem.ui.components.PermissionUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -29,9 +33,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,8 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.paneTitle
@@ -96,7 +97,6 @@ fun OnboardingHost(
     var installing by remember { mutableStateOf(false) }
     var finishing by remember { mutableStateOf(false) }
     var languageOpen by rememberSaveable { mutableStateOf(false) }
-    val themeMode by viewModel.themeMode.collectAsState()
     val unsupported = remember { LocalEnvironmentManager.isUnsupported32BitDevice() }
 
     fun go(to: SetupStep) {
@@ -145,29 +145,29 @@ fun OnboardingHost(
         }
     }
 
-    val stepLabel = "${L.onboarding.host.stepOfTotal(step.number, TOTAL_STEPS)} · ${titleOf(step)}"
-
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        val glow by animateColorAsState(
-            (if (step == SetupStep.DONE) AppColors.success else MaterialTheme.colorScheme.primary).copy(alpha = 0.10f),
-            tween(600),
-            label = "setupGlow"
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                // the picked theme's wallpaper behind every page, as behind the chat (tapping a theme on "Make it yours"
-                // shows it at once); nothing for a theme without one
-                .themeWallpaper()
-                .background(Brush.verticalGradient(listOf(glow, Color.Transparent, Color.Transparent)))
-        ) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    EtaSurface(LocalChatScheme.current) {
+        // Keep the completed welcome scene available through the sheet's exit, without
+        // recording the scrim, the language sheet or its controls into their own source.
+        val picker = remember { MutableTransitionState(false) }
+        picker.targetState = languageOpen
+        val showingPicker = languageOpen || picker.currentState || !picker.isIdle
+        val background = MaterialTheme.colorScheme.surface
+        val scene = if (showingPicker && ModernUi.effects && ModernUi.effectsAvailable(LocalView.current)) {
+            rememberPane(background)
+        } else null
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize().capturePage(scene).background(background)
+                    .hiddenWhileOffscreen(!showingPicker)
+                    .statusBarsPadding().navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 AnimatedVisibility(
                     visible = step.number > 0,
                     enter = fadeIn(tween(300)) + expandVertically(tween(300, easing = EnterEasing)),
                     exit = fadeOut(tween(200)) + shrinkVertically(tween(260, easing = ExitEasing))
                 ) {
-                    SetupStepBar(step = step.number, total = TOTAL_STEPS, label = stepLabel, onBack = back)
+                    SetupStepBar(step = if (step == SetupStep.DONE) TOTAL_STEPS else step.number, total = TOTAL_STEPS, onBack = back)
                 }
                 val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 AnimatedContent(
@@ -222,7 +222,6 @@ fun OnboardingHost(
                             )
 
                             SetupStep.LOOK -> LookStep(
-                                themeMode = themeMode,
                                 onThemeMode = { viewModel.setThemeMode(it) },
                                 gemmy = gemmy,
                                 onGemmy = { gemmy = it; FirstSetup.setGemmy(it) },
@@ -271,7 +270,7 @@ fun OnboardingHost(
                 }
             }
             // over the welcome page (the setup's own sheet, not another window)
-            LanguagePickerSheet(visible = languageOpen, onDismiss = { languageOpen = false })
+            LanguagePickerSheet(picker, scene, onDismiss = { languageOpen = false })
         }
     }
 }

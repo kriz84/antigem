@@ -216,7 +216,7 @@ private fun OrbLayer(
     val side by JarvisPreferences.orbSide.state.collectAsState()
     val yRatio by JarvisPreferences.orbY.state.collectAsState()
     val active = expanded || phase == Phase.THINKING
-    val idleDp = when (orbSize) { "tiny" -> 30.dp; "normal" -> 54.dp; else -> 40.dp }
+    val idleDp = idleOrbSize(orbSize)
     val orbDp = if (active) maxOf(idleDp, 50.dp) else idleDp
     val hidden = orbSize == "hidden" && !active && !showPill && notice == null
     // finger movement while dragging, then a spring that carries the orb to the edge it was dropped nearest to
@@ -822,4 +822,10 @@ fun JarvisOrb(phase: Phase, level: Float, size: Dp) {
             )
         }
     }
+}
+
+internal fun idleOrbSize(size: String) = when (size) {
+    "tiny" -> 30.dp
+    "normal" -> 54.dp
+    else -> 40.dp
 }

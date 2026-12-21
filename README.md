@@ -12,6 +12,7 @@
 [![Go](https://img.shields.io/badge/Bridge-Go-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev)
 [![License](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](LICENSE)
 [![Releases](https://img.shields.io/github/v/release/antigem/antigem?style=flat-square&label=Download)](https://github.com/antigem/antigem/releases)
+[![Total GitHub release downloads](https://img.shields.io/github/downloads/antigem/antigem/total?style=flat-square&label=Downloads&color=blue)](#github-downloads)
 
 [Download](https://github.com/antigem/antigem/releases) · [Website](https://antigem.github.io/) · [Docs & guides](https://antigem.github.io/docs/) · [Changelog](CHANGELOG.md) · [AntiGem for PC](https://github.com/antigem/antigem_for_pc) · [Plugin SDK](extension_docs/README.md) · [Discord](https://discord.gg/pJvvTDTc6G) · [WhatsApp community](https://chat.whatsapp.com/IGQX8q9zSVV0RarG70sclV) · [Donate](https://buymemomo.com/antigem)
 
@@ -28,6 +29,14 @@
 </div>
 
 ---
+
+> **A small confession about the UI**
+>
+> Every night I look at AntiGem and think, “I finally nailed the design.” Every morning I open it and think, “Who made this button so ugly?” I checked `git blame`. It’s me. Again.
+>
+> Starting with the next release, I’m taking my design cues from [Eta](https://github.com/Mangi-11/Eta). [Mangi-11](https://github.com/Mangi-11) has a much better eye for the little things, right down to how a menu opens. I’m using Eta as the reference for the whole UI, starting with [chat and the sidebar](docs/eta_ui_guide/README.md). Thanks for making such a lovely app and sharing how it works.
+
+AI contributors working on the redesign should update the [progress tracker](docs/eta_ui_guide/PROGRESS.md) after each phase and follow the [phone testing workflow](docs/eta_ui_guide/README.md#ai-workflow-and-phone-testing) before moving on.
 
 ## See it in action
 
@@ -196,7 +205,18 @@ git submodule update --init --depth 1 termux-am termux-terminal-emulator
 
 The APK is written to `app/build/outputs/apk/debug/`. The arm64 debug build is its own app, **AntiGem Dev** (`ai.antidev`), so it installs next to the release one. Debug builds include the Ubuntu chroot's bridge; a release build adds it with `-Pchroot=true`. `./scripts/build_all_apks.sh` builds and copies the APK to `output/` (`--release`, `--x86_64` and `--chroot` choose the build). The project layout and more: [Build from source](https://antigem.github.io/docs/developers/build-from-source/).
 
-**Your own package name, app name or icon:** the package name must be exactly 10 characters, the length of `com.termux`, or the Linux terminal and the agents break. What to change and why: [docs/change-package-name-and-icon.md](docs/change-package-name-and-icon.md).
+### Custom package ID and app name
+
+To install a separate debug app called **My Coder**, run either command from the project root. No source edits are needed.
+
+```bash
+./gradlew :app:assembleDebug -PappId=io.mycoder -PappName="My Coder"
+# Or copy the APK to output/ with the build script
+./scripts/build_all_apks.sh --app-id io.mycoder --app-name "My Coder"
+```
+
+Both flags are optional. Choose a unique package ID of **exactly 10 ASCII characters**, including dots, so AntiGem can rewrite Termux paths in place. The display name can contain spaces. See the [custom build guide](docs/change-package-name-and-icon.md) for defaults, GitHub Actions, icons and signing.
+
 
 ---
 
@@ -235,6 +255,21 @@ If AntiGem has saved you some time, rescued you from a laptop-less emergency, or
 [![Buy Me a Momo](https://img.shields.io/badge/Buy%20Me%20a%20Momo-%F0%9F%A5%9F%20buymemomo.com%2Fantigem-FF6B8A?style=for-the-badge)](https://buymemomo.com/antigem)
 
 **Broke too?** Totally fair. Starring the repo, telling a friend about AntiGem, or reporting a bug helps just as much — no momos were harmed in this decision.
+
+### GitHub star history
+
+<a href="https://www.star-history.com/#antigem/antigem&amp;Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=antigem/antigem&amp;type=Date&amp;theme=dark">
+    <img src="https://api.star-history.com/svg?repos=antigem/antigem&amp;type=Date" alt="AntiGem’s GitHub stars over time" width="100%">
+  </picture>
+</a>
+
+### GitHub downloads
+
+[![Total GitHub release downloads over time and APK downloads by version](https://raw.githubusercontent.com/antigem/antigem/download-stats/downloads.svg)](https://github.com/antigem/antigem/releases)
+
+The total includes all release files. The bars count APK downloads across all builds of each version, including updates and repeat downloads.
 
 ## Disclaimer
 

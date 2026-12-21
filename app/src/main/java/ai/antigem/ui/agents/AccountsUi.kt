@@ -1,73 +1,47 @@
 package ai.antigem.ui.agents
 
-import androidx.compose.foundation.BorderStroke
+import ai.antigem.data.agent.claude.ClaudeCliStatus
+import ai.antigem.data.agent.codex.CodexAccount
+import ai.antigem.data.remote.AgyHubClient
+import ai.antigem.domain.model.AgentKind
+import ai.antigem.i18n.L
+import ai.antigem.ui.components.AgentLogo
+import ai.antigem.ui.components.AppModalBottomSheet
+import ai.antigem.ui.components.label
+import ai.antigem.ui.drawer.parseProfileAvatarModel
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwitchAccount
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.SubcomposeAsyncImage
-import coil.request.ImageRequest
-import ai.antigem.data.agent.claude.ClaudeCliStatus
-import ai.antigem.data.agent.codex.CodexAccount
-import ai.antigem.data.remote.AgyHubClient
-import ai.antigem.domain.model.AgentKind
-import ai.antigem.ui.components.accent
-import ai.antigem.ui.components.label
-import ai.antigem.ui.drawer.parseProfileAvatarModel
-import ai.antigem.i18n.L
-import ai.antigem.ui.components.LocalTalkBackOn
-import ai.antigem.ui.components.a11yMinTouchTarget
 
 /**
  * "Sign out of [agentName]?" with Sign out / Cancel, shown before every agent sign-out (a sign-out button can appear right
@@ -94,120 +68,20 @@ fun ConfirmSignOutDialog(agentName: String, account: String?, onConfirm: () -> U
     )
 }
 
-/** Account avatar: the profile picture or initial when signed in, a sign-in glyph otherwise; status badge corner. */
-@Composable
-private fun AccountAvatar(
-    agent: AgentKind,
-    entry: AgentStatusEntry,
-    initial: Char?,
-    pictureUrl: String? = null,
-    size: Dp = 26.dp
-) {
-    val accent = agent.accent()
-    Box(Modifier.size(size)) {
-        val ring = Modifier.size(size).clip(CircleShape).border(1.5.dp, accent.copy(alpha = 0.7f), CircleShape)
-        when {
-            !entry.isReady -> Box(ring.background(accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                if (entry.isSignedOut) {
-                    Icon(Icons.AutoMirrored.Outlined.Login, null, tint = accent, modifier = Modifier.size(size * 0.5f))
-                } else {
-                    AgentMark(agent, size = size)
-                }
-            }
-            pictureUrl != null -> SubcomposeAsyncImage(
-                model = ImageRequest.Builder(LocalContext.current).data(parseProfileAvatarModel(pictureUrl)).crossfade(true).build(),
-                contentDescription = null,
-                modifier = ring,
-                contentScale = ContentScale.Crop,
-                loading = { InitialCircle(initial, accent, size) },
-                error = { InitialCircle(initial, accent, size) }
-            )
-            else -> Box(ring) { InitialCircle(initial, accent, size) }
-        }
-        Box(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 2.dp, y = 2.dp)
-                .size(size * 0.38f)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(1.5.dp)
-                .clip(CircleShape)
-                .background(entry.color)
-        )
-    }
-}
+private class Profile(
+    val entry: AgentStatusEntry,
+    val facts: List<String>,
+    val onSettings: () -> Unit,
+    val identity: String? = null,
+    val displayName: String? = null,
+    val picture: String? = null,
+    val canSignOut: Boolean = false
+)
 
-@Composable
-private fun InitialCircle(initial: Char?, accent: Color, size: Dp) {
-    Box(Modifier.fillMaxSize().background(accent), contentAlignment = Alignment.Center) {
-        Text((initial?.uppercaseChar() ?: '•').toString(), fontSize = (size.value * 0.44f).sp, fontWeight = FontWeight.Bold, color = Color.White)
-    }
-}
-
-/**
- * Drawer footer button for the agent accounts: one avatar per enabled agent (sign-in glyph when signed out) with
- * its status badge. Opens [AccountsDialog].
- */
-@Composable
-fun AccountsButton(
-    agy: AgentStatusEntry?,
-    claude: AgentStatusEntry?,
-    agyAuth: AgyHubClient.AgyAuthInfo,
-    claudeStatus: ClaudeCliStatus?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    openCode: AgentStatusEntry? = null,
-    codex: AgentStatusEntry? = null,
-    codexEmail: String? = null,
-    dsh: AgentStatusEntry? = null
-) {
-    val entries = listOfNotNull(agy, claude, openCode, codex, dsh)
-    val needsSignIn = entries.any { it.isSignedOut }
-    val single = entries.singleOrNull()
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
-        modifier = modifier
-    ) {
-        Row(Modifier.padding(start = 5.dp, end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(horizontalArrangement = Arrangement.spacedBy((-7).dp)) {
-                agy?.let { AccountAvatar(AgentKind.AGY, it, agyAuth.displayName.firstOrNull(), agyAuth.profilePictureUrl?.takeIf { u -> u.isNotBlank() }) }
-                claude?.let { AccountAvatar(AgentKind.CLAUDE, it, claudeStatus?.auth?.email?.firstOrNull()) }
-                openCode?.let { AccountAvatar(AgentKind.OPENCODE, it, null) }
-                codex?.let { AccountAvatar(AgentKind.CODEX, it, codexEmail?.firstOrNull()) }
-                dsh?.let { AccountAvatar(AgentKind.DSH, it, null) }
-            }
-            Spacer(Modifier.width(7.dp))
-            val text = when {
-                needsSignIn -> L.common.signIn
-                single?.agent == AgentKind.AGY && single.isReady -> agyAuth.displayName.ifBlank { L.common.account }
-                single?.agent == AgentKind.CLAUDE && single.isReady -> claudeStatus?.auth?.email?.substringBefore('@') ?: L.common.account
-                single?.agent == AgentKind.OPENCODE && single.isReady -> "OpenCode"
-                single?.agent == AgentKind.CODEX && single.isReady -> codexEmail?.substringBefore('@') ?: L.common.codex
-                single?.agent == AgentKind.DSH && single.isReady -> L.common.deepseekHarness
-                single != null -> single.label
-                else -> L.agents.accountsUi.accounts
-            }
-            Text(
-                text,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (needsSignIn) (entries.first { it.isSignedOut }.agent.accent()) else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 104.dp)
-            )
-        }
-    }
-}
-
-/** Both agents' accounts: who is signed in, plan, and sign in / out (usage lives in Settings and the model picker). */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountsDialog(
+    currentAgent: AgentKind,
     agy: AgentStatusEntry?,
     claude: AgentStatusEntry?,
     agyAuth: AgyHubClient.AgyAuthInfo,
@@ -237,120 +111,111 @@ fun AccountsDialog(
     var confirmSignOut by remember { mutableStateOf<AgentKind?>(null) }
     // Antigravity saved accounts (save / switch / add / delete) in a popup, without going through Settings
     var showAgyAccounts by remember { mutableStateOf(false) }
-    // `agy --version`, asked from the bridge (this phone's or the server's) each time the dialog opens
-    val agyCli by ai.antigem.data.remote.BridgeInfo.agyCli.collectAsState()
-    LaunchedEffect(Unit) { ai.antigem.data.remote.BridgeInfo.refreshAgyCli() }
-    val agyVersion = agyCli?.takeIf { it.installed }?.version?.let { v ->
-        Regex("\\d+(\\.\\d+)+\\S*").find(v)?.value ?: v.takeIf { it.isNotBlank() }
+    val provider by ai.antigem.data.agent.agy.AgyProvider.state.collectAsState()
+    val customAgy = (provider.enabled || provider.pending) && ai.antigem.data.agent.agy.AgyProvider.local()
+    val profiles = listOfNotNull(
+        agy?.let { entry ->
+            // Only ask the bridge for a CLI version when this provider is enabled.
+            val agyCli by ai.antigem.data.remote.BridgeInfo.agyCli.collectAsState()
+            LaunchedEffect(Unit) { ai.antigem.data.remote.BridgeInfo.refreshAgyCli() }
+            val agyVersion = agyCli?.takeIf { it.installed }?.version?.let { v ->
+                Regex("\\d+(\\.\\d+)+\\S*").find(v)?.value ?: v.takeIf { it.isNotBlank() }
+            }
+            Profile(
+                entry,
+                facts = listOfNotNull(
+                    agyAuth.userTier.ifBlank { agyAuth.planName }.takeIf { entry.isReady && it.isNotBlank() },
+                    agyVersion?.let { "CLI $it" }
+                ),
+                onSettings = onAgySettings,
+                identity = agyAuth.email.takeIf { entry.isReady },
+                displayName = agyAuth.displayName.takeIf { entry.isReady },
+                picture = agyAuth.profilePictureUrl?.takeIf { entry.isReady && it.isNotBlank() },
+                canSignOut = entry.isReady && !customAgy
+            )
+        },
+        claude?.let { entry ->
+            val auth = claudeStatus?.auth
+            val signedIn = entry.isReady && auth?.loggedIn == true
+            Profile(
+                entry,
+                facts = listOfNotNull(
+                    auth?.subscriptionType?.takeIf { signedIn }?.let { claudePlanLabel(it) },
+                    claudeStatus?.version?.substringBefore(" ")?.let { "CLI $it" }
+                ),
+                onSettings = onClaudeSettings,
+                identity = when {
+                    signedIn -> auth?.email
+                    entry.isReady -> L.common.apiConfigured
+                    else -> null
+                },
+                canSignOut = signedIn
+            )
+        },
+        openCode?.let { Profile(it, openCodeFacts, onOpenCodeSettings) },
+        codex?.let { entry ->
+            Profile(
+                entry,
+                facts = if (entry.isReady && codexAccount == null) emptyList() else codexFacts,
+                onSettings = onCodexSettings,
+                identity = when {
+                    !entry.isReady -> null
+                    codexAccount == null -> entry.detail
+                    codexAccount.isApiKey -> L.codex.settings.openaiApiKey
+                    else -> codexAccount.email
+                },
+                canSignOut = entry.isReady && codexAccount != null
+            )
+        },
+        dsh?.let { Profile(it, dshFacts, onDshSettings) }
+    ).sortedByDescending { it.entry.agent == currentAgent }
+    val first = profiles.firstOrNull()?.entry?.agent
+    if (first == null) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
     }
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-            modifier = Modifier.fillMaxWidth()
+    var expanded by rememberSaveable(first) { mutableStateOf<AgentKind?>(first) }
+    AppModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 22.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(L.agents.accountsUi.accounts, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(30.dp)) {
-                        Icon(Icons.Outlined.Close, L.common.close, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-
-                agy?.let { entry ->
-                    AccountSection(
-                        entry = entry,
-                        avatar = { AccountAvatar(AgentKind.AGY, entry, agyAuth.displayName.firstOrNull(), agyAuth.profilePictureUrl?.takeIf { it.isNotBlank() }, size = 44.dp) },
-                        title = if (entry.isReady) agyAuth.displayName.ifBlank { AgentKind.AGY.label() } else AgentKind.AGY.label(),
-                        subtitle = agyAuth.email.ifBlank { null }?.takeIf { entry.isReady },
-                        facts = if (entry.isReady) listOfNotNull(
-                            agyAuth.userTier.ifBlank { agyAuth.planName }.ifBlank { null },
-                            agyVersion?.let { "CLI $it" }
-                        ) else listOfNotNull(agyVersion?.let { "CLI $it" })
-                    ) {
-                        when {
-                            entry.isReady -> {
-                                SectionButton(L.common.signOut, Icons.AutoMirrored.Outlined.Logout, danger = true) {
-                                    confirmSignOut = AgentKind.AGY
-                                }
-                            }
-                            entry.pending && entry.action != null -> {
-                                entry.action.let { SectionButton(it.label, primary = AgentKind.AGY.accent()) { it.onClick() } }
-                                SectionButton(L.common.cancel) { onAgyCancelSignIn() }
-                            }
-                            else -> entry.action?.let {
-                                SectionButton(it.label, primary = AgentKind.AGY.accent()) {
-                                    it.onClick()
-                                    onDismiss()
-                                }
-                            }
-                        }
-                        SectionButton(L.common.settings, Icons.Outlined.Settings) {
-                            onAgySettings()
-                            onDismiss()
-                        }
-                        SectionButton(L.agents.agyAccountsUi.switch, Icons.Outlined.SwitchAccount) {
-                            showAgyAccounts = true
-                        }
-                    }
-                }
-
-                if (agy != null && claude != null) Spacer(Modifier.height(12.dp))
-
-                claude?.let { entry ->
-                    val auth = claudeStatus?.auth
-                    val signedIn = entry.isReady && auth?.loggedIn == true
-                    AccountSection(
-                        entry = entry,
-                        avatar = { AccountAvatar(AgentKind.CLAUDE, entry, auth?.email?.firstOrNull(), size = 44.dp) },
-                        title = AgentKind.CLAUDE.label(),
-                        subtitle = when {
-                            signedIn -> auth.email
-                            entry.isReady -> L.common.apiConfigured
-                            else -> null
-                        },
-                        facts = listOfNotNull(
-                            auth?.subscriptionType?.takeIf { signedIn }?.let { claudePlanLabel(it) },
-                            claudeStatus?.version?.substringBefore(" ")?.let { "CLI $it" }
-                        )
-                    ) {
-                        if (signedIn) {
-                            SectionButton(L.common.signOut, Icons.AutoMirrored.Outlined.Logout, danger = true) { confirmSignOut = AgentKind.CLAUDE }
-                        } else {
-                            entry.action?.let {
-                                SectionButton(it.label, primary = AgentKind.CLAUDE.accent()) {
-                                    it.onClick()
-                                    onDismiss()
-                                }
-                            }
-                        }
-                        SectionButton(L.common.settings, Icons.Outlined.Settings) {
-                            onClaudeSettings()
-                            onDismiss()
-                        }
-                    }
-                }
-
-                openCode?.let { entry ->
-                    if (agy != null || claude != null) Spacer(Modifier.height(12.dp))
-                    OpenCodeAccountSection(entry, openCodeFacts, onOpenCodeSettings, onDismiss)
-                }
-
-                codex?.let { entry ->
-                    if (agy != null || claude != null || openCode != null) Spacer(Modifier.height(12.dp))
-                    CodexAccountSection(entry, codexAccount, codexFacts, { confirmSignOut = AgentKind.CODEX }, onCodexSettings, onDismiss)
-                }
-
-                dsh?.let { entry ->
-                    if (agy != null || claude != null || openCode != null || codex != null) Spacer(Modifier.height(12.dp))
-                    DshAccountSection(entry, dshFacts, onDshSettings, onDismiss)
+            Text(
+                L.agents.accountsUi.accounts, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f).semantics { heading() }
+            )
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Outlined.Close, L.common.close, Modifier.size(20.dp))
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp).padding(top = 6.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            profiles.forEach { profile ->
+                val agent = profile.entry.agent
+                key(agent) {
+                    ProfileRow(
+                        profile = profile,
+                        expanded = expanded == agent,
+                        onToggle = { expanded = if (expanded == agent) null else agent },
+                        onSwitch = if (customAgy) null else ({ showAgyAccounts = true }),
+                        onCancelSignIn = onAgyCancelSignIn,
+                        onSignOut = { confirmSignOut = agent },
+                        onDismiss = onDismiss
+                    )
                 }
             }
         }
     }
-    if (showAgyAccounts && agy != null) {
+    if (!customAgy && showAgyAccounts && agy != null) {
         Dialog(onDismissRequest = { showAgyAccounts = false }) {
             Card(
                 shape = RoundedCornerShape(24.dp),
@@ -389,179 +254,148 @@ fun AccountsDialog(
 }
 
 @Composable
-private fun CodexAccountSection(
-    entry: AgentStatusEntry,
-    account: CodexAccount?,
-    facts: List<String>,
-    onSignOut: () -> Unit,
-    onSettings: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AccountSection(
-        entry = entry,
-        avatar = { AccountAvatar(AgentKind.CODEX, entry, account?.email?.firstOrNull(), size = 44.dp) },
-        title = AgentKind.CODEX.label(),
-        subtitle = when {
-            !entry.isReady -> null
-            account == null -> entry.detail
-            account.isApiKey -> L.codex.settings.openaiApiKey
-            else -> account.email
-        },
-        facts = if (entry.isReady && account == null) emptyList() else facts
-    ) {
-        if (entry.isReady && account != null) {
-            SectionButton(L.common.signOut, Icons.AutoMirrored.Outlined.Logout, danger = true) { onSignOut() }
-        } else {
-            entry.action?.let {
-                SectionButton(it.label, primary = AgentKind.CODEX.accent()) {
-                    it.onClick()
-                    onDismiss()
-                }
-            }
-        }
-        SectionButton(L.common.settings, Icons.Outlined.Settings) {
-            onSettings()
-            onDismiss()
+private fun ProfileImage(profile: Profile) {
+    val agent = profile.entry.agent
+    val picture = profile.picture
+    if (picture != null) {
+        SubcomposeAsyncImage(
+            model = remember(picture) { parseProfileAvatarModel(picture) },
+            contentDescription = null,
+            modifier = Modifier.size(38.dp).clip(CircleShape),
+            contentScale = ContentScale.Crop,
+            loading = { AgentLogo(agent, Modifier.padding(6.dp).size(26.dp)) },
+            error = { AgentLogo(agent, Modifier.padding(6.dp).size(26.dp)) }
+        )
+    } else {
+        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+            AgentLogo(agent, Modifier.size(26.dp))
         }
     }
 }
 
-@Composable
-private fun DshAccountSection(entry: AgentStatusEntry, facts: List<String>, onSettings: () -> Unit, onDismiss: () -> Unit) {
-    AccountSection(
-        entry = entry,
-        avatar = { AccountAvatar(AgentKind.DSH, entry, null, size = 44.dp) },
-        title = AgentKind.DSH.label(),
-        subtitle = null,
-        facts = facts
-    ) {
-        if (!entry.isReady) entry.action?.let {
-            SectionButton(it.label, primary = AgentKind.DSH.accent()) {
-                it.onClick()
-                onDismiss()
-            }
-        }
-        SectionButton(L.common.settings, Icons.Outlined.Settings) {
-            onSettings()
-            onDismiss()
-        }
-    }
-}
-
-@Composable
-private fun OpenCodeAccountSection(entry: AgentStatusEntry, facts: List<String>, onSettings: () -> Unit, onDismiss: () -> Unit) {
-    AccountSection(
-        entry = entry,
-        avatar = { AccountAvatar(AgentKind.OPENCODE, entry, null, size = 44.dp) },
-        title = AgentKind.OPENCODE.label(),
-        subtitle = null,
-        facts = facts
-    ) {
-        if (!entry.isReady) entry.action?.let {
-            SectionButton(it.label, primary = AgentKind.OPENCODE.accent()) {
-                it.onClick()
-                onDismiss()
-            }
-        }
-        SectionButton(L.common.settings, Icons.Outlined.Settings) {
-            onSettings()
-            onDismiss()
-        }
-    }
-}
-
+/** The header remains readable when a long provider status wraps onto its own line. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AccountSection(
-    entry: AgentStatusEntry,
-    avatar: @Composable () -> Unit,
-    title: String,
-    subtitle: String?,
-    facts: List<String>,
-    actions: @Composable () -> Unit
+private fun ProfileRow(
+    profile: Profile,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onSwitch: (() -> Unit)?,
+    onCancelSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+    onDismiss: () -> Unit
 ) {
-    val accent = entry.agent.accent()
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = accent.copy(alpha = 0.05f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.22f)),
-        modifier = Modifier.fillMaxWidth()
+    val entry = profile.entry
+    val agy = entry.agent == AgentKind.AGY
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(18.dp)
+    val state = if (expanded) L.components.a11y.expanded else L.components.a11y.collapsed
+    Column(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(if (expanded) colors.onSurface.copy(alpha = .055f) else Color.Transparent)
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                avatar()
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    subtitle?.let {
-                        Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier.fillMaxWidth().semantics { stateDescription = state }
+                .clickable(
+                    role = Role.Button, onClickLabel = if (expanded) L.common.collapse else L.common.expand,
+                    onClick = onToggle
+                )
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ProfileImage(profile)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(entry.agent.label(), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(6.dp).background(entry.color, CircleShape))
+                        Spacer(Modifier.width(5.dp))
+                        Text(entry.label, color = colors.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp)
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                StatusChip(entry)
-            }
-            if (facts.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    facts.forEach { fact ->
-                        Text(
-                            fact,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
+                val name = profile.displayName?.takeIf { it.isNotBlank() && it != profile.identity }
+                if (name != null) Text(name, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                profile.identity?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        it, fontSize = 12.5.sp, color = colors.onSurfaceVariant,
+                        maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { actions() }
+            Icon(
+                if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                null, Modifier.size(18.dp), tint = colors.onSurfaceVariant
+            )
+        }
+        if (expanded) {
+            val details = profile.facts.filter { it.isNotBlank() }.joinToString("  ·  ")
+            if (details.isNotEmpty()) {
+                Text(
+                    details, fontSize = 12.sp, lineHeight = 17.sp, color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 58.dp, end = 12.dp, bottom = 10.dp)
+                )
+            }
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                thickness = .5.dp, color = colors.onSurface.copy(alpha = .1f)
+            )
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (!profile.canSignOut) {
+                    entry.action?.let { action ->
+                        AccountAction(action.label, primary = true) {
+                            action.onClick()
+                            if (!(agy && entry.pending)) onDismiss()
+                        }
+                        if (agy && onSwitch != null && entry.pending) AccountAction(L.common.cancel, onClick = onCancelSignIn)
+                    }
+                }
+                if (agy && onSwitch != null) {
+                    AccountAction(L.agents.agyAccountsUi.switch, Icons.Outlined.SwitchAccount, primary = entry.isReady, onClick = onSwitch)
+                }
+                AccountAction(L.common.settings, Icons.Outlined.Settings) {
+                    profile.onSettings()
+                    onDismiss()
+                }
+                if (profile.canSignOut) {
+                    AccountAction(L.common.signOut, Icons.AutoMirrored.Outlined.Logout, danger = true, onClick = onSignOut)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun StatusChip(entry: AgentStatusEntry) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(entry.color.copy(alpha = 0.12f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(entry.color))
-        Spacer(Modifier.width(5.dp))
-        Text(entry.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = entry.color, maxLines = 1)
-    }
-}
-
-@Composable
-private fun SectionButton(
-    text: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+private fun AccountAction(
+    label: String,
+    icon: ImageVector? = null,
+    primary: Boolean = false,
     danger: Boolean = false,
-    primary: Color? = null,
     onClick: () -> Unit
 ) {
-    val color = when {
-        danger -> ai.antigem.theme.AppColors.danger
-        primary != null -> primary
-        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-    }
-    if (primary != null) {
-        Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = primary) {
-            Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
-        }
-        return
-    }
-    TextButton(onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
-        icon?.let {
-            Icon(it, null, tint = color, modifier = Modifier.size(15.dp))
+    val colors = MaterialTheme.colorScheme
+    TextButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = if (primary) colors.primary else Color.Transparent,
+            contentColor = when {
+                danger -> colors.error
+                primary -> colors.onPrimary
+                else -> colors.onSurface
+            }
+        )
+    ) {
+        if (icon != null) {
+            Icon(icon, null, Modifier.size(16.dp))
             Spacer(Modifier.width(5.dp))
         }
-        Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = color)
+        Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
     }
 }

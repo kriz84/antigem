@@ -43,7 +43,7 @@ fun WaveDivider(
 ) {
     val color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = if (ai.antigem.theme.LocalChatType.current != null) 20.dp else 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {

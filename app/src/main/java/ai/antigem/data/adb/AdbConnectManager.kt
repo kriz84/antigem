@@ -94,6 +94,8 @@ object AdbConnectManager {
         val adbBroken: String? = null,
         val refreshing: Boolean = false,
         val installing: Boolean = false,
+        val installRun: Long = 0,
+        val checkedRuntime: String? = null,
         val installLog: List<String> = emptyList(),
         val installError: String? = null,
         val devices: List<Device> = emptyList(),
@@ -370,10 +372,10 @@ object AdbConnectManager {
 
     private suspend fun serverShell(command: String, timeoutSeconds: Long, onLine: ((String) -> Unit)?): LocalCommandResult = withContext(Dispatchers.IO) {
         val s = RemoteServerManager.controlSession()
-            ?: return@withContext LocalCommandResult(255, "SSH to the server is not connected. Check Settings > Servers.", 0)
+            ?: return@withContext LocalCommandResult(255, L.settings.setup.serverMissing, 0)
         val started = System.currentTimeMillis()
         val (code, out) = runCatching { RemoteServerManager.exec(s, "( $command ) < /dev/null", timeoutSeconds * 1000) }
-            .getOrElse { 255 to (it.message ?: "SSH error") }
+            .getOrElse { 255 to (it.message ?: L.settings.setup.serverFailure) }
         if (onLine != null) out.lineSequence().forEach(onLine)
         LocalCommandResult(code, out, System.currentTimeMillis() - started)
     }
@@ -388,6 +390,28 @@ object AdbConnectManager {
 
     // `timeout` keeps a stuck adb from blocking the output reader forever
     private suspend fun adb(args: String, seconds: Int = 20) = shell("timeout $seconds adb $args", seconds + 5L)
+
+    private fun currentRuntime() = if (remote) "server" else chroot?.path ?: "termux"
+
+    /** Invalidate results from another environment without launching adb or requesting root. */
+    fun reconcileAccess() {
+        val runtime = currentRuntime()
+        val granted = hasSecureSettings()
+        _state.update {
+            if (it.checkedRuntime != null && it.checkedRuntime != runtime && !it.installing && it.busy == null) {
+                it.copy(adbInstalled = null, adbVersion = null, adbBroken = null, devices = emptyList(),
+                    installLog = emptyList(), installError = null, checkedRuntime = null, secureSettings = granted)
+            } else it.copy(secureSettings = granted)
+        }
+    }
+
+    /** Only monitor an established local connection. No implicit remote or elevated shell. */
+    suspend fun refreshConnectedDevices() {
+        if (remote || inChroot || _state.value.connectedDevice == null) return
+        val previous = _state.value.devices
+        val devices = listDevices()
+        if (!remote && !inChroot) _state.update { if (it.devices == previous) it.copy(devices = devices) else it }
+    }
 
     /** [quiet] skips the spinner, for background re-checks. */
     fun refresh(quiet: Boolean = false) = scope.launch {
@@ -417,12 +441,14 @@ object AdbConnectManager {
     }
 
     private suspend fun refreshNow() {
+        val runtime = currentRuntime()
         // Run adb itself: a present binary can still fail to start ("CANNOT LINK EXECUTABLE")
         val found = shell("command -v adb >/dev/null 2>&1 || exit 127; adb version", 15)
         val output = found.output.trim()
         val works = found.exitCode == 0 && output.startsWith("Android Debug Bridge")
-        val broken = if (!works && found.exitCode != 127) output.ifBlank { "adb exited with code ${found.exitCode}" }.take(600) else null
-        _state.update { it.copy(adbInstalled = works, adbBroken = broken, adbVersion = output.lineSequence().firstOrNull()?.takeIf { works }) }
+        val broken = if (!works && found.exitCode != 127) output.ifBlank { L.settings.setup.adbExit(found.exitCode) }.take(600) else null
+        if (runtime != currentRuntime()) return
+        _state.update { it.copy(checkedRuntime = runtime, adbInstalled = works, adbBroken = broken, adbVersion = output.lineSequence().firstOrNull()?.takeIf { works }) }
         if (!works) {
             _state.update { it.copy(devices = emptyList()) }
             return
@@ -439,10 +465,10 @@ object AdbConnectManager {
             .mapNotNull { line -> line.split(Regex("\\s+")).takeIf { it.size >= 2 }?.let { Device(it[0], it[1]) } }
             .toList()
 
-    fun installAdb() {
+    @Synchronized fun installAdb() {
         if (installJob?.isActive == true) return
         installJob = scope.launch {
-            _state.update { it.copy(installing = true, installLog = emptyList(), installError = null) }
+            _state.update { it.copy(installRun = it.installRun + 1, installing = true, installLog = emptyList(), installError = null) }
             if (remote) {
                 appendInstallLog(L.adb.connectManager.installingAdbOnTheServer)
                 val r = AdbTunnel.installServerAdb()
@@ -488,8 +514,8 @@ object AdbConnectManager {
         _state.update { it.copy(installLog = (it.installLog + line).takeLast(400)) }
 
     /** Connects to [port], or finds this device's Wireless debugging port over mDNS when [port] is null. */
-    fun connect(port: Int?) {
-        if (_state.value.busy != null) return
+    @Synchronized fun connect(port: Int?) {
+        if (_state.value.busy != null || connectJob?.isActive == true) return
         connectJob = scope.launch { connectNow(port, quiet = false) }
     }
 
@@ -733,7 +759,7 @@ object AdbConnectManager {
             val failure = if (out.contains("unknown command", ignoreCase = true)) {
                 L.adb.connectManager.thisAdbIsTooOldTo
             } else {
-                val reason = out.lineSequence().lastOrNull { it.isNotBlank() }?.removePrefix("error: ") ?: L.adb.connectManager.noResponseFromAdb
+                val reason = out.replace(code, "••••••").lineSequence().lastOrNull { it.isNotBlank() }?.removePrefix("error: ") ?: L.adb.connectManager.noResponseFromAdb
                 L.adb.connectManager.reasonCheckTheCodeAndTry(reason)
             }
             withContext(Dispatchers.Main.immediate) {

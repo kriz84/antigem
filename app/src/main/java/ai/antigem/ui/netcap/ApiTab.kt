@@ -1,5 +1,7 @@
 package ai.antigem.ui.netcap
 
+import ai.antigem.ui.components.AppDropdownMenu
+import ai.antigem.ui.components.AppModalBottomSheet
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -72,7 +74,7 @@ internal fun ApisTab() {
             var more by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { more = true }) { Icon(Icons.Outlined.MoreVert, L.common.more, tint = AppColors.onBackground) }
-                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                AppDropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                     DropdownMenuItem(text = { Text(L.netcap.api.importAction) }, leadingIcon = { Icon(Icons.Outlined.FileDownload, null) },
                         onClick = { more = false; host.navigate(NetDest.ApiImport(null)) })
                     DropdownMenuItem(text = { Text(L.netcap.api.runner) }, leadingIcon = { Icon(Icons.Outlined.PlaylistPlay, null) },
@@ -198,7 +200,7 @@ private fun WorkspaceChip(name: String, modifier: Modifier = Modifier) {
     var list by remember { mutableStateOf<List<ApiClient.Workspace>>(emptyList()) }
     Box(modifier) {
         Chip(Icons.Outlined.Workspaces, name.ifEmpty { "…" }) { open = true; scope.launch { list = netTry { ApiClient.workspaces() } ?: emptyList() } }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             list.forEach { w ->
                 DropdownMenuItem(text = { Text(w.name) }, trailingIcon = { if (w.selected) Icon(Icons.Outlined.Check, null) },
                     onClick = { open = false; scope.launch { netTry { ApiClient.workspaceAction("select", w.id) }; ApiUi.reload() } })
@@ -218,7 +220,7 @@ private fun EnvChip(envs: ApiClient.Envs?, modifier: Modifier = Modifier) {
     val active = envs?.list?.firstOrNull { it.id == envs.active }
     Box(modifier) {
         Chip(Icons.Outlined.Tune, active?.name ?: L.netcap.api.noEnvironment, highlight = active != null) { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(L.netcap.api.noEnvironment) }, trailingIcon = { if (active == null) Icon(Icons.Outlined.Check, null) },
                 onClick = { open = false; scope.launch { netTry { ApiClient.envAction("select", "") }; ApiUi.reload() } })
             envs?.list?.forEach { e ->
@@ -271,7 +273,7 @@ private fun ItemActions(item: ApiClient.Item, onDismiss: () -> Unit, ask: (Strin
         )
         return
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
         Text(item.name, color = AppColors.onBackground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
         HorizontalDivider(color = AppColors.border)
         @Composable
@@ -382,7 +384,7 @@ internal fun ApisFab(modifier: Modifier = Modifier) {
         FloatingActionButton(onClick = { open = true }, shape = CircleShape, containerColor = AppColors.primary, contentColor = Color.White) {
             Icon(Icons.Filled.Add, L.netcap.api.new, Modifier.size(28.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(L.netcap.api.newRequest) }, leadingIcon = { Icon(Icons.Outlined.Send, null) },
                 onClick = { open = false; host.navigate(NetDest.ApiRequest(null, null)) })
             DropdownMenuItem(text = { Text(L.netcap.api.importAction) }, leadingIcon = { Icon(Icons.Outlined.FileDownload, null) },

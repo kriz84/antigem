@@ -7,7 +7,6 @@ import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.data.local.StoragePaths
 import ai.antigem.i18n.L
 import ai.antigem.theme.AppColors
-import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.ui.components.mergedIntoRow
 import android.net.Uri
 import android.util.Log
@@ -112,7 +111,7 @@ internal fun ChatsBackupDialog(onDismiss: () -> Unit, onStart: (ScriptExecutionI
                     )
                 }
                 PasswordField(password, { password = it }, L.settings.dialog.encryptionPasswordOptional, showPassword) { showPassword = !showPassword }
-                BackupNote(L.settings.dialog.dontShareThisFileAnyoneWho)
+                BackupNote(if (password.isBlank()) L.settings.systemPages.agentRisk else L.settings.dialog.dontShareThisFileAnyoneWho)
                 Text(
                     L.settings.chatBackups.savesToPath(StoragePaths.shortPath(StoragePaths.defaultBackupDir) + "/chats_backup_<time>.zip"),
                     fontSize = 11.5.sp,
@@ -135,7 +134,7 @@ internal fun ChatsBackupDialog(onDismiss: () -> Unit, onStart: (ScriptExecutionI
                 },
                 enabled = selected.isNotEmpty(),
                 shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta, contentColor = Color.White)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
             ) {
                 Text(L.settings.dialog.startBackup, fontWeight = FontWeight.SemiBold)
             }
@@ -150,7 +149,7 @@ internal fun ChatsBackupDialog(onDismiss: () -> Unit, onStart: (ScriptExecutionI
  * another provider is copied to the cache first and deleted after the restore.
  */
 @Composable
-internal fun ChatsRestoreDialog(onDismiss: () -> Unit, onStart: (ScriptExecutionInfo) -> Unit) {
+internal fun ChatsRestoreDialog(onDismiss: () -> Unit, canStart: () -> Boolean, onBlocked: () -> Unit, onStart: (ScriptExecutionInfo) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var path by remember { mutableStateOf("") }
@@ -158,19 +157,24 @@ internal fun ChatsRestoreDialog(onDismiss: () -> Unit, onStart: (ScriptExecution
     var copying by remember { mutableStateOf(false) }
     var inspecting by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var inspectedPath by remember { mutableStateOf<String?>(null) }
+    var encrypted by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<List<Agent>>(emptyList()) }
     val selected = remember { mutableStateListOf<Agent>() }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
 
     fun dropTempCopy() {
-        tempCopy?.let { f -> scope.launch(Dispatchers.IO) { f.delete() } }
+        tempCopy?.delete()
         tempCopy = null
     }
 
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { tempCopy?.delete() } }
     val picker = rememberFilePickerLauncher(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberFilePickerLauncher
         dropTempCopy()
+        path = ""
+        password = ""
         scope.launch {
             copying = true
             val direct = StoragePaths.documentUriToPath(uri)?.takeIf { File(it).let { f -> f.isFile && f.canRead() } }
@@ -192,21 +196,29 @@ internal fun ChatsRestoreDialog(onDismiss: () -> Unit, onStart: (ScriptExecution
     // what the file holds: read again when the path changes (typed paths wait for a pause)
     LaunchedEffect(path) {
         val p = path.trim()
+        inspectedPath = null
+        inspecting = false
+        encrypted = false
+        problem = null
         found = emptyList()
         selected.clear()
         if (p.isEmpty()) { problem = null; return@LaunchedEffect }
         delay(300)
         inspecting = true
         val file = File(p)
-        val agents = withContext(Dispatchers.IO) { if (file.isFile) ChatBackups.agentsIn(file) else null }
+        val manifest = withContext(Dispatchers.IO) { if (file.isFile) ChatBackups.inspect(file) else null }
+        val agents = manifest?.agents
+        encrypted = manifest?.let { it.encrypted && !it.unsupported } == true
+        inspectedPath = p
         inspecting = false
         problem = when {
             !file.isFile -> L.settings.dialog.archiveFileNotFoundAtPath(p)
+            manifest?.unsupported == true -> L.settings.systemPages.unsupported
             agents == null -> L.settings.chatBackups.thisFileIsNotAZip
             agents.isEmpty() -> L.settings.chatBackups.thisFileHasNoAgentChats
             else -> null
         }
-        found = Agent.entries.filter { agents != null && it in agents }
+        found = Agent.entries.filter { problem == null && agents != null && it in agents }
         selected.addAll(found)
     }
 
@@ -225,7 +237,8 @@ internal fun ChatsRestoreDialog(onDismiss: () -> Unit, onStart: (ScriptExecution
                 )
                 OutlinedTextField(
                     value = path,
-                    onValueChange = { dropTempCopy(); path = it },
+                    enabled = !copying,
+                    onValueChange = { dropTempCopy(); path = it; password = "" },
                     label = { Text(L.settings.dialog.backupArchivePath) },
                     placeholder = { Text("/sdcard/Download/Antigem/backups/chats_backup_….zip") },
                     singleLine = true,
@@ -238,7 +251,7 @@ internal fun ChatsRestoreDialog(onDismiss: () -> Unit, onStart: (ScriptExecution
                 )
                 if (copying || inspecting) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = ClaudeTerracotta)
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                         Text(
                             if (copying) L.settings.chatBackups.copyingTheFile else L.settings.dialog.inspectingArchiveContentsManifest,
                             fontSize = 12.sp,
@@ -259,26 +272,35 @@ internal fun ChatsRestoreDialog(onDismiss: () -> Unit, onStart: (ScriptExecution
                         )
                     }
                 }
-                PasswordField(password, { password = it }, L.settings.dialog.archivePasswordIfEncrypted, showPassword) { showPassword = !showPassword }
+                if (encrypted) {
+                    Text(L.settings.systemPages.encrypted)
+                    PasswordField(password, { password = it }, L.settings.dialog.archivePasswordIfEncrypted, showPassword) { showPassword = !showPassword }
+                }
+                if (selected.isNotEmpty()) Text(selected.joinToString { it.label }, fontWeight = FontWeight.Medium)
                 BackupNote(L.settings.chatBackups.eachFolderItReplacesIsKept)
             }
         },
         confirmButton = {
             Button(
                 onClick = {
+                    if (!canStart()) {
+                        onBlocked()
+                        return@Button
+                    }
                     onStart(
                         ScriptExecutionInfo(
                             title = L.settings.chatBackups.restoreAgentChats,
                             scriptName = "restore_chats",
-                            args = listOf(path.trim(), password.trim(), "--agents", ChatBackups.argument(selected)),
+                            args = listOf(path.trim(), "--password", password.trim(), "--agents", ChatBackups.argument(selected)),
                             deleteAfter = listOfNotNull(tempCopy?.absolutePath)
                         )
                     )
                     tempCopy = null // the run deletes it
                 },
-                enabled = !copying && !inspecting && problem == null && selected.isNotEmpty(),
+                enabled = !copying && !inspecting && inspectedPath == path.trim() && problem == null &&
+                    selected.isNotEmpty() && (!encrypted || password.isNotBlank()),
                 shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta, contentColor = Color.White)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
             ) {
                 Text(L.settings.dialog.startRestore, fontWeight = FontWeight.SemiBold)
             }
@@ -322,6 +344,7 @@ private fun PasswordField(value: String, onChange: (String) -> Unit, label: Stri
         onValueChange = onChange,
         label = { Text(label) },
         singleLine = true,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             IconButton(onClick = onToggleVisible) {

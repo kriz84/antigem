@@ -1,5 +1,6 @@
 package ai.antigem.ui.vscreen
 
+import ai.antigem.ui.components.AppModalBottomSheet
 import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
@@ -36,7 +37,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -284,7 +284,7 @@ private fun AppsSheet(
         .distinctBy { it.pkg }
     val shown = apps.filter { query.isBlank() || it.first.contains(query, true) || it.second.contains(query, true) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             if (movable.isNotEmpty() && query.isBlank()) {
                 item { Text(L.vscreen.screen.runningOnYourScreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 8.dp)) }

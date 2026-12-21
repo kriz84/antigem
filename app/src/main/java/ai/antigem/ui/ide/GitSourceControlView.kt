@@ -1,5 +1,6 @@
 package ai.antigem.ui.ide
 
+import ai.antigem.ui.components.AppDropdownMenu
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -194,7 +195,7 @@ fun GitSourceControlView(
                             }
                         }
 
-                        DropdownMenu(
+                        AppDropdownMenu(
                             expanded = showBranchMenu,
                             onDismissRequest = { showBranchMenu = false }
                         ) {
@@ -308,7 +309,7 @@ fun GitSourceControlView(
                             Icon(imageVector = Icons.Default.Archive, contentDescription = L.ide.gitSourceControlView.stash, modifier = Modifier.size(16.dp))
                         }
 
-                        DropdownMenu(
+                        AppDropdownMenu(
                             expanded = showStashMenu,
                             onDismissRequest = { showStashMenu = false }
                         ) {
@@ -900,7 +901,7 @@ fun GitSourceControlView(
                                 }
                             }
 
-                            DropdownMenu(
+                            AppDropdownMenu(
                                 expanded = pullRebaseMenuOpen,
                                 onDismissRequest = { pullRebaseMenuOpen = false }
                             ) {

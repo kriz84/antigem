@@ -199,16 +199,22 @@ fun rememberAppPermissionsState(): AppPermissionsState {
 
 /** The card with the three permissions: each with its Allow button, a check once it is allowed. */
 @Composable
-fun AppPermissionsCard(state: AppPermissionsState, modifier: Modifier = Modifier) {
+fun AppPermissionsCard(
+    state: AppPermissionsState,
+    modifier: Modifier = Modifier,
+    panel: Modifier? = null,
+    allowButton: (@Composable (onAllow: () -> Unit) -> Unit)? = null
+) {
     val isDark = isAppInDarkTheme() || isSystemInDarkTheme()
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = AppColors.card,
-        border = BorderStroke(1.dp, AppColors.border.copy(alpha = if (isDark) 0.35f else 0.8f))
+        modifier = modifier.fillMaxWidth().then(panel ?: Modifier),
+        shape = RoundedCornerShape(if (panel == null) 20.dp else 22.dp),
+        color = if (panel == null) AppColors.card else Color.Transparent,
+        border = if (panel == null) BorderStroke(1.dp, AppColors.border.copy(alpha = if (isDark) 0.35f else 0.8f)) else null
     ) {
         Column {
             PermissionRow(
+                allowButton = allowButton,
                 icon = Icons.Outlined.NotificationsActive,
                 accent = ClaudeTerracotta,
                 title = L.components.appPermissions.notifications,
@@ -222,6 +228,7 @@ fun AppPermissionsCard(state: AppPermissionsState, modifier: Modifier = Modifier
                 color = AppColors.border.copy(alpha = if (isDark) 0.25f else 0.6f)
             )
             PermissionRow(
+                allowButton = allowButton,
                 icon = Icons.Outlined.Folder,
                 accent = GeminiBlue,
                 title = L.common.files,
@@ -235,6 +242,7 @@ fun AppPermissionsCard(state: AppPermissionsState, modifier: Modifier = Modifier
                 color = AppColors.border.copy(alpha = if (isDark) 0.25f else 0.6f)
             )
             PermissionRow(
+                allowButton = allowButton,
                 icon = Icons.Outlined.Mic,
                 accent = GeminiPurple,
                 title = L.components.appPermissions.microphone,
@@ -409,8 +417,10 @@ fun AppPermissionsDialog(
 }
 
 /** One permission: icon, title, a short line, and an Allow button (a check once it is allowed). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PermissionRow(
+    allowButton: (@Composable (onAllow: () -> Unit) -> Unit)? = null,
     icon: ImageVector,
     accent: Color,
     title: String,
@@ -437,7 +447,10 @@ private fun PermissionRow(
         }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
                 Text(
                     text = title,
                     fontSize = 15.sp,
@@ -445,7 +458,6 @@ private fun PermissionRow(
                     color = AppColors.onBackground
                 )
                 if (required && !isGranted) {
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = L.common.required,
                         fontSize = 11.sp,
@@ -479,6 +491,8 @@ private fun PermissionRow(
                         modifier = Modifier.size(18.dp)
                     )
                 }
+            } else if (allowButton != null) {
+                allowButton(onAllow)
             } else {
                 FilledTonalButton(
                     onClick = onAllow,

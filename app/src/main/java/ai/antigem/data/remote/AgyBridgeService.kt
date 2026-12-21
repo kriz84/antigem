@@ -3,6 +3,8 @@ package ai.antigem.data.remote
 import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.core.AgyCsrfManager
+import ai.antigem.data.remote.core.BridgeProtocol
+import ai.antigem.data.remote.core.TransportPolicy
 import ai.antigem.domain.model.AiModel
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.MessageRole
@@ -27,6 +29,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import java.io.File
+import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -38,11 +45,6 @@ data class AgyConversationSummary(
     val stepsCount: Int = 0,
     val isRunning: Boolean = false,
     val lastActivity: String? = null
-)
-
-data class AgyProjectSummary(
-    val name: String,
-    val path: String
 )
 
 data class AgyActiveInstance(
@@ -64,7 +66,7 @@ enum class BridgeConnectionState {
 }
 
 data class AgyHubStatus(
-    val status: String = "idle", // "idle", "starting", "online", "error", "stopped"
+    val status: String = "idle", // "idle", "starting", "online", "error", "stopped", "disconnected"
     val port: String = ai.antigem.BuildConfig.HUB_PORT.toString(),
     val csrfToken: String? = null,
     val error: String? = null,
@@ -106,11 +108,7 @@ sealed class AgyStreamEvent {
 }
 
 class AgyBridgeService(
-    val client: OkHttpClient = OkHttpClient.Builder().proxySelector(ai.antigem.data.remote.core.LocalDirectProxySelector)
-        .connectTimeout(if (AuthPreferences.isRemoteEndpoint()) 12 else 5, TimeUnit.SECONDS)
-        .readTimeout(if (AuthPreferences.isRemoteEndpoint()) 60 else 30, TimeUnit.SECONDS)
-        .writeTimeout(if (AuthPreferences.isRemoteEndpoint()) 60 else 30, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
+    val client: OkHttpClient = TransportPolicy.bridge(AuthPreferences.isRemoteEndpoint())
         .addInterceptor { chain ->
             val b = chain.request().newBuilder()
                 .header(AuthPreferences.currentFramedHeader, "true")
@@ -133,19 +131,13 @@ class AgyBridgeService(
          * (bridges before that also serve /ws). [hubCsrf]: also send the AGY hub's CSRF value in hub_status.
          */
         fun wsEndpoint(base: String, hubCsrf: Boolean = false): String {
-            val root = base.substringBefore('?').trimEnd('/')
-            val url = if (root.endsWith("/ws")) root else "$root/ws"
-            return if (hubCsrf) "$url?hub_csrf=1" else url
+            return BridgeProtocol.wsEndpoint(base, hubCsrf)
         }
     }
 
     // Fast-failing client for health/status checks: 500ms on this phone, a network-grade budget for a remote server
     // (a TLS handshake over mobile data cannot finish in 500ms and would make a healthy server look offline)
-    val fastClient: OkHttpClient = OkHttpClient.Builder().proxySelector(ai.antigem.data.remote.core.LocalDirectProxySelector)
-        .connectTimeout(if (AuthPreferences.isRemoteEndpoint()) 8000 else 500, TimeUnit.MILLISECONDS)
-        .readTimeout(if (AuthPreferences.isRemoteEndpoint()) 10000 else 1000, TimeUnit.MILLISECONDS)
-        .writeTimeout(if (AuthPreferences.isRemoteEndpoint()) 10000 else 1000, TimeUnit.MILLISECONDS)
-        .retryOnConnectionFailure(false)
+    val fastClient: OkHttpClient = TransportPolicy.fast(AuthPreferences.isRemoteEndpoint())
         .addInterceptor { chain ->
             val b = chain.request().newBuilder()
                 .header(AuthPreferences.currentFramedHeader, "true")
@@ -161,12 +153,12 @@ class AgyBridgeService(
 
     // Dedicated WebSocket client for live bridge monitoring with 1s connect timeout and 1s heartbeat ping
     // (remote: 10s connect and a 15s heartbeat, so mobile-network hiccups reconnect instead of flapping Offline)
-    val wsClient: OkHttpClient = OkHttpClient.Builder().proxySelector(ai.antigem.data.remote.core.LocalDirectProxySelector)
-        .connectTimeout(if (AuthPreferences.isRemoteEndpoint()) 10000 else 1000, TimeUnit.MILLISECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
-        .writeTimeout(if (AuthPreferences.isRemoteEndpoint()) 10 else 3, TimeUnit.SECONDS)
-        .pingInterval(if (AuthPreferences.isRemoteEndpoint()) 15 else 1, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(false)
+    // The singleton can predate switching from local mode to a server.
+    private val localMonitor by lazy { monitorClient(remote = false) }
+    private val remoteMonitor by lazy { monitorClient(remote = true) }
+    val wsClient: OkHttpClient get() = if (AuthPreferences.isRemoteEndpoint()) remoteMonitor else localMonitor
+
+    private fun monitorClient(remote: Boolean) = TransportPolicy.monitor(remote)
         .addInterceptor { chain ->
             val b = chain.request().newBuilder()
                 .header(AuthPreferences.currentFramedHeader, "true")
@@ -445,7 +437,7 @@ class AgyBridgeService(
                     val body = response.body?.string() ?: "{}"
                     val json = JSONObject(body)
                     val hubObj = json.optJSONObject("hub")
-                    val st = hubObj?.optString("status", if (hubObj.optBoolean("active", false)) "online" else "stopped") ?: "stopped"
+                    val st = hubObj?.let(BridgeProtocol::status) ?: "stopped"
                     val p = java.net.URI(AuthPreferences.currentHubUrl).port.takeIf { it > 0 }?.toString() ?: ai.antigem.BuildConfig.HUB_PORT.toString()
                     val csrf = hubObj?.optString("csrf_token")?.takeIf { it.isNotBlank() }
                     val err = hubObj?.optString("error")?.takeIf { it.isNotBlank() }
@@ -484,6 +476,7 @@ class AgyBridgeService(
 
     fun monitorHubStatus(wsUrl: String = AuthPreferences.currentBridgeWsUrl): Flow<AgyHubStatus> = callbackFlow {
         val request = Request.Builder().url(wsEndpoint(wsUrl, hubCsrf = true)).build()
+        val hubUrl = AuthPreferences.currentHubUrl
         val wsListener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 isBridgeConnected = true
@@ -494,7 +487,6 @@ class AgyBridgeService(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                isBridgeConnected = true
                 try {
                     val root = JSONObject(text)
                     when (root.optString("type")) {
@@ -530,20 +522,17 @@ class AgyBridgeService(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                isBridgeConnected = false
-                _connectionState.value = BridgeConnectionState.OFFLINE_ERROR
-                val stopped = AgyHubStatus(status = "stopped")
-                updateHubStatus(stopped)
-                trySend(stopped)
+                Log.w(TAG, "Bridge monitor disconnected (${t.javaClass.simpleName}, HTTP ${response?.code})")
                 close(t)
             }
 
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                // Reply to the peer's close so onClosed can finish the flow and trigger reconnect.
+                webSocket.close(1000, null)
+            }
+
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                isBridgeConnected = false
-                _connectionState.value = BridgeConnectionState.OFFLINE_ERROR
-                val stopped = AgyHubStatus(status = "stopped")
-                updateHubStatus(stopped)
-                trySend(stopped)
+                Log.i(TAG, "Bridge monitor closed ($code)")
                 close()
             }
         }
@@ -551,9 +540,19 @@ class AgyBridgeService(
         val ws = wsClient.newWebSocket(request, wsListener)
         awaitClose {
             ws.cancel()
+            // The status socket and the hub process have independent lifetimes. Only a bridge
+            // report or an explicit stop may clear running chats and mark the hub stopped.
             isBridgeConnected = false
-            _connectionState.value = BridgeConnectionState.OFFLINE_ERROR
-            updateHubStatus(AgyHubStatus(status = "stopped"))
+            _connectionState.value = BridgeConnectionState.RECONNECTING
+            if (currentHubStatus != "stopped") {
+                currentHubStatus = "idle"
+                currentHubError = null
+                _hubStatus.value = AgyHubStatus(status = "disconnected")
+            }
+            if (hubUrl != AuthPreferences.currentHubUrl || wsUrl != AuthPreferences.currentBridgeWsUrl) {
+                AgyCsrfManager.instance.clearToken()
+            }
+            recomputeSystemConnectionState()
         }
     }.flowOn(Dispatchers.IO)
 
@@ -643,39 +642,52 @@ class AgyBridgeService(
         }
     }
 
+    private val restoreClient by lazy {
+        client.newBuilder()
+            .readTimeout(10, TimeUnit.MINUTES)
+            .writeTimeout(10, TimeUnit.MINUTES)
+            .build()
+    }
+
     /** Restores a `.antigem` archive. An existing chat with its id answers HTTP 409 unless [replace] (the user agreed). */
     suspend fun restoreConversationArchive(
-        archiveBytes: ByteArray,
+        archive: File,
         httpBaseUrl: String = AuthPreferences.currentBridgeHttpUrl,
         replace: Boolean = false
     ): Result<AgyConversationSummary> = withContext(Dispatchers.IO) {
-        try {
-            val body = archiveBytes.toRequestBody("application/octet-stream".toMediaType())
-            val request = Request.Builder()
-                .url("$httpBaseUrl/api/conversations/restore" + if (replace) "?replace=1" else "")
-                .post(body)
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(Exception("HTTP ${response.code}: ${response.body?.string()}"))
+        // Keep retries and the replacement prompt independent of the original content provider.
+        val request = Request.Builder()
+            .url("$httpBaseUrl/api/conversations/restore" + if (replace) "?replace=1" else "")
+            .post(archive.asRequestBody("application/octet-stream".toMediaType()))
+            .build()
+        val call = restoreClient.newCall(request)
+        suspendCancellableCoroutine<Result<AgyConversationSummary>> { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    cont.resume(Result.failure(e))
                 }
-                val responseStr = response.body?.string() ?: "{}"
-                val json = JSONObject(responseStr)
-                val convObj = json.optJSONObject("conversation") ?: json
-                val summary = AgyConversationSummary(
-                    id = convObj.optString("id", convObj.optString("conversation_id", "")),
-                    title = convObj.optString("title", "Restored Chat"),
-                    createdAt = convObj.optString("created_at", ""),
-                    stepsCount = convObj.optInt("steps_count", 1),
-                    isRunning = false,
-                    lastActivity = convObj.optString("lastActivity").takeIf { it.isNotBlank() }
-                )
-                Result.success(summary)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "restoreConversationArchive failed: ${e.message}")
-            Result.failure(e)
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching {
+                        response.use {
+                            if (!it.isSuccessful) throw IOException("HTTP ${it.code}")
+                            val json = JSONObject(it.body?.string() ?: "{}")
+                            val conv = json.optJSONObject("conversation") ?: json
+                            val id = conv.optString("id", conv.optString("conversation_id", ""))
+                            require(id.isNotBlank()) { "Missing restored conversation id" }
+                            AgyConversationSummary(
+                                id = id,
+                                title = conv.optString("title", "Restored Chat"),
+                                createdAt = conv.optString("created_at", ""),
+                                stepsCount = conv.optInt("steps_count", 0).takeIf { n -> n > 1 } ?: 0,
+                                lastActivity = conv.optString("lastActivity").takeIf { value -> value.isNotBlank() }
+                            )
+                        }
+                    }
+                    cont.resume(result)
+                }
+            })
         }
     }
 
@@ -886,43 +898,6 @@ class AgyBridgeService(
             Result.failure(e)
         }
     }
-
-    suspend fun fetchProjects(httpBaseUrl: String = AuthPreferences.currentBridgeHttpUrl): Result<List<AgyProjectSummary>> =
-        withContext(Dispatchers.IO) {
-            try {
-                if (!awaitBridgeReady()) {
-                    return@withContext Result.failure(Exception("IDE Bridge is offline"))
-                }
-                val request = Request.Builder()
-                    .url("$httpBaseUrl/api/projects")
-                    .get()
-                    .build()
-
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        return@withContext Result.failure(Exception("HTTP ${response.code}"))
-                    }
-                    val body = response.body?.string() ?: "{}"
-                    val json = JSONObject(body)
-                    val arr = json.optJSONArray("projects") ?: JSONArray()
-                    val list = mutableListOf<AgyProjectSummary>()
-
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.getJSONObject(i)
-                        list.add(
-                            AgyProjectSummary(
-                                name = obj.getString("name"),
-                                path = obj.getString("path")
-                            )
-                        )
-                    }
-                    Result.success(list)
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "fetchProjects failed: ${e.message}")
-                Result.failure(e)
-            }
-        }
 
     suspend fun prewarm(
         conversationId: String?,

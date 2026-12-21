@@ -1,5 +1,6 @@
 package ai.antigem.ui.homescreen
 
+import ai.antigem.redirectToAlphaPreview
 import android.content.Intent
 import android.content.pm.ShortcutManager
 import android.os.Build
@@ -68,6 +69,7 @@ class ScriptShortcutActivity : SafeComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (redirectToAlphaPreview()) return
         setResult(RESULT_CANCELED)
         if (intent?.action != Intent.ACTION_CREATE_SHORTCUT) {
             finish()

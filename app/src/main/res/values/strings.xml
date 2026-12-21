@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">AntiGem</string>
+    <string name="discord_invite_url" translatable="false">https://discord.gg/pJvvTDTc6G</string>
     <string name="anti_term_name">AntiTerm</string>
     <string name="interceptor_name">Interceptor</string>
     <string name="termux_name">Termux</string>

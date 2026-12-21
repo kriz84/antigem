@@ -1,14 +1,17 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package ai.antigem.ui.settings
 
-import androidx.activity.compose.BackHandler
+import ai.antigem.ui.components.AppDropdownMenu
+import ai.antigem.ui.settings.components.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -39,31 +42,34 @@ import ai.antigem.ui.settings.search.searchableSetting
  * setup files; every group can be changed, and the user can create their own. New REA tools land in "no group".
  */
 @Composable
-fun ReaGroupsScreen(cardBg: Color, cardBorder: BorderStroke, onOpenRea: () -> Unit) {
+fun ReaGroupsScreen(
+    cardBg: Color, cardBorder: BorderStroke, onOpenRea: () -> Unit,
+    editing: String?, onOpenGroup: (String) -> Unit, onMissingGroup: () -> Unit
+) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
+    if (setupForeground()) LaunchedEffect(Unit) {
         ReaManager.init(context)
-        ReaManager.refresh()
+        ReaManager.refreshPage()
     }
     val state by ReaManager.state.collectAsState()
-    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf<GroupDialog?>(null) }
-    BackHandler(enabled = editing != null) { editing = null }
 
     val group = state.groups.firstOrNull { it.id == editing }
-    // The open group was deleted (or reset away): back to the list
-    LaunchedEffect(group == null, state.ready) { if (editing != null && group == null && state.ready) editing = null }
-
-    if (group != null) {
-        GroupEditor(group, state, cardBg, cardBorder, onBack = { editing = null }, onEditInfo = { dialog = GroupDialog.Edit(group) })
+    if (editing != null) {
+        if (group == null) {
+            if (state.ready && LocalSettingsReady.current) LaunchedEffect(editing) { onMissingGroup() }
+            return
+        }
+        GroupEditor(group, state, cardBg, cardBorder, onEditInfo = { dialog = GroupDialog.Edit(group) })
     } else {
-        GroupList(state, cardBg, cardBorder, onOpen = { editing = it }, onDialog = { dialog = it }, onOpenRea = onOpenRea)
+        GroupList(state, cardBg, cardBorder, onOpen = onOpenGroup, onDialog = { dialog = it }, onOpenRea = onOpenRea)
     }
 
+    if (!LocalSettingsPresented.current) return
     when (val d = dialog) {
         null -> Unit
         is GroupDialog.Create -> GroupInfoDialog(L.settings.reaGroups.newToolGroup, "", "", onDismiss = { dialog = null }) { name, description ->
-            editing = ReaManager.createGroup(name, description)
+            onOpenGroup(ReaManager.createGroup(name, description))
             dialog = null
         }
         is GroupDialog.Edit -> GroupInfoDialog(L.settings.reaGroups.editGroup, d.group.name, d.group.description, onDismiss = { dialog = null }) { name, description ->
@@ -71,13 +77,13 @@ fun ReaGroupsScreen(cardBg: Color, cardBorder: BorderStroke, onOpenRea: () -> Un
             dialog = null
         }
         is GroupDialog.Delete -> ConfirmDialog(
-            "Delete ${d.group.name}?",
+            L.settings.language.deleteTitle(d.group.name),
             if (d.group.builtin) L.settings.reaGroups.reaServersThatUseThisGroup
             else L.settings.reaGroups.reaServersThatUseThisGroup2,
             L.common.delete, onDismiss = { dialog = null }
         ) { ReaManager.deleteGroup(d.group.id); dialog = null }
         is GroupDialog.Reset -> ConfirmDialog(
-            "Reset ${d.group.name}?", L.settings.reaGroups.itsNameDescriptionAndToolsGo, L.settings.reaGroups.reset, onDismiss = { dialog = null }
+            L.settings.targets.reset(d.group.name), L.settings.reaGroups.itsNameDescriptionAndToolsGo, L.settings.reaGroups.reset, onDismiss = { dialog = null }
         ) { ReaManager.resetGroup(d.group.id); dialog = null }
         GroupDialog.ResetAll -> ConfirmDialog(
             L.settings.reaGroups.resetAllGroups, L.settings.reaGroups.everyBuiltInGroupGoesBack, L.settings.reaGroups.resetAll, onDismiss = { dialog = null }
@@ -103,16 +109,17 @@ private fun GroupList(
     onOpenRea: () -> Unit
 ) {
     var showUngrouped by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(
+    ai.antigem.ui.settings.search.SearchList(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        spacing = SettingsGap,
+        complete = state.ready,
+        keyFor = { if (it.row == "settings.reaGroups.resetAllGroupsToTheDefaults") "actions:reset" else "actions:header" }
     ) {
-        item {
-            Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+        item(key = "actions:header") {
+            SettingsCardRow {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Category, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Outlined.Category, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(10.dp))
                         Text(L.settings.reaGroups.toolGroups, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     }
@@ -121,37 +128,52 @@ private fun GroupList(
                         state.toolsServer?.let { L.settings.reaGroups.alltoolnamescountToolsFromValue(state.allToolNames.size, it) } ?: L.settings.reaGroups.installReaToSeeEveryTool,
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(modifier = Modifier.searchableSetting(
                             SettingsSection.REA_GROUPS, L.settings.reaGroups.newGroup, hint = L.settings.reaGroups.eachReaMcpServerLetsThe, keywords = "create add tool group"
                         ), enabled = state.groups.isNotEmpty() || state.filesReady, onClick = { onDialog(GroupDialog.Create) }) {
                             Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(L.settings.reaGroups.newGroup)
                         }
                         OutlinedButton(modifier = Modifier.searchableSetting(SettingsSection.REA_GROUPS, L.settings.reaGroups.refreshTools, keywords = "reload tool list"),
-                            enabled = !state.busy && state.usable, onClick = ReaManager::refreshTools) { Text(L.settings.reaGroups.refreshTools) }
+                            enabled = !state.busy && state.usable && state.filesReady, onClick = ReaManager::refreshTools) { Text(L.settings.reaGroups.refreshTools) }
                     }
                     if (state.task == "tools") LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (state.logTask == "tools") {
+                        state.message?.let { Text(it, color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
+                        if (state.log.isNotEmpty()) InstallationLog(state.log, state.runId, state.busy)
+                    }
                 }
             }
+        }
+        if (state.groups.isEmpty() || !state.filesReady || !state.usable) {
+            item { SettingsRowGroup(listOf(SettingsRowItem(Icons.Outlined.BugReport, MaterialTheme.colorScheme.primary,
+                L.settings.reaGroups.openReaSetup, onClick = onOpenRea))) }
         }
         if (state.groups.isEmpty()) {
             item {
-                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+                SettingsCardRow {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(L.settings.reaGroups.noGroupsYet, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                         Hint(L.settings.reaGroups.theBuiltInGroupsComeWith)
-                        OutlinedButton(onClick = onOpenRea) { Text(L.settings.reaGroups.openReaSetup) }
                     }
                 }
             }
         }
-        items(state.groups, key = { it.id }) { g -> GroupCard(g, state, cardBg, cardBorder, onOpen = { onOpen(g.id) }, onDialog = onDialog) }
+        listOf(true, false).forEach { builtin ->
+            val records = state.groups.filter { it.builtin == builtin }
+            if (records.isNotEmpty()) item {
+                SettingsGroupLabel(if (builtin) L.common.builtIn else L.settings.reaGroups.yours)
+            }
+            items(records, key = { "group:${it.id}" }) { g ->
+                GroupCard(g, state, cardBg, cardBorder, onOpen = { onOpen(g.id) }, onDialog = onDialog)
+            }
+        }
         if (state.ungrouped.isNotEmpty()) {
             item {
-                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+                SettingsCardRow {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("In no group (${state.ungrouped.size})", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text(L.settings.targets.ungrouped(state.ungrouped.size), fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             TextButton(onClick = { showUngrouped = !showUngrouped }) { Text(if (showUngrouped) L.common.hide else L.common.show, fontSize = 12.5.sp) }
                         }
                         Hint(L.settings.reaGroups.onlyServersThatShowAllTools)
@@ -161,10 +183,12 @@ private fun GroupList(
             if (showUngrouped) items(state.ungrouped, key = { "u:$it" }) { name -> UngroupedRow(name, state) }
         }
         if (state.defaultGroups.isNotEmpty()) {
-            item {
-                TextButton(modifier = Modifier.searchableSetting(SettingsSection.REA_GROUPS, L.settings.reaGroups.resetAllGroupsToTheDefaults, keywords = "restore default groups"),
+            item(key = "actions:reset") {
+                SettingsCardRow {
+                TextButton(modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.REA_GROUPS, L.settings.reaGroups.resetAllGroupsToTheDefaults, keywords = "restore default groups"),
                     onClick = { onDialog(GroupDialog.ResetAll) }) {
-                    Text(L.settings.reaGroups.resetAllGroupsToTheDefaults, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
+                    Text(L.settings.reaGroups.resetAllGroupsToTheDefaults, color = MaterialTheme.colorScheme.error)
+                }
                 }
             }
         }
@@ -184,17 +208,16 @@ private fun GroupCard(
     val tokens = state.tokensFor(listOf(g.id))
     val unknown = if (state.tools.isNotEmpty()) g.tools.count { it !in state.toolsByName } else 0
     Card(
-        shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder,
+        shape = RoundedCornerShape(SettingsCorner), colors = CardDefaults.cardColors(containerColor = settingsCardColor()),
         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(g.name, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    if (g.builtin) Pill(L.common.builtIn, MaterialTheme.colorScheme.primary) else Pill(L.settings.reaGroups.yours, QuotaGreen)
+                    Text(g.name, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
                 }
                 Text(
-                    "${g.tools.size} tools" + (tokens?.let { " · ≈${formatTokens(it)} tokens" } ?: "") + " · id ${g.id}",
+                    L.settings.targets.toolInfo(L.settings.targets.tools(g.tools.size) + (tokens?.let { L.settings.shell.toolCost(formatTokens(it)) } ?: ""), g.id),
                     fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                 )
                 if (g.description.isNotBlank()) Text(g.description, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
@@ -202,7 +225,7 @@ private fun GroupCard(
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, L.common.more) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(L.settings.reaGroups.editTools) }, onClick = { menu = false; onOpen() })
                     DropdownMenuItem(text = { Text(L.settings.reaGroups.renameDescribe) }, onClick = { menu = false; onDialog(GroupDialog.Edit(g)) })
                     if (g.builtin && state.defaultGroups.any { it.id == g.id }) {
@@ -219,7 +242,7 @@ private fun GroupCard(
 private fun UngroupedRow(name: String, state: ReaManager.State) {
     var menu by remember { mutableStateOf(false) }
     val tool = state.toolsByName[name]
-    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.03f)) {
+    SettingsCardRow {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 Text(name, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace)
@@ -227,7 +250,7 @@ private fun UngroupedRow(name: String, state: ReaManager.State) {
             }
             Box {
                 TextButton(enabled = state.groups.isNotEmpty(), onClick = { menu = true }) { Text(L.settings.reaGroups.addTo, fontSize = 12.sp) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     state.groups.forEach { g ->
                         DropdownMenuItem(text = { Text(g.name) }, onClick = { menu = false; ReaManager.toggleTool(g.id, name) })
                     }
@@ -248,7 +271,6 @@ private fun GroupEditor(
     state: ReaManager.State,
     cardBg: Color,
     cardBorder: BorderStroke,
-    onBack: () -> Unit,
     onEditInfo: () -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -268,16 +290,15 @@ private fun GroupEditor(
     }
     val tokens = state.tokensFor(listOf(group.id))
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SettingsList {
         item {
-            Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+            SettingsCardRow {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, L.settings.reaGroups.backToGroups) }
                         Column(Modifier.weight(1f)) {
                             Text(group.name, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                "${group.tools.size} tools" + (tokens?.let { " · ≈${formatTokens(it)} tokens" } ?: "") + " · id ${group.id}",
+                                L.settings.targets.toolInfo(L.settings.targets.tools(group.tools.size) + (tokens?.let { L.settings.shell.toolCost(formatTokens(it)) } ?: ""), group.id),
                                 fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                             )
                         }
@@ -305,7 +326,7 @@ private fun GroupEditor(
                             })
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = shown.any { it !in inGroup }, onClick = { ReaManager.setGroupTools(group.id, group.tools + shown) }) {
                             Text(L.settings.reaGroups.addValueShown(shown.count { it !in inGroup }), fontSize = 12.5.sp)
                         }
@@ -317,10 +338,13 @@ private fun GroupEditor(
                 }
             }
         }
-        if (shown.isEmpty()) item { Hint(L.settings.reaGroups.noToolsMatch) }
-        items(shown, key = { it }) { name ->
-            ToolRow(name, name in inGroup, byName[name], state.groups.filter { it.id != group.id && name in it.tools }.map { it.name }) {
-                ReaManager.toggleTool(group.id, name)
+        item { Spacer(Modifier.height(SettingsGap)) }
+        if (shown.isEmpty()) item { SettingsCardRow { SettingsGroupLabel(L.settings.reaGroups.noToolsMatch) } }
+        itemsIndexed(shown, key = { _, name -> name }) { index, name ->
+            SettingsCardRow(index, shown.size) {
+                ToolRow(name, name in inGroup, byName[name], state.groups.filter { it.id != group.id && name in it.tools }.map { it.name }) {
+                    ReaManager.toggleTool(group.id, name)
+                }
             }
         }
     }
@@ -328,14 +352,9 @@ private fun GroupEditor(
 
 @Composable
 private fun ToolRow(name: String, checked: Boolean, tool: ReaManager.Tool?, alsoIn: List<String>, onToggle: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.07f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.03f),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle)
-            .semantics { role = Role.Checkbox; toggleableState = ToggleableState(checked) }
-    ) {
+    Box(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox) { onToggle() }) {
         Row(Modifier.padding(end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.Top) {
-            Checkbox(checked = checked, onCheckedChange = { onToggle() }, modifier = Modifier.mergedIntoRow())
+            Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(12.dp))
             Column(Modifier.weight(1f).padding(top = 10.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(name, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
                 if (tool == null) {
@@ -345,8 +364,8 @@ private fun ToolRow(name: String, checked: Boolean, tool: ReaManager.Tool?, also
                 }
                 val meta = listOfNotNull(
                     tool?.takeIf { it.changes }?.let { L.settings.reaGroups.changesThings },
-                    tool?.required?.takeIf { it.isNotEmpty() }?.let { "needs ${it.joinToString(", ")}" },
-                    tool?.bytes?.takeIf { it > 0 }?.let { "≈${formatTokens(it / 4)} tokens" },
+                    tool?.required?.takeIf { it.isNotEmpty() }?.let { L.settings.targets.needs(it.joinToString(", ")) },
+                    tool?.bytes?.takeIf { it > 0 }?.let { L.settings.shell.tokens(formatTokens(it / 4)) },
                     alsoIn.takeIf { it.isNotEmpty() }?.let { L.settings.reaGroups.alsoInValue(it.joinToString(", ")) }
                 )
                 if (meta.isNotEmpty()) Text(meta.joinToString(" · "), fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))

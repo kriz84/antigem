@@ -122,10 +122,10 @@ object TerminalExtraKeys {
         t = t.replace("\\\n", "\n")
         val arr = JSONArray(t)
         val rows = (0 until arr.length()).map { i ->
-            val row = arr.optJSONArray(i) ?: throw IllegalArgumentException("row ${i + 1} is not a list of keys")
+            val row = arr.optJSONArray(i) ?: throw IllegalArgumentException(L.settings.terminal.badRow(i + 1))
             (0 until row.length()).mapNotNull { j -> keyOf(row.get(j)) }
         }.filter { it.isNotEmpty() }
-        require(rows.isNotEmpty()) { "no keys" }
+        require(rows.isNotEmpty()) { L.settings.extraKeys.keepAtLeastOneKey }
         return rows
     }
 
@@ -215,7 +215,7 @@ object TerminalExtraKeys {
                 }
             }
         }
-        require(rows != null || shortcuts.isNotEmpty()) { "no extra-keys or shortcut lines found" }
+        require(rows != null || shortcuts.isNotEmpty()) { L.settings.terminal.noKeys }
         return Imported(rows, shortcuts.takeIf { it.isNotEmpty() })
     }
 

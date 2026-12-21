@@ -1,7 +1,9 @@
 package ai.antigem.data.remote.services
 
+import android.content.Context
 import android.util.Base64
 import android.util.Log
+import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.dto.*
 import exa.language_server_pb.DeletePluginRequest
@@ -130,6 +132,7 @@ class AgyPluginService(
      */
     suspend fun installCascadePlugin(
         plugin: AvailableCascadePluginDto,
+        context: Context,
         hubUrl: String = AuthPreferences.currentHubUrl
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
@@ -177,8 +180,10 @@ class AgyPluginService(
 
             // 3. Build server config object
             val serverSpecObj = JSONObject()
-            if (plugin.local != null && plugin.local.commands.isNotEmpty()) {
-                val cmdEntry = plugin.local.commands.values.firstOrNull()?.template
+            val commands = plugin.local?.commands.orEmpty()
+            val remoteTemplate = plugin.remote?.template
+            if (commands.isNotEmpty()) {
+                val cmdEntry = commands.values.firstOrNull()?.template
                 if (cmdEntry != null) {
                     serverSpecObj.put("command", cmdEntry.command)
                     val argsArr = JSONArray()
@@ -187,16 +192,14 @@ class AgyPluginService(
 
                     val envMap = cmdEntry.env.toMutableMap()
                     // Android / Termux environment loader injection
-                    val isAndroidTermux = java.io.File("/data/data/${ai.antigem.BuildConfig.APPLICATION_ID}/files/usr/lib/libtermux-exec.so").exists() ||
+                    val files = LocalEnvironmentManager.termuxFilesDir(context).path
+                    val preload = java.io.File(files, "usr/lib/libtermux-exec.so")
+                    val isAndroidTermux = preload.exists() ||
                                           System.getenv("PREFIX") != null ||
                                           (System.getProperty("java.vendor")?.contains("Android", ignoreCase = true) == true)
                     if (isAndroidTermux && !AuthPreferences.currentRemoteMode && !ai.antigem.data.local.chroot.ChrootManager.isActiveNow()) {
-                        if (!envMap.containsKey("LD_PRELOAD") && java.io.File("/data/data/${ai.antigem.BuildConfig.APPLICATION_ID}/files/usr/lib/libtermux-exec.so").exists()) {
-                            envMap["LD_PRELOAD"] = "/data/data/${ai.antigem.BuildConfig.APPLICATION_ID}/files/usr/lib/libtermux-exec.so"
-                        }
-                        if (!envMap.containsKey("PATH")) {
-                            envMap["PATH"] = "/data/data/${ai.antigem.BuildConfig.APPLICATION_ID}/files/home/.local/bin:/data/data/${ai.antigem.BuildConfig.APPLICATION_ID}/files/usr/bin:/system/bin"
-                        }
+                        if (preload.exists()) envMap.putIfAbsent("LD_PRELOAD", preload.path)
+                        envMap.putIfAbsent("PATH", "$files/home/.local/bin:$files/usr/bin:/system/bin")
                     }
 
                     if (envMap.isNotEmpty()) {
@@ -205,10 +208,10 @@ class AgyPluginService(
                         serverSpecObj.put("env", envObj)
                     }
                 }
-            } else if (plugin.remote != null && plugin.remote.template != null) {
-                serverSpecObj.put("serverUrl", plugin.remote.template.serverUrl)
-                if (plugin.remote.template.authProviderType.isNotBlank()) {
-                    serverSpecObj.put("authProviderType", plugin.remote.template.authProviderType)
+            } else if (remoteTemplate != null) {
+                serverSpecObj.put("serverUrl", remoteTemplate.serverUrl)
+                if (remoteTemplate.authProviderType.isNotBlank()) {
+                    serverSpecObj.put("authProviderType", remoteTemplate.authProviderType)
                 }
             }
 

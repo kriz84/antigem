@@ -8,12 +8,10 @@ import ai.antigem.data.local.chroot.ChrootManager
 import ai.antigem.data.local.droidspaces.GuestIde
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
-import ai.antigem.theme.AppColors
 import ai.antigem.ui.components.DroidspacesDialog
 import ai.antigem.ui.ide.GuestIdeBar
 import ai.antigem.ui.settings.chroot.ChrootManageScreen
 import ai.antigem.ui.settings.chroot.ChrootRuntimeCard
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -30,7 +28,6 @@ import kotlinx.coroutines.launch
 internal fun WorkspaceManagerDialog(onClose: () -> Unit) {
     val context = LocalContext.current
     val t = L.droidspaces
-    val border = BorderStroke(1.dp, AppColors.border.copy(alpha = .6f))
     val active by GuestIde.active.collectAsState()
     val installs by ChrootManager.installs.collectAsState()
     val path by ChrootManager.activePath.collectAsState()
@@ -58,12 +55,12 @@ internal fun WorkspaceManagerDialog(onClose: () -> Unit) {
             }
             if (local == null && !selection.remote) ToolNote("${t.phoneDefault} · ${L.common.termux}")
             if (BuildConfig.HAS_CHROOT) {
-                ChrootRuntimeCard(AppColors.card, border, onManage = { chroot = it }, workspace = selection) { install ->
+                ChrootRuntimeCard(selected = path, select = { }, onManage = { chroot = it }, workspace = selection) { install ->
                     if (selection.canChoose(install)) review = ChrootChange(selection, install)
                 }
             }
             if (BuildConfig.HAS_CHROOT && BuildConfig.TARGET_ABI == "arm64") {
-                DroidspacesRuntimeCard(AppColors.card, border, refresh, manage = {
+                DroidspacesRuntimeCard(refresh, manage = {
                     guest = it
                     create = false
                     engine = true
@@ -81,10 +78,18 @@ internal fun WorkspaceManagerDialog(onClose: () -> Unit) {
 
     chroot?.let { selected ->
         key(selected) {
+            var page by remember { mutableStateOf(SettingsSection.UBUNTU_CHROOT) }
+            fun back() {
+                if (page == SettingsSection.UBUNTU_CHROOT) chroot = null
+                else page = SettingsSection.UBUNTU_CHROOT
+            }
             ToolDialog(installs.firstOrNull { it.path == selected }?.name ?: L.common.ubuntuChroot,
-                onClose = { chroot = null }) {
-                ChrootManageScreen(selected, AppColors.card, border, onOpenTerminal = onClose,
-                    onDeleted = { chroot = null })
+                onClose = ::back) {
+                if (page != SettingsSection.UBUNTU_CHROOT) TextButton(onClick = ::back) { Text(L.common.back) }
+                key(page) {
+                    ChrootManageScreen(section = page, open = { next, _ -> page = next }, link = null,
+                        path = selected, onOpenTerminal = onClose, onDeleted = { chroot = null })
+                }
             }
         }
     }

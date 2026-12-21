@@ -120,7 +120,7 @@ object AgentSkillsClient {
             val text = resp.body?.string().orEmpty()
             if (!text.trimStart().startsWith("{")) {
                 // a bridge from before this feature answers a plain 404
-                if (resp.code == 404) error("The local server is older than the app. Restart the app (or update the server) to manage skills here.")
+                if (resp.code == 404) error(ai.antigem.i18n.L.settings.extensions.skillsServer)
                 error("HTTP ${resp.code}" + text.trim().take(120).let { if (it.isBlank()) "" else ": $it" })
             }
             text
@@ -132,13 +132,13 @@ object AgentSkillsClient {
 
     suspend fun list(agent: AgentKind): Result<AgentSkillsListResponse> = runCatching {
         val res: AgentSkillsListResponse = json.decodeFromString(send(Request.Builder().url(url("/?agent=" + agentId(agent))).get().build(), slow = false))
-        if (!res.success) error(res.error ?: "Could not list the skills")
+        if (!res.success) error(res.error ?: ai.antigem.i18n.L.settings.agentSkills.couldNotListTheSkills)
         res
     }
 
     suspend fun inspect(agent: AgentKind, source: String): Result<RepoSkillsInspectResponse> = runCatching {
         val res: RepoSkillsInspectResponse = post("/inspect", buildJsonObject { put("source", source); put("agent", agentId(agent)) })
-        if (!res.success) error(res.error ?: "Could not read the repository")
+        if (!res.success) error(res.error ?: ai.antigem.i18n.L.settings.agentSkills.couldNotReadTheRepository)
         res
     }
 
@@ -150,20 +150,20 @@ object AgentSkillsClient {
             put("paths", JsonArray(paths.map { JsonPrimitive(it) }))
             put("replace", replace)
         })
-        if (!res.success) error(res.error ?: "Could not add the skills")
+        if (!res.success) error(res.error ?: ai.antigem.i18n.L.settings.agentSkills.couldNotAddTheSkills)
         _changes.tryEmit(agent)
         res
     }
 
     suspend fun update(agent: AgentKind, id: String): Result<Unit> = runCatching {
         val res: SimpleReply = post("/update", buildJsonObject { put("agent", agentId(agent)); put("id", id) })
-        if (!res.success) error(res.error ?: "Could not update $id")
+        if (!res.success) error(res.error ?: ai.antigem.i18n.L.settings.agentSkills.couldNotUpdateName(id))
         _changes.tryEmit(agent)
     }
 
     suspend fun remove(agent: AgentKind, id: String): Result<Unit> = runCatching {
         val res: SimpleReply = post("/remove", buildJsonObject { put("agent", agentId(agent)); put("id", id) }, slow = false)
-        if (!res.success) error(res.error ?: "Could not remove $id")
+        if (!res.success) error(res.error ?: ai.antigem.i18n.L.settings.agentSkills.couldNotRemoveName(id))
         _changes.tryEmit(agent)
     }
 
@@ -173,14 +173,14 @@ object AgentSkillsClient {
      */
     suspend fun setEnabled(agent: AgentKind, id: String, enabled: Boolean): Result<Unit> = runCatching {
         val res: SimpleReply = post("/toggle", buildJsonObject { put("agent", agentId(agent)); put("id", id); put("enabled", enabled) }, slow = false)
-        if (!res.success) error(res.error ?: "Could not change $id")
+        if (!res.success) error(res.error ?: ai.antigem.i18n.L.settings.agentSkills.couldNotChangeName(id))
         _changes.tryEmit(agent)
     }
 
     /** Antigravity's plugin switches (plugin name → on); a plugin missing here is on. */
     suspend fun agyPluginStates(): Result<Map<String, Boolean>> = runCatching {
         val res: AgyPluginStatesReply = json.decodeFromString(send(Request.Builder().url(url("/agy-plugins")).get().build(), slow = false))
-        if (!res.success) error(res.error ?: "Could not read the plugin switches")
+        if (!res.success) error(res.error ?: ai.antigem.i18n.L.settings.extensions.switches)
         res.plugins
     }
 

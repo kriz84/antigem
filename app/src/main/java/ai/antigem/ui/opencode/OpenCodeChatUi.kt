@@ -1,6 +1,6 @@
 package ai.antigem.ui.opencode
 
-import androidx.compose.foundation.horizontalScroll
+import ai.antigem.ui.components.AgentControlMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.EditNote
@@ -28,7 +27,6 @@ import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.VerifiedUser
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.agent.opencode.OpenCodeChatBackend
@@ -52,7 +49,6 @@ import ai.antigem.data.agent.opencode.OpenCodeTranscript
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.agents.ApprovalChoice
 import ai.antigem.ui.agents.ApprovalItem
-import ai.antigem.ui.claude.ControlChip
 import ai.antigem.ui.components.OpenCodeAccent
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -132,145 +128,71 @@ fun openCodeAgentIcon(id: String): ImageVector = when (id) {
     else -> Icons.Outlined.Psychology
 }
 
-private fun openCodeAgentDescription(a: ai.antigem.data.agent.opencode.OpenCodeAgent): String = when (a.id) {
-    "build" -> L.opencode.chatUi.makesChangesEditsFilesAndRuns
-    "plan" -> L.opencode.chatUi.readOnlyExploresTheCodeAnd
-    else -> a.description.ifBlank { L.opencode.chatUi.yourOwnAgentFromTheOpencode }
-}
-
-/** OpenCode chat controls above the input: agent (Build / Plan), approval mode, effort and thinking, and the retry / compaction notice. */
+/** OpenCode controls for agent, approval mode, effort and thinking. */
 @Composable
 fun OpenCodeControlsStrip(backend: OpenCodeChatBackend) {
+    var browserDialog by remember(backend) { mutableStateOf(false) }
     val agents by backend.agents.collectAsState()
     val agent by backend.agent.collectAsState()
     val mode by backend.permissionMode.collectAsState()
-    val notice by backend.notice.collectAsState()
     val selectedModel by backend.selectedModelId.collectAsState()
     val models by backend.allModels.collectAsState()
     val variantsByModel by backend.modelVariants.collectAsState()
     val variant by backend.variant.collectAsState()
     val androidContext = androidx.compose.ui.platform.LocalContext.current
-    var agentSheet by remember { mutableStateOf(false) }
-    var modeSheet by remember { mutableStateOf(false) }
-    var effortSheet by remember { mutableStateOf(false) }
     // thinking levels of the chat's model: "none" (where the model has it) is the Thinking switch, the rest are Effort
     val model = models.firstOrNull { it.id == selectedModel }
     val variants = variantsByModel[selectedModel].orEmpty()
     val canTurnOff = "none" in variants
     val levels = variants.filter { it != "none" }
     val thinkingOff = variant == "none"
-    // 4dp like the Claude and Antigravity rows: the input area keeps its height when switching agents
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-        notice?.let {
-            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(11.dp), strokeWidth = 1.5.dp, color = OpenCodeAccent)
-                Spacer(Modifier.width(6.dp))
-                Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            val name = agents.firstOrNull { it.id == agent }?.name ?: agent
-            ControlChip(
-                text = name.replaceFirstChar { it.uppercase() },
-                icon = openCodeAgentIcon(agent),
-                color = OpenCodeAccent,
-                highlighted = agent == "plan",
-                onClick = { agentSheet = true }
-            )
-            ControlChip(
-                text = openCodeModeLabel(mode),
-                icon = openCodeModeIcon(mode),
-                highlighted = mode == OpenCodePreferences.MODE_AUTO,
-                color = if (mode == OpenCodePreferences.MODE_AUTO) openCodeModeColor(mode) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                onClick = { modeSheet = true }
-            )
-            if (levels.isNotEmpty()) {
-                val level = variant?.takeIf { it != "none" }
-                ControlChip(
-                    text = "Effort · ${ai.antigem.ui.claude.effortLabel(level)}",
-                    icon = Icons.Outlined.Speed,
-                    color = if (level != null) OpenCodeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                    highlighted = level != null,
-                    onClick = { effortSheet = true }
-                )
-            }
-            if (variants.isNotEmpty() || model?.supportsThinking == true) {
-                ControlChip(
-                    text = if (thinkingOff) L.opencode.chatUi.noThinking else L.common.thinking,
-                    icon = Icons.Outlined.Lightbulb,
-                    color = if (thinkingOff) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f) else OpenCodeAccent,
-                    highlighted = !thinkingOff,
-                    onClick = {
-                        when {
-                            // back on: the model's default level
-                            thinkingOff -> backend.setVariant(null)
-                            canTurnOff -> backend.setVariant("none")
-                            else -> android.widget.Toast.makeText(
-                                androidContext,
-                                L.opencode.chatUi.valueAlwaysThinksItCantBe(model?.displayName ?: L.opencode.chatUi.thisModel),
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                )
-            }
-            ai.antigem.ui.chat.PromptsChip()
-        }
-    }
-    if (effortSheet) {
-        ai.antigem.ui.claude.ClaudeEffortSheet(
-            levels = levels,
-            current = variant?.takeIf { it != "none" },
-            onSelect = { backend.setVariant(it) },
-            onDismiss = { effortSheet = false },
-            agent = AgentKind.OPENCODE,
-            color = OpenCodeAccent,
-            detail = L.opencode.chatUi.howHardValueThinksOnEach(model?.displayName ?: L.opencode.chatUi.theModel)
+    val name = (agents.firstOrNull { it.id == agent }?.name ?: agent).replaceFirstChar { it.uppercase() }
+    val auto = mode == OpenCodePreferences.MODE_AUTO
+    AgentControlMenu(
+        AgentKind.OPENCODE,
+        indicator = when {
+            auto -> openCodeModeColor(mode)
+            agent == "plan" || thinkingOff -> OpenCodeAccent
+            else -> null
+        },
+        status = "$name, ${openCodeModeLabel(mode)}"
+    ) {
+        val modes = agents.map { it.id }.ifEmpty { listOf("build", "plan") }
+        Choice(
+            L.dsh.chatUi.mode, openCodeAgentIcon(agent), name, OpenCodeAccent,
+            options = modes, selected = agent,
+            label = { id -> (agents.firstOrNull { it.id == id }?.name ?: id).replaceFirstChar { it.uppercase() } },
+            select = backend::selectAgent
         )
-    }
-    if (agentSheet) {
-        val list = agents.ifEmpty {
-            listOf(
-                ai.antigem.data.agent.opencode.OpenCodeAgent("build", "build", ""),
-                ai.antigem.data.agent.opencode.OpenCodeAgent("plan", "plan", "")
+        Choice(
+            L.common.permissions, openCodeModeIcon(mode), openCodeModeLabel(mode), openCodeModeColor(mode),
+            options = listOf(OpenCodePreferences.MODE_ASK, OpenCodePreferences.MODE_AUTO, OpenCodePreferences.MODE_DEFAULT),
+            selected = mode, label = ::openCodeModeLabel, select = backend::setPermissionMode
+        )
+        val binary = canTurnOff && levels.size == 1
+        if (levels.isNotEmpty() && !binary) {
+            val level = variant?.takeIf { it != "none" }
+            Choice(
+                L.claude.chatControls.effort, Icons.Outlined.Speed, ai.antigem.ui.claude.effortLabel(level), OpenCodeAccent,
+                options = listOf<String?>(null) + levels, selected = level,
+                label = { ai.antigem.ui.claude.effortLabel(it) }, select = { backend.setVariant(it) }
             )
         }
-        ai.antigem.ui.claude.ClaudePickerSheet(L.opencode.chatUi.agent, L.opencode.chatUi.whoWorksOnThisChat, { agentSheet = false }, agent = AgentKind.OPENCODE) {
-            list.forEach { a ->
-                ai.antigem.ui.claude.PickerOption(
-                    title = a.name.replaceFirstChar { it.uppercase() },
-                    description = openCodeAgentDescription(a),
-                    color = if (a.id == "plan") ai.antigem.theme.AppColors.accentTeal else OpenCodeAccent,
-                    selected = a.id == agent,
-                    icon = openCodeAgentIcon(a.id),
-                    onClick = { backend.selectAgent(a.id); agentSheet = false }
-                )
+        if (canTurnOff || thinkingOff) {
+            Toggle(L.common.thinking, Icons.Outlined.Lightbulb, !thinkingOff) { enabled ->
+                backend.setVariant(if (!enabled) "none" else if (binary) levels.single() else null)
             }
-            SheetNote(L.opencode.chatUi.switchingAppliesToTheNextMessage)
-        }
-    }
-    if (modeSheet) {
-        ai.antigem.ui.claude.ClaudePickerSheet(L.common.approvals, L.opencode.chatUi.whatOpencodeAsksBeforeDoing, { modeSheet = false }, agent = AgentKind.OPENCODE) {
-            listOf(OpenCodePreferences.MODE_ASK, OpenCodePreferences.MODE_AUTO, OpenCodePreferences.MODE_DEFAULT).forEach { m ->
-                ai.antigem.ui.claude.PickerOption(
-                    title = openCodeModeLabel(m),
-                    description = openCodeModeDescription(m),
-                    color = openCodeModeColor(m),
-                    selected = m == mode,
-                    icon = openCodeModeIcon(m),
-                    onClick = { backend.setPermissionMode(m); modeSheet = false }
-                )
+        } else if (variants.isNotEmpty() || model?.supportsThinking == true) {
+            // This model always reasons. Keep the existing explanation available.
+            Action(L.common.thinking, Icons.Outlined.Lightbulb, L.common.on, OpenCodeAccent) {
+                android.widget.Toast.makeText(
+                    androidContext,
+                    L.opencode.chatUi.valueAlwaysThinksItCantBe(model?.displayName ?: L.opencode.chatUi.thisModel),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
             }
-            SheetNote(L.opencode.chatUi.appliesToThisChatRightAway)
         }
+        Action(L.common.browser, Icons.Outlined.Language) { browserDialog = true }
     }
-}
-
-@Composable
-private fun SheetNote(text: String) {
-    Row(Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Top) {
-        androidx.compose.material3.Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(text, fontSize = 11.5.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-    }
+    if (browserDialog) OpenCodeBrowserDialog(backend) { browserDialog = false }
 }

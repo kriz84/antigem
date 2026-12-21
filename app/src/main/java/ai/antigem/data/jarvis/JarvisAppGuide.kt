@@ -1,5 +1,8 @@
 package ai.antigem.data.jarvis
 
+import ai.antigem.i18n.L
+import ai.antigem.ui.settings.chain
+
 /**
  * What Jarvis knows about using AntiGem ("how do I add an MCP server", "where is the theme"), so it can guide the user by
  * voice. The settings pages come from the app's own list, so their names are always the real ones.
@@ -9,11 +12,12 @@ object JarvisAppGuide {
     class Entry(val topic: String, val keywords: List<String>, val text: String)
 
     private fun settingsPages(): String = runCatching {
-        ai.antigem.ui.settings.SettingsSection.values()
-            .filter { it != ai.antigem.ui.settings.SettingsSection.MAIN && it != ai.antigem.ui.settings.SettingsSection.CLAUDE_PAGE &&
-                it != ai.antigem.ui.settings.SettingsSection.TERMUX_ONLY &&
-                (it != ai.antigem.ui.settings.SettingsSection.DONATE || ai.antigem.ui.donate.Donate.enabled) }
-            .joinToString("\n") { "- ${it.title} (jarvis_open_settings section=${it.name.lowercase()}): ${it.subtitle}" }
+        ai.antigem.ui.settings.navigation.jarvisSettingsPages()
+            .filter { it != ai.antigem.ui.settings.SettingsSection.MAIN }
+            .joinToString("\n") { page ->
+                val path = page.chain().map { it.title }.reduce { a, b -> L.settings.home.path(a, b) }
+                L.settings.targets.pageLine(path, page.name.lowercase(), page.subtitle)
+            }
     }.getOrDefault("")
 
     private val entries: List<Entry> by lazy {
@@ -24,7 +28,7 @@ It also has a Linux terminal, a code editor (IDE) with Git, an in-app browser, n
 plugins. Screens: chat, ide, terminal, browser, notes (jarvis_open_screen). Settings: open the chat list (the side drawer of the
 chat screen) and tap Settings at its bottom left, or ask Jarvis to open a settings page (jarvis_open_settings).
 """.trim()),
-            Entry("settings", listOf("settings", "where", "find", "page", "menu", "option", "configure"), "Settings pages:\n" + settingsPages()),
+            Entry("settings", listOf("settings", "where", "find", "page", "menu", "option", "configure"), ""),
             Entry("agents", listOf("agent", "antigravity", "claude", "both", "turn on", "enable", "switch agent", "new chat agent"), """
 Settings → Agents turns Antigravity, Claude Code or both on. A turned-off agent does not run and its chats are hidden.
 Which agent new chats use is the new_chat_agent setting (also the agent chip on a new chat). Each chat keeps its own agent.
@@ -46,7 +50,7 @@ MCP servers give the agents tools. Antigravity: Settings → Antigravity → MCP
 one-tap presets for the built-in servers: Browser (open pages, click, type, read, screenshots), Terminal (sessions, commands,
 output), Android (see and control the phone; must be allowed in Settings → Android Automation), Notes & To-dos, Custom Plugin,
 Plugin Developer, Mini App Developer (build, test and sign mini apps), Theme, Stitch, and Jarvis (this voice control). The Jarvis server must be added to the agent that runs Jarvis:
-Settings → Jarvis → Setup has a one-tap Add button.
+Settings → Jarvis → Setup for this agent has a one-tap Add button.
 """.trim()),
             Entry("plugins", listOf("plugin", "extension", "skill", "install plugin", "/plu"), """
 Custom AntiGem plugins (Settings → Custom AntiGem Plugins) add MCP tools and skills. Install from a ZIP or a GitHub repository;
@@ -64,13 +68,22 @@ active project is where new chats work. Git: clone, status, diffs, commit, pull 
 Jarvis can open projects and files (jarvis_ide_open_project, jarvis_ide_open_file) and search code (jarvis_ide_search_code).
 """.trim()),
             Entry("github", listOf("github", "gh", "repo", "repository", "repositories", "clone", "push", "pull", "commit", "private repo", "new repo", "git login", "git credentials"), """
-Settings → GitHub (Native system) installs the GitHub CLI (gh) with pkg and signs in with the browser (a one-time code) or a
-token. After sign-in git uses that login for github.com by itself (gh auth setup-git) and gets a commit identity from the
-profile, so clone, pull, commit and push work in the terminal, the IDE and agent commands, private repositories too. The page
-shows the account and its repositories (tap one to clone and open it). In server mode it is the server's gh and git; gh must
-be installed there by the user. Jarvis: jarvis_github_status, jarvis_github_list_repos, jarvis_github_clone (clones and makes it
-the active project), jarvis_github_create_repo (new private/public repository, optionally linked to a project and pushed);
-commits and later pushes are plain git commands.
+Settings → Connections → GitHub installs the GitHub CLI (gh) with pkg in Termux (in Ubuntu chroot and server mode the user
+installs gh themselves) and signs in with the browser (a one-time code) or a token. After sign-in git uses that login for
+github.com by itself (gh auth setup-git) and gets a commit identity from the profile, so clone, pull, commit and push work in
+the terminal, the IDE and agent commands, private repositories too. The page shows the account and its repositories (tap one to
+clone and open it). Jarvis: jarvis_github_status, jarvis_github_list_repos, jarvis_github_clone (clones and makes it the active
+project), jarvis_github_create_repo (new private/public repository, optionally linked to a project and pushed); commits and
+later pushes are plain git commands.
+""".trim()),
+            Entry("gitlab", listOf("gitlab", "glab", "self-hosted", "repo", "repository", "repositories", "project", "clone", "push", "pull", "commit", "private repo", "new repo", "git login", "git credentials"), """
+Settings → Connections → GitLab installs the GitLab CLI (glab-cli) with pkg in Termux (in Ubuntu chroot and server mode the user
+installs glab themselves) and signs in to gitlab.com or a self-hosted GitLab host with the browser (OAuth device code) or a
+personal access token. After sign-in git uses glab's credential helper and gets a commit identity from the profile, so clone,
+pull, commit and push work in the terminal, the IDE, the Clone Repository dialog and agent commands, private projects too. The
+page shows the account and its projects (tap one to clone and open it). Jarvis: jarvis_gitlab_status, jarvis_gitlab_list_repos,
+jarvis_gitlab_clone (clones and makes it the active project), jarvis_gitlab_create_repo (new private/public project, optionally
+linked to a project and pushed); commits and later pushes are plain git commands.
 """.trim()),
             Entry("browser", listOf("browser", "web", "page", "url", "devtools", "eruda", "desktop mode"), """
 The in-app browser previews local dev servers and web apps; desktop and mobile modes and Eruda DevTools are built in.
@@ -81,15 +94,12 @@ Notes and to-do lists are on the notes screen and in the floating bubble. Agents
 (add the Notes preset in MCP settings).
 """.trim()),
             Entry("appearance", listOf("theme", "dark", "light", "font", "size", "appearance", "look", "bubble", "switcher", "floating"), """
-Settings → Themes: the mode (Light, Dark or Auto), and a gallery to pick one light theme and one dark theme (light:
-Porcelain (default), Lavender, Sky (these three recommended), Sakura, Mint, Linen, Paper, Solarized Light; dark: Discord (default),
-Obsidian, Midnight Aurora (these three recommended), Graphite, Midnight, High Contrast, Amber Night (AntiGem's original dark look), Mocha, Neon City,
-Aurora, Nord, Dracula, Velvet, Deep Ocean, Ember, Forest, Sunset, Solarized Dark, plus custom ones; the chat, the IDE editor, the terminal and the code blocks all follow it). Settings → Appearance: chat font size, Group Agent Steps (on by default: runs of thinking and tool calls fold into one
+Settings → Themes lets you select System, Light or Dark. Turn on Monet to pick a palette, accent and pure black in dark mode.
+Settings → Appearance includes app and chat font size, Group Agent Steps (on by default: runs of thinking and tool calls fold into one
 progress pill once a run has "Fold after" steps, 2+ by default, 1+ = every run; off: every step is a tile), message stats (token/cache/time under replies) on or off, the chat header icons, the floating switcher (always on: its layout, items and their order) and the separate terminal app icon.
 "Vibrate when a chat finishes" is in Settings → Agents. Grouping the chat list by project is the folder icon at the top of the
 chat list sidebar (next to Search).
-Jarvis switches with jarvis_set_setting key=theme (or theme_mode) when the user allowed app settings. New themes are made by any chat
-with the Theme MCP (Theme preset in Settings → Antigravity → MCP Servers or Claude Code → MCP): "create a neon cyberpunk dark theme".
+When app settings are allowed, use jarvis_set_setting with theme_mode for SYSTEM, LIGHT or DARK.
 """.trim()),
             Entry("backups", listOf("backup", "restore", "rootfs", "uninstall", "clear data", "update", "apk"), """
 Settings → Backups & Restore backs up and restores the Linux rootfs (saved in a folder the user picks), projects and the chats
@@ -107,7 +117,7 @@ tile "Jarvis", a headset / Bluetooth button (one press talks or sends, two press
 Long-press the orb for the Jarvis panel (tasks, conversation, typing, quick switches).
 Sending: by default nothing is sent while you pause to think; end with a send phrase ("send it", "send kar do", "bhej do") or tap
 Send / press the headset button. A cancel phrase ("scratch that", "never mind", "rehne do") throws the message away. Both phrase
-lists are editable in Settings → Jarvis → Listening & sending (the phrase lists open with Edit), where "Send automatically when I pause" can also be switched on.
+lists are editable in Settings → Jarvis → Listening & sending → When to send (open the phrase lists with Edit), where "Send automatically when I pause" can also be switched on.
 After Jarvis speaks it listens for a reply when it expects one (or always / never); with no word at all for a few seconds the
 mic closes. Settings → Jarvis → Personality & you: whom Jarvis speaks as (female, male, neutral: matters in Hindi and similar
 languages) and notes about you (what to call you, language, context), sent with the first message of every Jarvis chat.
@@ -120,26 +130,29 @@ approval or asks a question, and can pass your answer or a new direction on. Ask
 run the tests", "stop the build". The tasks are listed in the Jarvis panel (long-press the orb) with open and stop buttons.
 """.trim()),
             Entry("troubleshooting", listOf("not working", "problem", "error", "broken", "fix", "cannot", "can't", "offline", "doesn't", "mic", "microphone"), """
-Jarvis can't control the app: the Jarvis MCP server is not added to the agent running Jarvis (Settings → Jarvis → Setup → Add).
-Jarvis doesn't hear: allow the microphone (Setup), or switch Voice input to "This device". Jarvis is silent: check the voice in
+Jarvis can't control the app: the Jarvis MCP server is not added to the agent running Jarvis (Settings → Jarvis → Setup for this agent → Add).
+Jarvis doesn't hear: allow the microphone (Setup), or choose "This device" under Listening & sending → Recognition. Jarvis is silent: check the voice in
 Voice output (Test voice) and that quiet mode is off. Wake phrase doesn't work: hands-free must be on, Trigger set to Wake phrase.
 Chats don't answer: jarvis_get_health shows the bridge, the hub and Claude Code; restart the server from Settings → Servers.
 """.trim())
         )
     }
 
+    private fun current(entry: Entry) = if (entry.topic != "settings") entry else
+        Entry(entry.topic, entry.keywords, L.settings.targets.pageList + "\n" + settingsPages())
+
     fun topics(): List<String> = entries.map { it.topic }
 
     /** The entries that best match [query] (a topic name or words), best first. */
     fun lookup(query: String, max: Int = 3): List<Entry> {
         val q = query.lowercase().trim()
-        entries.firstOrNull { it.topic == q }?.let { return listOf(it) }
+        entries.firstOrNull { it.topic == q }?.let { return listOf(current(it)) }
         val words = Regex("[a-z0-9.-]+").findAll(q).map { it.value }.filter { it.length > 2 }.toSet()
         return entries.map { e ->
             var score = 0
             e.keywords.forEach { k -> if (q.contains(k)) score += 3 + k.length / 4 else if (k.split(' ').any { it in words }) score += 1 }
             if (e.topic in words) score += 4
             e to score
-        }.filter { it.second > 0 }.sortedByDescending { it.second }.take(max).map { it.first }
+        }.filter { it.second > 0 }.sortedByDescending { it.second }.take(max).map { current(it.first) }
     }
 }

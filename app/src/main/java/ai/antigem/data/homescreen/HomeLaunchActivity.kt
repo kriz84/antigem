@@ -1,5 +1,6 @@
 package ai.antigem.data.homescreen
 
+import ai.antigem.redirectToAlphaPreview
 import ai.antigem.SafeActivity
 import android.content.Intent
 import android.os.Bundle
@@ -27,6 +28,7 @@ class HomeLaunchActivity : SafeActivity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (redirectToAlphaPreview()) return
         overridePendingTransition(0, 0)
         runCatching { open(intent) }.onFailure { Log.w(TAG, "open: ${it.message}", it) }
         finish()

@@ -1,10 +1,12 @@
 package ai.antigem.data.remote
 
+import android.content.Context
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.core.AgyCsrfManager
 import ai.antigem.data.remote.dto.AgyStreamFrameDto
 import ai.antigem.data.remote.services.*
 import ai.antigem.domain.chat.TrajectoryParser
+import ai.antigem.domain.chat.extractAttachedFiles
 import ai.antigem.domain.model.AiModel
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.Conversation
@@ -100,7 +102,8 @@ class AgyHubClient {
         val upgradeSubscriptionText: String = "",
         val profilePictureUrl: String? = null,
         val grantedScopes: List<String> = emptyList(),
-        val isOffline: Boolean = false
+        val isOffline: Boolean = false,
+        val geminiKey: Boolean = false
     )
 
     suspend fun login(hubUrl: String = AuthPreferences.currentHubUrl): Result<exa.language_server_pb.AuthResult?> =
@@ -384,14 +387,14 @@ class AgyHubClient {
         TrajectoryParser.findLastUserStepIndex(steps)
 
     fun parseStepsToChatMessages(stepsJson: String, conversationId: String): List<ChatMessage> =
-        TrajectoryParser.parseStepsToChatMessages(stepsJson, conversationId)
+        TrajectoryParser.parseStepsToChatMessages(stepsJson, conversationId, ::extractAttachedFiles)
 
     fun parseStepsArrayToChatMessages(
         steps: JSONArray,
         conversationId: String,
         cascadeStatus: String = ""
     ): List<ChatMessage> =
-        TrajectoryParser.parseStepsArrayToChatMessages(steps, conversationId, cascadeStatus)
+        TrajectoryParser.parseStepsArrayToChatMessages(steps, conversationId, cascadeStatus, ::extractAttachedFiles)
 
     fun extractToolCallFromStep(
         step: JSONObject,
@@ -459,9 +462,10 @@ class AgyHubClient {
 
     suspend fun installCascadePlugin(
         plugin: ai.antigem.data.remote.dto.AvailableCascadePluginDto,
+        context: Context,
         hubUrl: String = AuthPreferences.currentHubUrl
     ): Result<Unit> =
-        pluginService.installCascadePlugin(plugin, hubUrl)
+        pluginService.installCascadePlugin(plugin, context, hubUrl)
 
     suspend fun getBuildWithGooglePlugins(
         hubUrl: String = AuthPreferences.currentHubUrl

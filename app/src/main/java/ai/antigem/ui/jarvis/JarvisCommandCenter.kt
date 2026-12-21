@@ -382,10 +382,10 @@ fun JarvisEventCard(raw: String, onOpenChat: (String) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(Cyan.copy(alpha = 0.05f))
-            .border(1.dp, Cyan.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
+            .border(.5.dp, Cyan.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
             .semantics { if (hasDetails) stateDescription = if (open) L.components.a11y.expanded else L.components.a11y.collapsed }
             .clickable(enabled = hasDetails, role = if (hasDetails) Role.Button else null) { open = !open }
             .padding(horizontal = 12.dp, vertical = 9.dp)

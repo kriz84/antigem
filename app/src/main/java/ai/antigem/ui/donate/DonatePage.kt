@@ -1,232 +1,153 @@
 package ai.antigem.ui.donate
 
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsRow
+import ai.antigem.ui.settings.SettingsRowItem
 import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.components.*
+import ai.antigem.ui.settings.connections.ConnectionColumn
+import ai.antigem.ui.settings.home.homeAccents
 import ai.antigem.ui.settings.search.SearchableSetting
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import ai.antigem.ui.settings.search.searchableSetting
+import ai.antigem.ui.settings.setupForeground
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.sin
 
-/** Settings → Donate: a big warm card, the ways to donate, and the free ways to help. */
 @Composable
-internal fun DonatePage(cardBg: Color, cardBorder: BorderStroke) {
+internal fun DonatePage() {
+    if (!Donate.enabled) return
     val context = LocalContext.current
-    val P = L.donate.page
+    val p = L.donate.page
+    val accents = homeAccents()
+    val fill = settingsCardColor()
+    ConnectionColumn {
+        SettingsCardRow { DonationHero() }
+        Column {
+            SearchableSetting(SettingsSection.DONATE, L.donate.page.freeWays) {
+                SettingsGroupLabel(p.freeWays)
+            }
+            SearchableSetting(SettingsSection.DONATE, L.donate.page.tellFriend,
+                hint = L.donate.page.tellFriendText, keywords = "share recommend") {
+                SettingsRow(SettingsRowItem(Icons.Outlined.Share, accents[0], p.tellFriend) {
+                    Donate.shareApp(context)
+                }, 0, 3, fill)
+            }
+            SearchableSetting(SettingsSection.DONATE, L.donate.page.reportBug,
+                hint = L.donate.page.reportBugText, keywords = "issue github problem") {
+                SettingsRow(SettingsRowItem(Icons.Outlined.BugReport, accents[3], p.reportBug) {
+                    Donate.open(context, Donate.ISSUES_URL)
+                }, 1, 3, fill)
+            }
+            SearchableSetting(SettingsSection.DONATE, L.donate.page.madeWithHelp,
+                hint = L.donate.page.madeWithHelpText, keywords = "contributors credits thanks github") {
+                SettingsRow(SettingsRowItem(Icons.Outlined.Groups, accents[4], p.madeWithHelp) {
+                    Donate.open(context, Donate.CONTRIBUTORS_URL)
+                }, 2, 3, fill)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DonationHero() {
+    val context = LocalContext.current
+    var visible by remember { mutableStateOf(false) }
+    val motion = visible && setupForeground() && motionOn()
+    val phase = if (motion) {
+        rememberInfiniteTransition(label = "donation").animateFloat(
+            0f, 1f, infiniteRepeatable(tween(7200, easing = LinearEasing)), label = "hearts and border"
+        )
+    } else null
+    val colors = remember { listOf(DonatePink, DonateOrange, DonateViolet, DonatePink) }
     Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        SearchableSetting(SettingsSection.DONATE, L.donate.page.heroTitle, keywords = "donate sponsor support momo money tip buymemomo") {
-            HeroCard(cardBg) { Donate.open(context, Donate.links.first().url) }
-        }
-
-        SectionLabel(P.whereToDonate)
-        Donate.links.forEach { link ->
-            OptionRow(link.emoji, link.name(), link.note, cardBg, cardBorder) { Donate.open(context, link.url) }
-        }
-        OptionRow("✨", P.moreWays, P.moreWaysText, cardBg, cardBorder, onClick = null)
-
-        SectionLabel(P.freeWays)
-        SearchableSetting(SettingsSection.DONATE, L.donate.page.tellFriend, hint = L.donate.page.tellFriendText, keywords = "share recommend") {
-            OptionRow("📣", P.tellFriend, P.tellFriendText, cardBg, cardBorder) { Donate.shareApp(context) }
-        }
-        SearchableSetting(SettingsSection.DONATE, L.donate.page.reportBug, hint = L.donate.page.reportBugText, keywords = "issue github problem") {
-            OptionRow("🐞", P.reportBug, P.reportBugText, cardBg, cardBorder) { Donate.open(context, Donate.ISSUES_URL) }
-        }
-        SearchableSetting(SettingsSection.DONATE, L.donate.page.madeWithHelp, hint = L.donate.page.madeWithHelpText, keywords = "contributors credits thanks github") {
-            OptionRow("💛", P.madeWithHelp, P.madeWithHelpText, cardBg, cardBorder) { Donate.open(context, Donate.CONTRIBUTORS_URL) }
-        }
-    }
-}
-
-/** The top card: a slowly flowing warm border, hearts floating up, a steaming momo, the note and the big button. */
-@Composable
-private fun HeroCard(cardBg: Color, onDonate: () -> Unit) {
-    val motion = motionOn()
-    val transition = rememberInfiniteTransition(label = "donateHero")
-    val flow = transition.animateFloat(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "border")
-    val float = transition.animateFloat(0f, 1f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "hearts")
-    var burst by remember { mutableIntStateOf(0) }
-    val borderColors = remember { listOf(DonatePink, DonateOrange, DonateViolet, DonatePink) }
-    Box(
-        Modifier
-            .fillMaxWidth()
+        Modifier.fillMaxWidth().onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }
             .drawBehind {
-                val shift = if (motion) flow.value * size.width * 2f else 0f
+                val shift = (phase?.value ?: 0f) * size.width
                 drawRoundRect(
-                    brush = Brush.linearGradient(
-                        borderColors, start = Offset(shift, 0f), end = Offset(shift + size.width, size.height),
-                        tileMode = TileMode.Mirror
-                    ),
-                    cornerRadius = CornerRadius(22.dp.toPx())
+                    brush = Brush.horizontalGradient(colors, shift, shift + size.width, TileMode.Repeated),
+                    cornerRadius = CornerRadius(SettingsCorner.toPx()), style = Stroke(4.dp.toPx())
                 )
-            }
-            .padding(2.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(cardBg)
+            }.padding(horizontal = 20.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (motion) FloatingHearts({ float.value }, Modifier.matchParentSize())
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            SteamingMomo(64.dp)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                L.donate.page.heroTitle, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                L.donate.page.heroText, fontSize = 13.5.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(16.dp))
-            GradientButton(L.donate.ask.buyMomo) {
-                burst++
-                onDonate()
-            }
-        }
-        EmojiBurst(burst, "🥟", Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp))
-    }
-}
-
-/** Seven small hearts drifting up the card, each at its own pace; drawn without recomposing. */
-@Composable
-private fun FloatingHearts(time: () -> Float, modifier: Modifier) {
-    val hearts = remember {
-        List(7) { i ->
-            // x (share of the width), speed, offset, size, colour
-            floatArrayOf(0.08f + (i * 0.13f) % 0.84f, 0.8f + (i % 3) * 0.25f, i / 7f, 10f + (i % 3) * 3f, (i % 3).toFloat())
-        }
-    }
-    val colors = listOf(DonatePink, DonateOrange, DonateViolet)
-    BoxWithConstraints(modifier) {
-        val width = constraints.maxWidth.toFloat()
-        val height = constraints.maxHeight.toFloat()
-        hearts.forEach { h ->
-            Icon(
-                Icons.Filled.Favorite, null, tint = colors[h[4].toInt()],
-                modifier = Modifier.size(h[3].dp).graphicsLayer {
-                    val p = (time() * h[1] + h[2]) % 1f
-                    translationX = h[0] * width + kotlin.math.sin(p * 6.28f) * 8f
-                    translationY = height - p * (height + 40f)
-                    alpha = 0.55f * kotlin.math.sin(p * 3.14f)
-                }
-            )
-        }
-    }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp)
-    )
-}
-
-/** One way to donate or help. [onClick] null: a dashed "more coming" placeholder. */
-@Composable
-private fun OptionRow(
-    emoji: String,
-    title: String,
-    note: String,
-    cardBg: Color,
-    cardBorder: BorderStroke,
-    onClick: (() -> Unit)?
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(16.dp)
-    val dashColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.pressBounce(interaction) else Modifier.graphicsLayer { alpha = 0.6f })
-            .clip(shape)
-            .background(cardBg)
-            .then(
-                if (onClick != null) Modifier.border(cardBorder, shape).clickable(interactionSource = interaction, indication = null, onClick = onClick)
-                else Modifier.drawBehind {
-                    drawRoundRect(
-                        dashColor, cornerRadius = CornerRadius(16.dp.toPx()),
-                        style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 9f)))
-                    )
-                }
-            )
-            .padding(13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.linearGradient(listOf(DonatePink.copy(alpha = 0.18f), DonateViolet.copy(alpha = 0.18f)))),
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().height(104.dp).clearAndSetSemantics {}.drawBehind {
+                val radius = size.height * .85f
+                drawCircle(Brush.radialGradient(listOf(DonateOrange.copy(alpha = .24f),
+                    DonatePink.copy(alpha = 0f)), center, radius), radius)
+            },
             contentAlignment = Alignment.Center
         ) {
-            Text(emoji, fontSize = 21.sp)
+            val width = constraints.maxWidth.toFloat()
+            val height = constraints.maxHeight.toFloat()
+            // Keep the hearts in the illustration, clear of the text and button.
+            repeat(6) { i ->
+                Icon(Icons.Filled.Favorite, null, tint = colors[i % 3],
+                    modifier = Modifier.size((10 + i % 3 * 3).dp).graphicsLayer {
+                        val p = ((phase?.value ?: 0f) * (1 + i % 2) + (i + .5f) / 6f) % 1f
+                        val side = if (i < 3) -1f else 1f
+                        translationX = side * width * (.21f + i % 3 * .1f) + sin(p * 6.28f) * 6.dp.toPx()
+                        translationY = (.5f - p) * height
+                        rotationZ = side * 15f
+                        alpha = .72f * sin(p * 3.14f)
+                    })
+            }
+            SteamingMomo(64.dp, motion = motion)
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Text(note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (onClick != null) {
-            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(L.donate.page.heroTitle, Modifier.searchableSetting(SettingsSection.DONATE, L.donate.page.heroTitle,
+            keywords = "donate sponsor support momo money tip buymemomo"), fontSize = 21.sp, lineHeight = 27.sp,
+            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(L.donate.page.heroText, Modifier.padding(top = 8.dp, bottom = 16.dp), fontSize = 13.5.sp,
+            lineHeight = 20.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Donate.links.forEachIndexed { index, link ->
+            val interaction = remember { MutableInteractionSource() }
+            var burst by remember(motion) { mutableIntStateOf(0) }
+            Box(contentAlignment = Alignment.Center) {
+                val target = if (index == 0) Modifier.searchableSetting(SettingsSection.DONATE, L.donate.page.buyMeAMomo)
+                    else Modifier
+                Button(
+                    onClick = {
+                        if (motion) burst++
+                        Donate.open(context, link.url)
+                    },
+                    interactionSource = interaction,
+                    modifier = target.fillMaxWidth().heightIn(min = 50.dp)
+                        .then(if (motion) Modifier.pressBounce(interaction) else Modifier)
+                ) {
+                    Icon(Icons.Filled.Favorite, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(link.name(), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                }
+                if (burst > 0) EmojiBurst(burst, link.emoji, Modifier.clearAndSetSemantics {})
+            }
+            Text(link.note, Modifier.padding(top = 6.dp), fontSize = 12.sp, lineHeight = 16.sp,
+                textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

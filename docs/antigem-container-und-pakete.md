@@ -1,6 +1,8 @@
 # Mehrere Linux-Container und Pakete in AntiGem
 
-21.12.2026 · `standalone-dev` auf Basis von 2.0.9 Final · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
+21.12.2026 · `main-dev` auf Basis von V3 Beta 1 · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
+
+- [Umstieg auf V3 und neue Branches](antigem-v3-migration.md)
 
 **Dein vorhandenes Ubuntu bleibt erhalten.** Unter **Where agents run → Droidspaces-Engine** hat jeder Gast eine eigene Zeile. Der Name ist entscheidend, denn zwei Instanzen derselben Ubuntu-Version können gleichzeitig laufen. Die App benötigt die separate Droidspaces-APK nicht.
 
@@ -239,7 +241,7 @@ Im Terminal auf das Sitzungssymbol neben dem Blitz tippen und **Manage workspace
 
 ### Ein Fenster im anderen Ubuntu öffnen
 
-Auf `standalone-dev` im Terminal neben dem Blitz auf das Sitzungssymbol tippen. Dieselben Ziele stehen in der Seitenleiste. **Der Stern markiert die Arbeitsumgebung.** Das normale Plus in der Seitenleiste öffnet das Standardterminal. Bei aktivem Gast ist das eine weitere Shell im Gast.
+Auf `main-dev` im Terminal neben dem Blitz auf das Sitzungssymbol tippen. Dieselben Ziele stehen in der Seitenleiste. **Der Stern markiert die Arbeitsumgebung.** Das normale Plus in der Seitenleiste öffnet das Standardterminal. Bei aktivem Gast ist das eine weitere Shell im Gast.
 
 | Was möchtest du tun? | So geht es |
 | --- | --- |

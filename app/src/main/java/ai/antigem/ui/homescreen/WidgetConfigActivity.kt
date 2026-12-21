@@ -1,5 +1,6 @@
 package ai.antigem.ui.homescreen
 
+import ai.antigem.redirectToAlphaPreview
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
@@ -87,6 +88,7 @@ class WidgetConfigActivity : SafeComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (redirectToAlphaPreview()) return
         setResult(RESULT_CANCELED)
         widgetId = intent?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             ?: AppWidgetManager.INVALID_APPWIDGET_ID

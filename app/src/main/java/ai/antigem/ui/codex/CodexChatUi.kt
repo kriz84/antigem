@@ -1,8 +1,14 @@
 package ai.antigem.ui.codex
 
+import ai.antigem.ui.components.AgentControlMenu
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import ai.antigem.ui.models.ModelPickerPanel
+import ai.antigem.ui.models.ModelResults
+import ai.antigem.ui.models.selectedModelRow
+import ai.antigem.ui.models.NoModelMatches
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,13 +16,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -29,21 +32,17 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -69,10 +68,8 @@ import ai.antigem.data.agent.opencode.o
 import ai.antigem.data.agent.opencode.str
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.ChatMessage
-import ai.antigem.ui.agents.AgentSheetHeader
 import ai.antigem.ui.agents.ApprovalChoice
 import ai.antigem.ui.agents.ApprovalItem
-import ai.antigem.ui.claude.ControlChip
 import ai.antigem.ui.components.CodexAccent
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
@@ -205,96 +202,42 @@ fun codexEffortLabel(effort: String): String = when (effort) {
     else -> effort.replaceFirstChar { it.uppercase() }
 }
 
-/** Codex chat controls above the input: reasoning effort, approval mode, and the retry notice. */
+/** Codex controls for plan mode, reasoning effort and approvals. */
 @Composable
 fun CodexControlsStrip(backend: CodexChatBackend) {
     val efforts by backend.efforts.collectAsState()
     val effort by backend.effort.collectAsState()
     val mode by backend.permissionMode.collectAsState()
-    val notice by backend.notice.collectAsState()
     val plan by backend.planMode.collectAsState()
     val lastPlan by backend.lastPlan.collectAsState()
     val running by backend.isStreaming.collectAsState()
-    var effortSheet by remember { mutableStateOf(false) }
-    var modeSheet by remember { mutableStateOf(false) }
-    // 4dp like the Claude and Antigravity rows: the input area keeps its height when switching agents
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-        notice?.let {
-            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(11.dp), strokeWidth = 1.5.dp, color = CodexAccent)
-                Spacer(Modifier.width(6.dp))
-                Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    AgentControlMenu(
+        AgentKind.CODEX,
+        indicator = when {
+            mode == CodexPreferences.MODE_FULL -> codexModeColor(mode)
+            plan -> ai.antigem.theme.AppColors.accentTeal
+            else -> null
+        },
+        status = if (plan) "${L.codex.chatUi.planMode}, ${codexModeLabel(mode)}" else codexModeLabel(mode)
+    ) {
+        Toggle(L.codex.chatUi.planMode, Icons.Outlined.Lightbulb, plan) { backend.setPlanMode(it) }
+        if (plan && lastPlan != null && !running) {
+            Action(L.codex.chatUi.implementPlan, Icons.Outlined.PlayArrow, tint = ai.antigem.theme.AppColors.success) {
+                backend.implementPlan()
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (plan && lastPlan != null && !running) ControlChip(
-                text = L.codex.chatUi.implementPlan,
-                icon = Icons.Outlined.PlayArrow,
-                color = ai.antigem.theme.AppColors.success,
-                highlighted = true,
-                onClick = { backend.implementPlan() }
-            )
-            ControlChip(
-                text = if (plan) L.codex.chatUi.planMode else L.codex.chatUi.plan,
-                icon = Icons.Outlined.Lightbulb,
-                color = ai.antigem.theme.AppColors.accentTeal,
-                highlighted = plan,
-                onClick = { backend.setPlanMode(!plan) }
-            )
-            if (efforts.isNotEmpty()) ControlChip(
-                text = L.codex.chatUi.reasoningCodexeffortlabel(codexEffortLabel(effort)),
-                icon = Icons.Outlined.Psychology,
-                color = CodexAccent,
-                highlighted = effort == "high" || effort == "xhigh" || effort == "max" || effort == "ultra",
-                onClick = { effortSheet = true }
-            )
-            ControlChip(
-                text = codexModeLabel(mode),
-                icon = codexModeIcon(mode),
-                highlighted = mode == CodexPreferences.MODE_FULL,
-                color = if (mode == CodexPreferences.MODE_FULL) codexModeColor(mode) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                onClick = { modeSheet = true }
-            )
-            ai.antigem.ui.chat.PromptsChip()
-        }
+        Choice(
+            L.common.approvals, codexModeIcon(mode), codexModeLabel(mode), codexModeColor(mode),
+            options = CodexPreferences.MODES, selected = mode, label = ::codexModeLabel,
+            select = { backend.setPermissionMode(it) }
+        )
+        if (efforts.isNotEmpty()) Choice(
+            L.common.reasoning, Icons.Outlined.Psychology, codexEffortLabel(effort), CodexAccent,
+            options = efforts, selected = effort, label = ::codexEffortLabel,
+            off = { it == "none" || it == "off" }, select = { backend.selectEffort(it) }
+        )
     }
-    if (effortSheet) {
-        ai.antigem.ui.claude.ClaudePickerSheet(L.common.reasoning, L.codex.chatUi.howLongCodexThinksBeforeAnswering, { effortSheet = false }, agent = AgentKind.CODEX) {
-            efforts.forEach { e ->
-                ai.antigem.ui.claude.PickerOption(
-                    title = codexEffortLabel(e),
-                    description = when (e) {
-                        "low", "minimal", "none" -> L.codex.chatUi.fastAnswersForSimpleTasks
-                        "medium" -> L.codex.chatUi.balancedTheUsualChoice
-                        "high" -> L.codex.chatUi.thinksLongerOnHardProblemsUses
-                        else -> L.codex.chatUi.longestThinkingUsesTheMostOf
-                    },
-                    color = CodexAccent,
-                    selected = e == effort,
-                    icon = Icons.Outlined.Psychology,
-                    onClick = { backend.selectEffort(e); effortSheet = false }
-                )
-            }
-            SheetNote(L.codex.chatUi.appliesToTheNextMessageAnd)
-        }
-    }
-    // a model of another provider was picked in this chat: asked here (the strip is on screen with every Codex chat)
     CodexProviderSwitchDialog(backend)
-    if (modeSheet) {
-        ai.antigem.ui.claude.ClaudePickerSheet(L.common.approvals, L.codex.chatUi.whatCodexAsksBeforeDoing, { modeSheet = false }, agent = AgentKind.CODEX) {
-            CodexPreferences.MODES.forEach { m ->
-                ai.antigem.ui.claude.PickerOption(
-                    title = codexModeLabel(m),
-                    description = codexModeDescription(m),
-                    color = codexModeColor(m),
-                    selected = m == mode,
-                    icon = codexModeIcon(m),
-                    onClick = { backend.setPermissionMode(m); modeSheet = false }
-                )
-            }
-            SheetNote(L.codex.chatUi.appliesToTheNextMessageOf)
-        }
-    }
 }
 
 /**
@@ -343,15 +286,6 @@ fun CodexProviderSwitchDialog(backend: CodexChatBackend) {
     )
 }
 
-@Composable
-private fun SheetNote(text: String) {
-    Row(Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Top) {
-        Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(text, fontSize = 11.5.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-    }
-}
-
 /** Codex's plan limits as quota meters ("5h ▬▬▭ 72% · 2h 4m"): the primary window, then the secondary one. */
 fun codexQuotaWindows(limits: ai.antigem.data.agent.codex.CodexRateLimits?): List<ai.antigem.domain.model.QuotaWindowUi> =
     listOfNotNull(limits?.primary, limits?.secondary).map { w ->
@@ -375,7 +309,8 @@ fun codexQuotaWindows(limits: ai.antigem.data.agent.codex.CodexRateLimits?): Lis
 /** Codex's model picker: the models the signed-in account can use, under the plan's usage limits. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CodexModelSheet(backend: CodexChatBackend, apiModelsOnly: Boolean, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+fun CodexModelPicker(backend: CodexChatBackend, apiModelsOnly: Boolean, onDismiss: () -> Unit) {
+    val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
     val availableModels by backend.availableModels.collectAsState()
     val models = remember(availableModels, apiModelsOnly) {
         if (apiModelsOnly) availableModels.filter { ai.antigem.data.agent.codex.codexProviderOf(it.id).isNotEmpty() } else availableModels
@@ -387,7 +322,8 @@ fun CodexModelSheet(backend: CodexChatBackend, apiModelsOnly: Boolean, onOpenSet
     val error by backend.modelsError.collectAsState()
     val limits by backend.rateLimits.collectAsState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
+    val search = rememberTextFieldState()
+    val query = search.text.toString()
     // the provider chip last picked ("" = All); a provider that is gone shows All
     var filter by remember { mutableStateOf(backend.prefs.pickerProvider()) }
     LaunchedEffect(Unit) {
@@ -397,90 +333,85 @@ fun CodexModelSheet(backend: CodexChatBackend, apiModelsOnly: Boolean, onOpenSet
     // the plan's limits count every Codex model together: one group, its meters above the list
     val windows = remember(limits) { codexQuotaWindows(limits) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ModelPickerPanel(
+        agent = AgentKind.CODEX, search = search,
+        detail = if (models.isNotEmpty()) L.models.quotaGroupUi.countModels(models.size) else null,
+        refreshing = refreshing,
+        onRefresh = {
+            // the models and the plan limits shown above them
+            backend.refreshModels()
+            scope.launch { backend.refreshRateLimits() }
+        }
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-            AgentSheetHeader(
-                AgentKind.CODEX,
-                title = L.common.selectModel,
-                detail = if (models.isNotEmpty()) "${models.size} models" else null,
-                refreshing = refreshing,
-                onRefresh = {
-                    // the models and the plan limits shown above them
-                    backend.refreshModels()
-                    scope.launch { backend.refreshRateLimits() }
+        // Codex's own models (under the plan's limits) and one group per custom provider ("@provider/model")
+        val own = remember(models) { models.filter { ai.antigem.data.agent.codex.codexProviderOf(it.id).isEmpty() } }
+        val byProvider = remember(models) { models.filter { ai.antigem.data.agent.codex.codexProviderOf(it.id).isNotEmpty() }.groupBy { ai.antigem.data.agent.codex.codexProviderOf(it.id) } }
+        // one chip per group, shown once there are two: a provider's models are a tap away instead of a long scroll
+        val chips = if (byProvider.size + (if (own.isNotEmpty()) 1 else 0) < 2) emptyList() else {
+            listOf(ai.antigem.ui.models.ProviderChip("", L.models.providerFilter.all, models.size)) +
+                (if (own.isNotEmpty()) listOf(ai.antigem.ui.models.ProviderChip(OWN_MODELS, L.codex.providers.chatgpt, own.size, own.any { it.id == selected })) else emptyList()) +
+                byProvider.map { (id, list) -> ai.antigem.ui.models.ProviderChip(id, list.first().baseName.ifBlank { id }, list.size, list.any { it.id == selected }) }
+        }
+        val shownProvider = filter.takeIf { f -> chips.any { it.key == f } }.orEmpty()
+        fun matches(m: ai.antigem.domain.model.AiModel) =
+            query.isBlank() || m.displayName.contains(query, true) || m.id.contains(query, true) || m.description.contains(query, true)
+        val ownShown = if (shownProvider.isEmpty() || shownProvider == OWN_MODELS) own.filter(::matches) else emptyList()
+        val custom = byProvider.filterKeys { shownProvider.isEmpty() || it == shownProvider }
+            .mapValues { (_, list) -> list.filter(::matches) }.filterValues { it.isNotEmpty() }
+        val filters: (@Composable () -> Unit)? = if (chips.isEmpty()) null else ({
+            ai.antigem.ui.models.ProviderFilterRow(chips, shownProvider, CodexAccent) {
+                filter = it
+                backend.prefs.setPickerProvider(it)
+            }
+            Spacer(Modifier.height(8.dp))
+        })
+        val onPickModel: (String) -> Unit = { id ->
+            if (isRunning) {
+                android.widget.Toast.makeText(
+                    context,
+                    L.models.modelSelectorBottom.waitForReply,
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                backend.selectModel(id)
+                confirmChoice()
+                onDismiss()
+            }
+        }
+        val showPlan = !apiModelsOnly && (own.isNotEmpty() || models.isEmpty()) &&
+            (shownProvider.isEmpty() || shownProvider == OWN_MODELS)
+        val usage = if (showPlan) ai.antigem.ui.models.ModelUsage(L.codex.providers.chatgpt, windows) else null
+        val planHeader = if (chips.isNotEmpty() && ownShown.isNotEmpty()) 1 else 0
+        val ownIndex = ownShown.indexOfFirst { it.id == selected }
+        val selectedRow = if (ownIndex >= 0) planHeader + ownIndex else
+            selectedModelRow(custom.values, offset = planHeader + ownShown.size) { it.id == selected }
+        val notice = error != null
+        ModelResults(
+            if (selectedRow >= 0 && notice) selectedRow + 1 else selectedRow,
+            query, shownProvider, filters, usage
+        ) {
+            if (notice) item {
+                error?.let { Text(it, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 6.dp)) }
+            }
+            if (query.isNotBlank() && ownShown.isEmpty() && custom.isEmpty()) item { NoModelMatches() }
+            if (planHeader == 1) {
+                item { ai.antigem.ui.models.QuotaGroupHeader(L.codex.providers.chatgpt, CodexAccent, ownShown.size, emptyList()) }
+            }
+            items(ownShown, key = { it.id }) { m ->
+                CodexModelRow(m, m.id == selected) { onPickModel(m.id) }
+            }
+            custom.forEach { (_, list) ->
+                val providerName = list.first().baseName
+                item(key = "provider:" + ai.antigem.data.agent.codex.codexProviderOf(list.first().id)) {
+                    Text(
+                        L.codex.providers.providerNameCountModels(providerName, list.size),
+                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = CodexAccent,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp, start = 4.dp)
+                    )
                 }
-            )
-            // Codex's own models (under the plan's limits) and one group per custom provider ("@provider/model")
-            val own = remember(models) { models.filter { ai.antigem.data.agent.codex.codexProviderOf(it.id).isEmpty() } }
-            val byProvider = remember(models) { models.filter { ai.antigem.data.agent.codex.codexProviderOf(it.id).isNotEmpty() }.groupBy { ai.antigem.data.agent.codex.codexProviderOf(it.id) } }
-            // one chip per group, shown once there are two: a provider's models are a tap away instead of a long scroll
-            val chips = if (byProvider.size + (if (own.isNotEmpty()) 1 else 0) < 2) emptyList() else {
-                listOf(ai.antigem.ui.models.ProviderChip("", L.models.providerFilter.all, models.size)) +
-                    (if (own.isNotEmpty()) listOf(ai.antigem.ui.models.ProviderChip(OWN_MODELS, L.codex.providers.chatgpt, own.size, own.any { it.id == selected })) else emptyList()) +
-                    byProvider.map { (id, list) -> ai.antigem.ui.models.ProviderChip(id, list.first().baseName.ifBlank { id }, list.size, list.any { it.id == selected }) }
-            }
-            val shownProvider = filter.takeIf { f -> chips.any { it.key == f } }.orEmpty()
-            fun matches(m: ai.antigem.domain.model.AiModel) =
-                query.isBlank() || m.displayName.contains(query, true) || m.id.contains(query, true) || m.description.contains(query, true)
-            val ownShown = if (shownProvider.isEmpty() || shownProvider == OWN_MODELS) own.filter(::matches) else emptyList()
-            val custom = byProvider.filterKeys { shownProvider.isEmpty() || it == shownProvider }
-                .mapValues { (_, list) -> list.filter(::matches) }.filterValues { it.isNotEmpty() }
-            if (windows.isNotEmpty() && ownShown.isNotEmpty()) {
-                ai.antigem.ui.models.QuotaGroupHeader(title = L.codex.chatUi.allModels, accent = CodexAccent, count = own.size, windows = windows)
-            } else Spacer(Modifier.height(10.dp))
-            if (models.size > 8) {
-                androidx.compose.material3.OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text(L.codex.providers.searchModels) },
-                    shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-            if (chips.isNotEmpty()) {
-                ai.antigem.ui.models.ProviderFilterRow(chips, shownProvider, CodexAccent) {
-                    filter = it
-                    backend.prefs.setPickerProvider(it)
+                items(list, key = { it.id }) { m ->
+                    CodexModelRow(m, m.id == selected) { onPickModel(m.id) }
                 }
-                Spacer(Modifier.height(8.dp))
-            }
-            error?.let { Text(it, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 6.dp)) }
-            val onPickModel: (String) -> Unit = { id ->
-                if (isRunning) {
-                    android.widget.Toast.makeText(
-                        context,
-                        "Wait for the reply to finish or stop it to switch models",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                } else {
-                    backend.selectModel(id)
-                    onDismiss()
-                }
-            }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-                items(ownShown, key = { it.id }) { m -> CodexModelRow(m, m.id == selected) { onPickModel(m.id) } }
-                custom.forEach { (_, list) ->
-                    val providerName = list.first().baseName
-                    item(key = "provider:" + ai.antigem.data.agent.codex.codexProviderOf(list.first().id)) {
-                        Text(
-                            L.codex.providers.providerNameCountModels(providerName, list.size),
-                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = CodexAccent,
-                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp, start = 4.dp)
-                        )
-                    }
-                    items(list, key = { it.id }) { m -> CodexModelRow(m, m.id == selected) { onPickModel(m.id) } }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            TextButton(onClick = { onDismiss(); onOpenSettings() }) {
-                Icon(Icons.Outlined.Settings, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(L.codex.chatUi.codexAccountAndSettings)
             }
         }
     }
@@ -494,12 +425,12 @@ private const val OWN_MODELS = "_own"
 private fun CodexModelRow(m: ai.antigem.domain.model.AiModel, isOn: Boolean, onPick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (isOn) CodexAccent.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (isOn) CodexAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+        color = if (isOn) CodexAccent.copy(alpha = .11f) else Color.Transparent,
+        border = if (isOn) BorderStroke(1.dp, CodexAccent.copy(alpha = .32f)) else null,
         // selectable: TalkBack says "Selected" / "Not selected" (same tap and ripple as clickable)
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).selectable(selected = isOn, role = Role.RadioButton, onClick = onPick)
+        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RoundedCornerShape(14.dp)).selectable(selected = isOn, role = Role.RadioButton, onClick = onPick)
     ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(m.displayName + if (m.isDefault) " · default" else "", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (m.description.isNotBlank()) Text(

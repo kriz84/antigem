@@ -49,10 +49,10 @@ object RootShell {
             val out = p.inputStream.bufferedReader().readText().trim()
             if (!finished) { p.destroy(); State(Check.DENIED, L.adb.rootShell.noAnswerFromSuTheRoot) }
             else if (p.exitValue() == 0 && out.lineSequence().lastOrNull()?.trim() == "0") State(Check.GRANTED)
-            else State(Check.DENIED, out.ifBlank { "su exited with code ${p.exitValue()}" }.take(300))
+            else State(Check.DENIED, out.ifBlank { L.settings.setup.suExit(p.exitValue()) }.take(300))
         } catch (e: Exception) {
             // "Cannot run program su": not rooted (or su hidden from this app)
-            State(Check.NO_SU, "su was not found: this phone is not rooted, or the root manager hides su from AntiGem.")
+            State(Check.NO_SU, L.settings.setup.missingSu)
         }
         if (::appContext.isInitialized) prefs.edit().putBoolean("root_granted", result.check == Check.GRANTED).apply()
         _state.value = result
@@ -72,7 +72,7 @@ object RootShell {
         val process = try {
             ProcessBuilder("su", "-c", "echo \$\$\n$script").redirectErrorStream(true).start()
         } catch (e: Exception) {
-            throw IllegalStateException("su was not found: this phone is not rooted, or the root manager hides su from AntiGem.")
+            throw IllegalStateException(L.settings.setup.missingSu)
         }
         val raw = process.inputStream
         var pid = -1

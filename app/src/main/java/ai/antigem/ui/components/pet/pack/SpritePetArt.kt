@@ -41,7 +41,8 @@ data class PackLook(
     val mirror: Boolean = false,
     /** Body size on top of the pet size (×). */
     val size: Float = 1f,
-    val nickname: String = ""
+    val nickname: String = "",
+    val stateSources: Map<String, String> = emptyMap()
 ) {
     val customColor: Boolean get() = hue != 0f || sat != 1f || bright != 0f
 }
@@ -398,8 +399,9 @@ internal class SpritePetArt(
             intro = null
             // an intro clip (dsh-Go's bonus: chance 1 = always) before the state's own loop
             if (state != PackStates.IDLE && wantAnim != null) {
-                val b = m.bonus[state]
-                val variants = m.states[state].orEmpty().drop(1)
+                val source = look.stateSources[state]?.takeIf { !m.states[it].isNullOrEmpty() } ?: state
+                val b = m.bonus[source]
+                val variants = m.states[source].orEmpty().drop(1)
                 val pick = when {
                     b != null && Random.nextFloat() < b.chance -> b.anims.randomOrNull()
                     b == null && variants.isNotEmpty() && Random.nextInt(3) == 0 -> variants.random()
@@ -571,6 +573,7 @@ internal class SpritePetArt(
 
     /** The state's animation: its tier's, then its own, then a related state's ([PackStates.FALLBACK]), then idle. */
     private fun animForState(state: String, tier: Int): PAnim? {
+        look.stateSources[state]?.let { source -> m.forTier(source, tier)?.let { return it } }
         m.forTier(state, tier)?.let { return it }
         PackStates.FALLBACK[state]?.forEach { alt -> m.forTier(alt, tier)?.let { return it } }
         return m.idle

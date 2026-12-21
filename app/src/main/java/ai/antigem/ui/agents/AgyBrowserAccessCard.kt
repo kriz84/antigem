@@ -62,15 +62,15 @@ fun AgyBrowserAccessCard(modifier: Modifier = Modifier) {
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+        shape = RoundedCornerShape(16.dp),
+        color = ai.antigem.ui.settings.components.settingsCardColor(),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.searchableSetting(
-                    SettingsSection.AGY_CLI, L.agents.agyBrowserAccessCard.browserAccess, hint = L.agents.agyBrowserAccessCard.opensAntigravitysOwnWebPageWith,
+                    SettingsSection.AGY_PRIVACY, L.agents.agyBrowserAccessCard.browserAccess, hint = L.agents.agyBrowserAccessCard.opensAntigravitysOwnWebPageWith,
                     keywords = "web page chip proxy"
                 ).toggleRowSemantics(on, { set(it) })
             ) {

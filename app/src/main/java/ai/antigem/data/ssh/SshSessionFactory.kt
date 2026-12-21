@@ -46,7 +46,8 @@ object SshSessionFactory {
         /** Log in with this key instead of the saved one (Connect to PC pairing test). */
         privateKey: String? = null,
         /** Ask the server for this host key type only (JSch server_host_key): the one pinned for a paired PC. */
-        hostKeyAlgorithms: String? = null
+        hostKeyAlgorithms: String? = null,
+        keyPassphrase: String? = null
     ): Session {
         val jsch = JSch()
         val key = privateKey ?: AuthPreferences.currentSshPrivateKey
@@ -54,8 +55,8 @@ object SshSessionFactory {
         // a paired PC (Connect to PC) must present exactly the host key that pairing pinned
         val pc = AuthPreferences.pcOverride
         val hostKeyAlgos = hostKeyAlgorithms ?: pc?.takeIf { it.host == host && it.sshPort == port }?.hostKeyAlgorithms
+        val passphrase = keyPassphrase ?: if (privateKey != null) "" else AuthPreferences.currentSshKeyPassphrase
         if (usingKey) {
-            val passphrase = if (privateKey != null) "" else AuthPreferences.currentSshKeyPassphrase
             jsch.addIdentity(
                 "antigem-key",
                 (key.trim() + "\n").toByteArray(Charsets.UTF_8),
@@ -68,10 +69,10 @@ object SshSessionFactory {
         val session = jsch.getSession(user, host, port)
         if (pass.isNotEmpty()) session.setPassword(pass)
         session.userInfo = object : UserInfo {
-            override fun getPassphrase(): String? = AuthPreferences.currentSshKeyPassphrase.ifEmpty { null }
+            override fun getPassphrase(): String? = passphrase.ifEmpty { null }
             override fun getPassword(): String? = pass.ifEmpty { null }
             override fun promptPassword(message: String?) = pass.isNotEmpty()
-            override fun promptPassphrase(message: String?) = AuthPreferences.currentSshKeyPassphrase.isNotEmpty()
+            override fun promptPassphrase(message: String?) = passphrase.isNotEmpty()
             // PinnedHostKeys pins a new server's key itself, so JSch only asks when the key changed (or none was sent):
             // answering yes would connect to whoever answers, so refuse ("HostKey has been changed", see friendly())
             override fun promptYesNo(message: String?) = false

@@ -112,16 +112,15 @@ internal fun SoftButton(text: String, modifier: Modifier = Modifier, onClick: ()
 
 /** A momo that bobs gently with steam curling up from it. Draws only while on screen (no recomposition per frame). */
 @Composable
-internal fun SteamingMomo(size: Dp, modifier: Modifier = Modifier) {
-    val motion = motionOn()
-    val transition = rememberInfiniteTransition(label = "momo")
-    val steam = transition.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "steam")
-    val bob = transition.animateFloat(
+internal fun SteamingMomo(size: Dp, modifier: Modifier = Modifier, motion: Boolean = motionOn()) {
+    val transition = if (motion) rememberInfiniteTransition(label = "momo") else null
+    val bob = transition?.animateFloat(
         0f, 1f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob"
     )
     val steamColor = MaterialTheme.colorScheme.onSurface
     Box(modifier.size(width = size * 1.3f, height = size * 1.55f), contentAlignment = Alignment.BottomCenter) {
-        if (motion) {
+        if (transition != null) {
+            val steam = transition.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "steam")
             Canvas(Modifier.size(width = size * 1.3f, height = size * 1.55f)) {
                 val unit = this.size.width / 10f
                 for (i in 0 until 3) {
@@ -141,7 +140,7 @@ internal fun SteamingMomo(size: Dp, modifier: Modifier = Modifier) {
         Text(
             "🥟",
             fontSize = (size.value * 0.8f).sp,
-            modifier = Modifier.graphicsLayer { if (motion) translationY = -bob.value * 6.dp.toPx() }
+            modifier = Modifier.graphicsLayer { translationY = -(bob?.value ?: 0f) * 6.dp.toPx() }
         )
     }
 }

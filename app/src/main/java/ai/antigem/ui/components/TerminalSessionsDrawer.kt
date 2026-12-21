@@ -36,7 +36,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -188,7 +187,11 @@ fun rememberTerminalDrawerState(): TerminalDrawerState {
  * [area]: "TOP" (just below the status bar, the default), "MIDDLE" or "BOTTOM"; [topInsetPx] = the status bar height.
  */
 private fun swipeBand(state: TerminalDrawerState, area: String, height: Float, topInsetPx: Float): Pair<Float, Float> {
-    val band = minOf(state.exclusionHeightPx, height)
+    return terminalSwipeBand(area, height, topInsetPx, state.exclusionHeightPx)
+}
+
+internal fun terminalSwipeBand(area: String, height: Float, topInsetPx: Float, exclusion: Float): Pair<Float, Float> {
+    val band = minOf(exclusion, height)
     val top = when (area.uppercase()) {
         "MIDDLE" -> (height - band) / 2f
         "BOTTOM" -> height - band
@@ -278,7 +281,7 @@ fun Modifier.terminalDrawerEdgeSwipe(
 
 /**
  * Termux's left drawer: the sessions (tap = switch; each row has Rename and Close session icons), and a row of icons
- * at the bottom: settings (when [onOpenSettings] is set), keyboard, new session (long press: a Bash one) and close all
+ * at the bottom: keyboard, new session (long press: a Bash one) and close all
  * sessions (asks first). Draw it above the terminal, filling it.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -296,10 +299,8 @@ fun TerminalSessionsDrawer(
     onCloseSession: (LocalPtySession) -> Unit,
     /** The stop icon, after the user confirms: closes every session and stops their processes. */
     onCloseAllSessions: () -> Unit,
-    /** The gear; null = no gear (no settings screen where this terminal runs). */
     onCommands: () -> Unit,
-    destinations: @Composable () -> Unit,
-    onOpenSettings: (() -> Unit)?
+    destinations: @Composable () -> Unit
 ) {
     var renaming by remember { mutableStateOf<LocalPtySession?>(null) }
     var confirmCloseAll by remember { mutableStateOf(false) }
@@ -361,17 +362,6 @@ fun TerminalSessionsDrawer(
                     }
                     // settings (only where the terminal has a settings screen), keyboard, new session, close all
                     Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                        if (onOpenSettings != null) {
-                            DrawerButton(
-                                icon = Icons.Outlined.Settings,
-                                contentDescription = L.components.terminalSessionsDrawer.terminalSettings,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    state.snapClosed()
-                                    onOpenSettings()
-                                }
-                            )
-                        }
                         DrawerButton(
                             icon = Icons.Outlined.Keyboard,
                             contentDescription = L.components.terminalSessionsDrawer.keyboard,

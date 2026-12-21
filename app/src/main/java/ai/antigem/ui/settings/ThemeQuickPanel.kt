@@ -3,11 +3,11 @@ package ai.antigem.ui.settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BrightnessAuto
@@ -28,30 +28,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ai.antigem.theme.ThemeManager
 import ai.antigem.i18n.L
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
 
-/**
- * A floating theme picker (opened from the sidebar). It covers only the bottom of the screen and takes no touches
- * outside itself, so the sidebar and the chat stay visible (and usable) behind it: a tap on a theme applies it at once
- * and the whole app shows it right away. It lists the themes of the side on screen (light or dark); the mode row
- * switches sides. Back or ✕ closes it.
- */
+/** Keep the drawer usable behind the live appearance controls. */
 @Composable
 fun ThemeQuickPanel(themeMode: String, onSetThemeMode: (String) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     BackHandler(onBack = onClose)
-    val dark = ThemeManager.isDark
-    val selectedId = if (dark) ThemeManager.darkId else ThemeManager.lightId
-    val custom = ThemeManager.customThemes
-    val themes = remember(custom, dark) { ThemeManager.all().filter { it.dark == dark } }
-    val listState = rememberLazyListState()
-    // show the theme in use (with one neighbour before it) when the panel opens or the side changes
-    LaunchedEffect(dark) {
-        val i = themes.indexOfFirst { it.id == selectedId }
-        if (i > 0) listState.scrollToItem(i - 1)
-    }
     val onSurface = MaterialTheme.colorScheme.onSurface
 
     Surface(
@@ -64,34 +48,19 @@ fun ThemeQuickPanel(themeMode: String, onSetThemeMode: (String) -> Unit, onClose
         border = BorderStroke(1.dp, onSurface.copy(alpha = 0.10f)),
         shadowElevation = 18.dp
     ) {
-        Column(Modifier.padding(top = 10.dp, bottom = 12.dp)) {
+        Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Palette, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(7.dp))
-                Text(L.common.themes, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = onSurface)
-                Spacer(Modifier.weight(1f))
-                ModeToggle(themeMode, onSetThemeMode)
+                Text(L.common.themes, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = onSurface)
                 IconButton(onClick = onClose, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(36.dp)) {
                     Icon(Icons.Outlined.Close, L.common.close, tint = onSurface.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
                 }
             }
-            Text(
-                L.settings.themeQuick.tapAThemeToTryIt,
-                fontSize = 11.sp, color = onSurface.copy(alpha = 0.6f),
-                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
-            )
-            LazyRow(
-                state = listState,
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(themes, key = { it.id }) { t ->
-                    ThemeCard(
-                        t, t.id == selectedId, MaterialTheme.colorScheme.surface, Modifier.width(138.dp),
-                        onClick = { ThemeManager.select(t, switchMode = false) }, onDelete = null
-                    )
-                }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                ModeToggle(themeMode, onSetThemeMode)
             }
+            ThemeGallery(MaterialTheme.colorScheme.surfaceContainerHigh)
         }
     }
 }
@@ -105,7 +74,7 @@ private fun ModeToggle(themeMode: String, onSetThemeMode: (String) -> Unit) {
         Triple("SYSTEM", L.common.auto, Icons.Outlined.BrightnessAuto)
     )
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(2.dp),
+        Modifier.fillMaxWidth().selectableGroup().clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         options.forEach { (mode, label, icon) -> ModePill(label, icon, themeMode == mode) { onSetThemeMode(mode) } }
@@ -113,14 +82,15 @@ private fun ModeToggle(themeMode: String, onSetThemeMode: (String) -> Unit) {
 }
 
 @Composable
-private fun ModePill(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+private fun RowScope.ModePill(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
     Row(
-        Modifier
+        Modifier.weight(1f).heightIn(min = 44.dp)
             .clip(RoundedCornerShape(50))
             .background(if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(13.dp))

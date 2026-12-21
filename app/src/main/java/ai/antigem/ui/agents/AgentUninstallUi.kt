@@ -52,41 +52,6 @@ import kotlinx.serialization.Serializable
 import org.json.JSONObject
 import java.util.Locale
 
-/** Bridge answer to `GET /api/<agent>/cli/uninstall-info`. */
-@Serializable
-data class AgentUninstallInfo(
-    val success: Boolean = false,
-    val installed: Boolean = false,
-    val can_uninstall: Boolean = false,
-    val reason: String = "",
-    val binary_bytes: Long = 0,
-    val binary_paths: List<String> = emptyList(),
-    val data_bytes: Long = 0,
-    val data_paths: List<String> = emptyList(),
-    val method: String = "",
-    val error: String? = null
-) {
-    companion object {
-        fun fromJson(o: JSONObject): AgentUninstallInfo {
-            fun list(key: String): List<String> {
-                val arr = o.optJSONArray(key) ?: return emptyList()
-                return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
-            }
-            return AgentUninstallInfo(
-                success = o.optBoolean("success", false),
-                installed = o.optBoolean("installed", false),
-                can_uninstall = o.optBoolean("can_uninstall", false),
-                reason = o.optString("reason", ""),
-                binary_bytes = o.optLong("binary_bytes", 0L),
-                binary_paths = list("binary_paths"),
-                data_bytes = o.optLong("data_bytes", 0L),
-                data_paths = list("data_paths"),
-                method = o.optString("method", ""),
-                error = o.optString("error").takeIf { it.isNotBlank() }
-            )
-        }
-    }
-}
 
 fun formatStorageBytes(bytes: Long): String = when {
     bytes >= 1L shl 30 -> String.format(Locale.US, "%.1f GB", bytes / (1L shl 30).toDouble())
@@ -107,8 +72,7 @@ fun AgentUninstallCard(
     uninstalling: Boolean,
     loadInfo: suspend () -> Result<AgentUninstallInfo>,
     onConfirmUninstall: (deleteData: Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    useSurfaceStyle: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     if (AuthPreferences.pcOverride != null) return
     var showDialog by remember { mutableStateOf(false) }
@@ -141,17 +105,7 @@ fun AgentUninstallCard(
         }
     }
 
-    if (useSurfaceStyle) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-            modifier = modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(14.dp)) { content() }
-        }
-    } else {
-        ClaudeCard(modifier) { content() }
-    }
+    ClaudeCard(modifier) { content() }
 
     if (showDialog) {
         AgentUninstallDialog(

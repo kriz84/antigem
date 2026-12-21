@@ -33,7 +33,7 @@ object PluginBridge {
 
     private fun call(request: Request): String = http.newCall(request).execute().use { response ->
         val text = response.body?.string().orEmpty()
-        if (!response.isSuccessful) throw IllegalStateException(runCatching { JSONObject(text).optString("error") }.getOrNull()?.ifBlank { null } ?: "IDE bridge HTTP ${response.code}")
+        if (!response.isSuccessful) throw IllegalStateException(runCatching { JSONObject(text).optString("error") }.getOrNull()?.ifBlank { null } ?: ai.antigem.i18n.L.settings.extensions.transport(response.code))
         text
     }
 
@@ -43,7 +43,7 @@ object PluginBridge {
     private fun zipBody(context: Context, uri: Uri) = object : RequestBody() {
         override fun contentType() = zip
         override fun writeTo(sink: BufferedSink) {
-            (context.contentResolver.openInputStream(uri) ?: error("Cannot read ZIP")).use { sink.writeAll(it.source()) }
+            (context.contentResolver.openInputStream(uri) ?: error(ai.antigem.i18n.L.settings.extensions.zipRead)).use { sink.writeAll(it.source()) }
         }
     }
 
@@ -112,7 +112,7 @@ object PluginBridge {
     /** Downloads a plugin as a shareable ZIP into [directory], named like the bridge suggests (folder-version.zip). */
     suspend fun export(id: String, directory: File): File = withContext(Dispatchers.IO) {
         http.newCall(Request.Builder().url(url("export").toHttpQuery("id" to id)).get().build()).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException(runCatching { JSONObject(response.body!!.string()).optString("error") }.getOrNull() ?: "IDE bridge HTTP ${response.code}")
+            if (!response.isSuccessful) throw IllegalStateException(runCatching { JSONObject(response.body!!.string()).optString("error") }.getOrNull() ?: ai.antigem.i18n.L.settings.extensions.transport(response.code))
             val name = Regex("filename=\"([^\"]+)\"").find(response.header("Content-Disposition").orEmpty())?.groupValues?.get(1)
                 ?.replace(Regex("[^A-Za-z0-9._-]"), "_") ?: "$id.zip"
             directory.mkdirs()

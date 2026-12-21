@@ -33,6 +33,11 @@ import ai.antigem.theme.QuotaGreen
 import ai.antigem.ui.settings.Amber
 import ai.antigem.ui.settings.Hint
 import ai.antigem.ui.settings.StepCard
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
+import ai.antigem.ui.settings.search.searchDependency
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 
 /** Settings → Android Automation → 4. Virtual screen (Android 11+; docs/vscreen/04-preview-ui.md). */
 @OptIn(ExperimentalLayoutApi::class)
@@ -47,19 +52,25 @@ fun VScreenSettingsCard(cardBg: Color, cardBorder: BorderStroke, accessReady: Bo
     StepCard(4, L.vscreen.settingsCard.title, if (state.running) L.vscreen.settingsCard.running else if (enabled) L.common.on else L.common.optional,
         cardBg, cardBorder, badgeColor = if (enabled) QuotaGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)) {
         Hint(L.vscreen.settingsCard.hint)
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        searchDependency(!enabled, "vscreen.settingsCard.useVirtualScreen", L.vscreen.settingsCard.useVirtualScreen) {
+            it.startsWith("vscreen.settingsCard.")
+        }
+        Row(Modifier.searchableSetting(SettingsSection.ANDROID_AUTOMATION, L.vscreen.settingsCard.useVirtualScreen)
+            .toggleable(enabled, enabled = enabled || accessReady, role = Role.Switch) { on ->
+                VScreen.setEnabled(context, on); enabled = on
+            }, verticalAlignment = Alignment.CenterVertically) {
             Text(L.vscreen.settingsCard.useVirtualScreen, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Switch(
                 checked = enabled,
                 // needs shell access to turn on; turning off always works
                 enabled = enabled || accessReady,
-                onCheckedChange = { on -> VScreen.setEnabled(context, on); enabled = on }
+                onCheckedChange = null
             )
         }
         if (!accessReady) Text(L.vscreen.settingsCard.needsShellAccess, fontSize = 12.sp, color = Amber)
         if (!enabled) return@StepCard
 
-        Text(L.vscreen.settingsCard.size, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(L.vscreen.settingsCard.size, modifier = Modifier.searchableSetting(SettingsSection.ANDROID_AUTOMATION, L.vscreen.settingsCard.size), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             VScreen.Size.entries.forEach { s ->
                 val (w, h, _) = remember(s) { VScreen.pixelsFor(context, s) }
@@ -77,7 +88,7 @@ fun VScreenSettingsCard(cardBg: Color, cardBorder: BorderStroke, accessReady: Bo
         }
         if (state.running && VScreen.pixelsFor(context, size).first != state.width) Hint(L.vscreen.settingsCard.sizeNextStart)
 
-        Text(L.vscreen.settingsCard.stopAfterIdle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(L.vscreen.settingsCard.stopAfterIdle, modifier = Modifier.searchableSetting(SettingsSection.ANDROID_AUTOMATION, L.vscreen.settingsCard.stopAfterIdle), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(5, 10, 30, 0).forEach { m ->
                 FilterChip(
@@ -90,7 +101,7 @@ fun VScreenSettingsCard(cardBg: Color, cardBorder: BorderStroke, accessReady: Bo
         if (Build.VERSION.SDK_INT < 34) Text(L.vscreen.settingsCard.olderAndroidNote, fontSize = 12.sp, color = Amber)
         Hint(if (state.running) L.vscreen.settingsCard.runningOn(state.displayId, state.logicalWidth, state.logicalHeight) else L.vscreen.settingsCard.offUntilUsed)
         state.message?.takeIf { !state.running }?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
-        Button(onClick = {
+        Button(modifier = Modifier.searchableSetting(SettingsSection.ANDROID_AUTOMATION, L.vscreen.settingsCard.openVirtualScreen), onClick = {
             context.startActivity(Intent(context, VScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }) { Text(L.vscreen.settingsCard.openVirtualScreen) }
     }

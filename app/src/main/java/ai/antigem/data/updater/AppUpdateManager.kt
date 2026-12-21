@@ -39,11 +39,13 @@ object BetaUpdates {
     private fun prefs(context: Context) = context.getSharedPreferences(UPDATE_PREFS, Context.MODE_PRIVATE)
 
     fun isEnabled(context: Context): Boolean =
-        BuildConfig.IS_BETA || prefs(context).getInt(KEY_BETA_ON_AT, -1) == BuildConfig.VERSION_CODE ||
-            ai.antigem.data.debug.DeveloperOptions.alwaysBeta(context)
+        !BuildConfig.IS_ALPHA && (BuildConfig.IS_BETA ||
+            prefs(context).getInt(KEY_BETA_ON_AT, -1) == BuildConfig.VERSION_CODE ||
+            ai.antigem.data.debug.DeveloperOptions.alwaysBeta(context))
 
     /** Only on a stable build (on a beta the switch is locked on). */
     fun setEnabled(context: Context, enabled: Boolean) {
+        if (BuildConfig.IS_ALPHA) return
         prefs(context).edit().apply {
             if (enabled) putInt(KEY_BETA_ON_AT, BuildConfig.VERSION_CODE) else remove(KEY_BETA_ON_AT)
         }.apply()
@@ -52,7 +54,7 @@ object BetaUpdates {
     /** Beta updates were on for an older version and turned off by themselves when this stable version was installed. */
     fun turnedOffByStable(context: Context): Boolean {
         // Developer options → Always get beta updates: nothing turns them off
-        if (BuildConfig.IS_BETA || ai.antigem.data.debug.DeveloperOptions.alwaysBeta(context)) return false
+        if (BuildConfig.IS_ALPHA || BuildConfig.IS_BETA || ai.antigem.data.debug.DeveloperOptions.alwaysBeta(context)) return false
         val prefs = prefs(context)
         return prefs.contains(KEY_BETA_ON_AT) && prefs.getInt(KEY_BETA_ON_AT, -1) != BuildConfig.VERSION_CODE
     }
@@ -62,6 +64,7 @@ object BetaUpdates {
      * the app tells the user once ([offNoticeShown] after). On a beta it notes the beta, so the next stable one tells.
      */
     fun offNoticeDue(context: Context): Boolean {
+        if (BuildConfig.IS_ALPHA) return false
         val prefs = prefs(context)
         prefs.edit().apply {
             if (prefs.contains(KEY_BETA_UPDATES_OLD)) {
@@ -133,20 +136,14 @@ class AppUpdateManager(private val context: Context) {
 
             val rawJson = response.body?.string() ?: return@withContext Result.failure(Exception("Empty version response from server"))
 
-            val json = JSONObject(rawJson)
-            val release = releaseFor(json)
-            val remoteVersionCode = release.code
-            val remoteVersionName = release.name
-            val minSupportedCode = json.optInt("min_supported_version_code", 0)
-            val changelog = release.changelog
-            val isCritical = json.optBoolean("is_critical", false) || (BuildConfig.VERSION_CODE < minSupportedCode)
+            val release = releaseFor(JSONObject(rawJson)) ?: return@withContext Result.success(null)
 
             // each release (tag v<version>) has the app as AntiGem-v<version>.apk, the chroot build as
             // AntiGem-v<version>-chroot.apk and the x86_64 build as AntiGem-v<version>-x86_64.apk
             // (scripts/build_all_apks.sh): an install keeps getting its own kind
-            val downloadUrl = apkUrl(remoteVersionName, BuildConfig.APK_SUFFIX)
+            val downloadUrl = apkUrl(release.name, BuildConfig.APK_SUFFIX)
 
-            if (remoteVersionCode > BuildConfig.VERSION_CODE && downloadUrl.isNotBlank()) {
+            if (release.code > BuildConfig.VERSION_CODE && downloadUrl.isNotBlank()) {
                 // Verify that the APK asset is actually published and downloadable on GitHub
                 if (!isPublished(downloadUrl)) {
                     // Release is not yet fully published or APK is still building on CI
@@ -155,13 +152,13 @@ class AppUpdateManager(private val context: Context) {
 
                 Result.success(
                     AppUpdateInfo(
-                        versionCode = remoteVersionCode,
-                        versionName = remoteVersionName,
+                        versionCode = release.code,
+                        versionName = release.name,
                         currentVersionCode = BuildConfig.VERSION_CODE,
                         currentVersionName = BuildConfig.VERSION_NAME,
                         downloadUrl = downloadUrl,
-                        changelog = changelog,
-                        isCritical = isCritical
+                        changelog = release.changelog,
+                        isCritical = release.isCritical
                     )
                 )
             } else {
@@ -173,22 +170,31 @@ class AppUpdateManager(private val context: Context) {
         }
     }
 
-    /** One release in version.json: the stable one (top level) or the beta ("beta" block). */
-    private class RemoteRelease(val code: Int, val name: String, val changelog: List<String>)
+    private class RemoteRelease(
+        val code: Int,
+        val name: String,
+        val changelog: List<String>,
+        val isCritical: Boolean
+    )
 
-    /**
-     * The release this install follows in version.json. Without beta updates ([BetaUpdates]) it reads only the top
-     * level, as every installed app always has, so it never sees a beta. With them it takes the newer (higher
-     * version_code) of the stable release and the "beta" block: each next beta and, once a stable release passes it,
-     * the stable one. Once that stable one is installed beta updates are off again ([BetaUpdates]).
-     */
-    private fun releaseFor(json: JSONObject): RemoteRelease {
-        val stable = RemoteRelease(json.optInt("version_code", 0), json.optString("version_name", "1.0.0"), changelogOf(json))
+    /** Alpha has its own package and update policy. Missing Alpha metadata means no compatible release. */
+    private fun releaseFor(json: JSONObject): RemoteRelease? {
+        if (BuildConfig.IS_ALPHA) {
+            val alpha = json.optJSONObject("alpha") ?: return null
+            val code = alpha.opt("version_code")?.toString()?.toIntOrNull() ?: return null
+            val name = alpha.opt("version_name") as? String ?: return null
+            if (code <= 0 || name.isBlank()) return null
+            return RemoteRelease(code, name, changelogOf(alpha), alpha.optBoolean("is_critical", false))
+        }
+
+        // Beta opt-in follows the higher of stable and beta, including stable's minimum supported code.
+        val critical = json.optBoolean("is_critical", false) || BuildConfig.VERSION_CODE < json.optInt("min_supported_version_code", 0)
+        val stable = RemoteRelease(json.optInt("version_code", 0), json.optString("version_name", "1.0.0"), changelogOf(json), critical)
         if (!BetaUpdates.isEnabled(context)) return stable
         val beta = json.optJSONObject("beta") ?: return stable
         val betaCode = beta.optInt("version_code", 0)
         val betaName = beta.optString("version_name", "")
-        return if (betaCode > stable.code && betaName.isNotBlank()) RemoteRelease(betaCode, betaName, changelogOf(beta)) else stable
+        return if (betaCode > stable.code && betaName.isNotBlank()) RemoteRelease(betaCode, betaName, changelogOf(beta), critical) else stable
     }
 
     private fun changelogOf(json: JSONObject): List<String> = when (val raw = json.opt("changelog")) {
@@ -214,8 +220,7 @@ class AppUpdateManager(private val context: Context) {
 
     /**
      * The chroot build (AntiGem-v<version>-chroot.apk) for an install of the normal build, which has no Ubuntu chroot:
-     * of the newest release when it has one (with beta updates on: the newest beta, see [releaseFor]), else of this app's
-     * version. Same app and signing key, so it installs over this one and keeps all data.
+     * try the newest compatible release first, then this app's own version. Both use the same package and key.
      */
     suspend fun findChrootBuild(versionJsonUrl: String = DEFAULT_VERSION_URL): Result<String> = withContext(Dispatchers.IO) {
         try {
@@ -226,11 +231,11 @@ class AppUpdateManager(private val context: Context) {
                     .header("Cache-Control", "no-cache")
                     .build()
                 httpClient.newCall(request).execute().use { r ->
-                    if (!r.isSuccessful) null else releaseFor(JSONObject(r.body?.string().orEmpty())).let { it.code to it.name }
+                    if (!r.isSuccessful) null else releaseFor(JSONObject(r.body?.string().orEmpty()))
                 }
             }.getOrNull()
             val versions = buildList {
-                if (latest != null && latest.first >= BuildConfig.VERSION_CODE && latest.second.isNotBlank()) add(latest.second)
+                if (latest != null && latest.code >= BuildConfig.VERSION_CODE && latest.name.isNotBlank()) add(latest.name)
                 add(BuildConfig.VERSION_NAME)
             }.distinct()
             val url = versions.map { apkUrl(it, "-chroot") }.firstOrNull { isPublished(it) }

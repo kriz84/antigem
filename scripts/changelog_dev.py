@@ -14,7 +14,7 @@ def versions():
         return subprocess.check_output(["git", "-C", ROOT, *args], text=True)
     codes = {}
     def add(data):
-        for row in (data, data.get("beta")):
+        for row in (data, data.get("beta"), data.get("alpha")):
             if isinstance(row, dict) and isinstance(row.get("version_code"), int):
                 codes.setdefault(row["version_name"], row["version_code"])
 
@@ -46,7 +46,7 @@ def main():
     if args.version:
         print("\n".join("- " + s for s in notes.get(args.version, [])))
         return
-    lines = ["# AntiGem Dev", "", "Changes on `standalone` and `standalone-dev`, including the former Canary branch, grouped by upstream version.",
+    lines = ["# AntiGem Dev", "", "Changes on `main` and `main-dev`, including the earlier standalone and Canary branches, grouped by upstream version.",
              "See [CHANGELOG.md](CHANGELOG.md) for upstream changes.", "",
              "Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to regenerate this file.", ""]
     for version in sorted(notes, key=codes.get, reverse=True):

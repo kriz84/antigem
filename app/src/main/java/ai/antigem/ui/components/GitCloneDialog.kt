@@ -33,10 +33,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ai.antigem.data.daemon.ProjectItem
 import ai.antigem.data.local.LocalEnvironmentManager
-import ai.antigem.theme.ClaudeTerracotta
-import ai.antigem.theme.GeminiBlue
-import ai.antigem.theme.QuotaGreen
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import ai.antigem.i18n.L
@@ -51,30 +48,63 @@ private fun repoNameOf(url: String): String =
  * Clones a public git repository into the home folder with the bundled `git_clone` script, showing its output
  * like the backup and restore dialogs. On success [onCloned] gets the new project, shortly after the log shows it.
  */
+internal class CloneEditor(initialUrl: String) {
+    var repoUrl by mutableStateOf(initialUrl)
+    var projectName by mutableStateOf("")
+    var started by mutableStateOf(false)
+    val logs = mutableStateListOf<String>()
+    var isRunning by mutableStateOf(false)
+    var exitCode by mutableStateOf<Int?>(null)
+    var durationMs by mutableStateOf(0L)
+    var executionJob by mutableStateOf<kotlinx.coroutines.Job?>(null)
+    var result by mutableStateOf<ProjectItem?>(null)
+}
+
+internal class SettingsClones : androidx.lifecycle.ViewModel() {
+    val editors = mutableStateMapOf<String, CloneEditor>()
+}
+
 @Composable
 fun GitCloneDialog(
     onCloned: (ProjectItem) -> Unit,
     onDismiss: () -> Unit,
     initialUrl: String = ""
 ) {
+    CloneEditorDialog(remember { CloneEditor(initialUrl) }, rememberCoroutineScope(), onCloned, onDismiss)
+}
+
+@Composable
+internal fun CloneEditorDialog(
+    editor: CloneEditor,
+    scope: kotlinx.coroutines.CoroutineScope,
+    onCloned: (ProjectItem) -> Unit,
+    onDismiss: () -> Unit
+) = with(editor) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var repoUrl by remember { mutableStateOf(initialUrl) }
-    // Signed in to GitHub (Settings → GitHub): private repositories clone too, and can be picked from a list
+    val app = context.applicationContext
+    val resultToOpen = result
+    if (resultToOpen != null) LaunchedEffect(resultToOpen) {
+        result = null
+        onCloned(resultToOpen)
+    }
+    // Signed in to GitHub or GitLab (Settings → Connections): private repositories clone too, and can be picked from a list
     val github by ai.antigem.data.github.GitHubManager.state.collectAsState()
+    val gitlab by ai.antigem.data.gitlab.GitLabManager.state.collectAsState()
     val githubSignedIn = github.signedIn
+    val gitlabSignedIn = gitlab.signedIn
+    val anySignedIn = githubSignedIn || gitlabSignedIn
     var showRepoPicker by remember { mutableStateOf(false) }
+    var pickerSource by remember { mutableStateOf(CloneRepoSource.GITHUB) }
     LaunchedEffect(Unit) {
         ai.antigem.data.github.GitHubManager.init(context)
         ai.antigem.data.github.GitHubManager.refreshIfStale()
+        ai.antigem.data.gitlab.GitLabManager.init(context)
+        ai.antigem.data.gitlab.GitLabManager.refreshIfStale()
     }
-    var projectName by remember { mutableStateOf("") }
-    var started by remember { mutableStateOf(false) }
-    val logs = remember { mutableStateListOf<String>() }
-    var isRunning by remember { mutableStateOf(false) }
-    var exitCode by remember { mutableStateOf<Int?>(null) }
-    var durationMs by remember { mutableStateOf(0L) }
-    var executionJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    LaunchedEffect(githubSignedIn, gitlabSignedIn) {
+        if (!githubSignedIn && gitlabSignedIn) pickerSource = CloneRepoSource.GITLAB
+        else if (githubSignedIn && !gitlabSignedIn) pickerSource = CloneRepoSource.GITHUB
+    }
     val listState = rememberLazyListState()
 
     val trimmedUrl = repoUrl.trim()
@@ -95,6 +125,7 @@ fun GitCloneDialog(
     }
 
     fun startClone() {
+        if (isRunning) return
         executionJob?.cancel()
         started = true
         executionJob = scope.launch {
@@ -113,11 +144,11 @@ fun GitCloneDialog(
                         .cloneRepository(trimmedUrl, projectName.trim(), onLine = sink)
                     code to (System.currentTimeMillis() - startedAt)
                 } else {
-                    val r = LocalEnvironmentManager.executeScriptLive(context = context, scriptName = "git_clone", args = args) { sink(it) }
+                    val r = LocalEnvironmentManager.executeScriptLive(context = app, scriptName = "git_clone", args = args) { sink(it) }
                     r.exitCode to r.durationMs
                 }
             }
-            val (resultExit, resultDuration) = runClone { line ->
+            val (resultExit, resultDuration) = try { runClone { line ->
                 if (line.startsWith(CLONED_PATH_MARKER)) {
                     clonedPath = line.removePrefix(CLONED_PATH_MARKER).trim()
                     return@runClone
@@ -132,13 +163,20 @@ fun GitCloneDialog(
                     logs.add(line)
                 }
             }
-            exitCode = resultExit
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                logs.add(L.settings.connections.cloneFailed)
+                -1 to (System.currentTimeMillis() - startedAt)
+            }
+            if (!isActive) return@launch
+            if (resultExit == 0 && clonedPath.isNullOrBlank()) logs.add(L.settings.connections.cloneMissing)
+            exitCode = if (resultExit == 0 && clonedPath.isNullOrBlank()) -1 else resultExit
             durationMs = resultDuration
             isRunning = false
             val path = clonedPath
-            if (resultExit == 0 && path != null) {
-                delay(800) // let the success line be seen before the chat comes back
-                onCloned(ProjectItem(File(path).name, path))
+            if (exitCode == 0 && !path.isNullOrBlank()) {
+                if (isActive) result = ProjectItem(File(path).name, path)
             }
         }
     }
@@ -181,18 +219,10 @@ fun GitCloneDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         when {
-                            !started -> Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ClaudeTerracotta.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = ClaudeTerracotta, modifier = Modifier.size(20.dp))
-                            }
-                            isRunning -> Icon(Icons.Default.Terminal, contentDescription = null, tint = GeminiBlue, modifier = Modifier.size(22.dp))
-                            exitCode == 0 -> Icon(Icons.Default.CheckCircle, contentDescription = null, tint = QuotaGreen, modifier = Modifier.size(22.dp))
-                            else -> Icon(Icons.Default.Error, contentDescription = null, tint = Color.Red, modifier = Modifier.size(22.dp))
+                            !started -> Icon(Icons.Outlined.CloudDownload, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                            isRunning -> Icon(Icons.Default.Terminal, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                            exitCode == 0 -> Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                            else -> Icon(Icons.Default.Error, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp))
                         }
                         Column {
                             Text(
@@ -203,8 +233,12 @@ fun GitCloneDialog(
                             )
                             Text(
                                 text = when {
-                                    !started -> if (githubSignedIn) L.components.gitClone.publicAndYourGithubRepositoriesCloned
-                                        else L.components.gitClone.publicRepositoriesOnlyClonedIntoYour
+                                    !started -> when {
+                                        githubSignedIn && gitlabSignedIn -> L.components.gitClone.publicAndYourGitRepositoriesCloned
+                                        githubSignedIn -> L.components.gitClone.publicAndYourGithubRepositoriesCloned
+                                        gitlabSignedIn -> L.components.gitClone.publicAndYourGitlabRepositoriesCloned
+                                        else -> L.components.gitClone.publicRepositoriesOnlyClonedIntoYour
+                                    }
                                     isRunning -> L.components.gitClone.cloning
                                     exitCode == 0 -> L.components.gitClone.clonedInValueSOpeningProject((durationMs / 1000.0))
                                     else -> L.components.gitClone.cloneFailedExitExitcode(exitCode)
@@ -212,9 +246,9 @@ fun GitCloneDialog(
                                 fontSize = 11.5.sp,
                                 color = when {
                                     !started -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                    isRunning -> GeminiBlue
-                                    exitCode == 0 -> QuotaGreen
-                                    else -> Color.Red
+                                    isRunning -> MaterialTheme.colorScheme.primary
+                                    exitCode == 0 -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.error
                                 }
                             )
                         }
@@ -233,25 +267,70 @@ fun GitCloneDialog(
                         value = repoUrl,
                         onValueChange = { repoUrl = it },
                         label = { Text(L.components.gitClone.repositoryUrl) },
-                        placeholder = { Text("https://github.com/owner/repo") },
+                        placeholder = {
+                            Text(if (!githubSignedIn && gitlabSignedIn) "https://${gitlab.host}/group/project" else "https://github.com/owner/repo")
+                        },
                         singleLine = true,
                         isError = trimmedUrl.isNotEmpty() && !urlValid,
                         supportingText = if (trimmedUrl.isNotEmpty() && !urlValid) {
-                            { Text(if (githubSignedIn) "Paste an https:// repository URL" else "Paste a public https:// repository URL") }
+                            { Text(if (anySignedIn) L.settings.connections.cloneHint else L.settings.connections.publicHint) }
                         } else null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    if (githubSignedIn) {
+                    if (anySignedIn) {
+                        val activeSource = when {
+                            githubSignedIn && gitlabSignedIn -> pickerSource
+                            gitlabSignedIn -> CloneRepoSource.GITLAB
+                            else -> CloneRepoSource.GITHUB
+                        }
+                        val toggleLabel = when {
+                            githubSignedIn && gitlabSignedIn -> if (showRepoPicker) L.components.gitClone.hideMyRepositories else L.components.gitClone.chooseFromMyRepositories
+                            gitlabSignedIn -> if (showRepoPicker) L.components.gitClone.hideMyGitlabRepositories else L.components.gitClone.chooseFromMyGitlabRepositories
+                            else -> if (showRepoPicker) L.components.gitClone.hideMyGithubRepositories else L.components.gitClone.chooseFromMyGithubRepositories
+                        }
                         TextButton(onClick = {
                             showRepoPicker = !showRepoPicker
-                            if (showRepoPicker && !github.reposLoaded) ai.antigem.data.github.GitHubManager.loadRepos()
+                            if (showRepoPicker) {
+                                if (activeSource == CloneRepoSource.GITHUB && !github.reposLoaded) ai.antigem.data.github.GitHubManager.loadRepos()
+                                if (activeSource == CloneRepoSource.GITLAB && !gitlab.reposLoaded) ai.antigem.data.gitlab.GitLabManager.loadRepos()
+                            }
                         }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                            Text(if (showRepoPicker) L.components.gitClone.hideMyGithubRepositories else L.components.gitClone.chooseFromMyGithubRepositories, fontSize = 12.5.sp)
+                            Text(toggleLabel, fontSize = 12.5.sp)
                         }
                         if (showRepoPicker) {
-                            GitHubRepoPicker(github) { url ->
+                            if (githubSignedIn && gitlabSignedIn) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = activeSource == CloneRepoSource.GITHUB,
+                                        onClick = {
+                                            pickerSource = CloneRepoSource.GITHUB
+                                            if (!github.reposLoaded) ai.antigem.data.github.GitHubManager.loadRepos()
+                                        },
+                                        label = { Text(L.settings.shell.github) }
+                                    )
+                                    FilterChip(
+                                        selected = activeSource == CloneRepoSource.GITLAB,
+                                        onClick = {
+                                            pickerSource = CloneRepoSource.GITLAB
+                                            if (!gitlab.reposLoaded) ai.antigem.data.gitlab.GitLabManager.loadRepos()
+                                        },
+                                        label = { Text(L.settings.shell.gitlab) }
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                            }
+                            val items = remember(activeSource, github.repos, gitlab.repos) {
+                                if (activeSource == CloneRepoSource.GITLAB) {
+                                    gitlab.repos.map { CloneRepoItem(it.fullName, it.description, it.cloneUrl, it.isPrivate, it.isInternal) }
+                                } else {
+                                    github.repos.map { CloneRepoItem(it.fullName, it.description, it.cloneUrl, it.isPrivate) }
+                                }
+                            }
+                            val loading = if (activeSource == CloneRepoSource.GITLAB) gitlab.reposLoading else github.reposLoading
+                            val error = if (activeSource == CloneRepoSource.GITLAB) gitlab.reposError else github.reposError
+                            RemoteRepoPicker(items, loading, error) { url ->
                                 repoUrl = url
                                 showRepoPicker = false
                             }
@@ -283,9 +362,9 @@ fun GitCloneDialog(
                             .fillMaxWidth()
                             .height(46.dp),
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta)
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(L.components.gitClone.clone, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                     }
@@ -308,7 +387,7 @@ fun GitCloneDialog(
                             items(logs) { line ->
                                 val cleanLine = line.replace(Regex("\u001B\\[[;\\d]*m"), "")
                                 val lineColor = when {
-                                    cleanLine.startsWith("❌") || cleanLine.startsWith("fatal:") || cleanLine.startsWith("error:") -> ai.antigem.theme.AppColors.danger
+                                    cleanLine.startsWith("❌") || cleanLine.startsWith("fatal:") || cleanLine.startsWith("error:") -> MaterialTheme.colorScheme.error
                                     cleanLine.startsWith("✅") -> ai.antigem.theme.AppColors.success
                                     cleanLine.startsWith("⚠️") || cleanLine.startsWith("warning:") -> ai.antigem.theme.AppColors.warning
                                     cleanLine.startsWith("=") || cleanLine.startsWith("[") -> ai.antigem.theme.AppColors.info
@@ -340,7 +419,7 @@ fun GitCloneDialog(
                                     logs.add(L.components.gitClone.cloneCancelledByUser)
                                 },
                                 shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ai.antigem.theme.AppColors.danger)
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                             ) {
                                 Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -369,13 +448,28 @@ fun GitCloneDialog(
     }
 }
 
-/** The signed-in GitHub account's repositories (Settings → GitHub), searchable; picking one gives its clone URL. */
+private enum class CloneRepoSource { GITHUB, GITLAB }
+
+private data class CloneRepoItem(
+    val fullName: String,
+    val description: String?,
+    val cloneUrl: String,
+    val isPrivate: Boolean,
+    val isInternal: Boolean = false
+)
+
+/** Signed-in GitHub or GitLab repositories, searchable; picking one gives its clone URL. */
 @Composable
-private fun GitHubRepoPicker(github: ai.antigem.data.github.GitHubManager.State, onPick: (String) -> Unit) {
+private fun RemoteRepoPicker(
+    repos: List<CloneRepoItem>,
+    loading: Boolean,
+    error: String?,
+    onPick: (String) -> Unit
+) {
     var query by remember { mutableStateOf("") }
     val q = query.trim()
-    val matches = remember(github.repos, q) {
-        github.repos.filter { q.isEmpty() || it.fullName.contains(q, true) || it.description?.contains(q, true) == true }.take(100)
+    val matches = remember(repos, q) {
+        repos.filter { q.isEmpty() || it.fullName.contains(q, true) || it.description?.contains(q, true) == true }.take(100)
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedTextField(
@@ -384,13 +478,13 @@ private fun GitHubRepoPicker(github: ai.antigem.data.github.GitHubManager.State,
             shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()
         )
         when {
-            github.reposLoading && github.repos.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
+            loading && repos.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
                 Text(L.components.gitClone.loadingYourRepositories, fontSize = 12.sp)
             }
-            github.reposError != null && github.repos.isEmpty() ->
-                Text(github.reposError, fontSize = 12.sp, color = ai.antigem.theme.AppColors.danger)
+            error != null && repos.isEmpty() ->
+                Text(error, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
             matches.isEmpty() -> Text(if (q.isEmpty()) L.components.gitClone.noRepositories else L.components.gitClone.noRepositoryMatchesQ(q), fontSize = 12.sp)
         }
         if (matches.isNotEmpty()) {
@@ -400,7 +494,7 @@ private fun GitHubRepoPicker(github: ai.antigem.data.github.GitHubManager.State,
                 modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
             ) {
                 LazyColumn {
-                    items(matches, key = { it.fullName }) { repo ->
+                    items(matches, key = { it.cloneUrl }) { repo ->
                         Column(
                             Modifier.fillMaxWidth()
                                 .clickable { onPick(repo.cloneUrl) }
@@ -412,6 +506,9 @@ private fun GitHubRepoPicker(github: ai.antigem.data.github.GitHubManager.State,
                                 if (repo.isPrivate) {
                                     Spacer(Modifier.width(6.dp))
                                     Text(L.common.private, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ai.antigem.theme.AppColors.warning)
+                                } else if (repo.isInternal) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(L.settings.gitLab.internalRepo, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                             repo.description?.let {

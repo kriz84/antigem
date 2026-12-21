@@ -106,20 +106,21 @@ object AndroidAutomation {
      * Turns the accessibility service on as the shell user or root (the picked ADB / Shizuku / root access), which also
      * works when Android blocks it as a restricted setting.
      */
-    suspend fun enableViaShell(context: Context): Result<Unit> {
-        DeviceAccess.notReadyMessage()?.let { return Result.failure(IllegalStateException(it)) }
+    suspend fun enableViaShell(context: Context, method: DeviceAccess.Mode = DeviceAccess.mode.value): Result<Unit> {
+        DeviceAccess.notReadyMessage(method)?.let { return Result.failure(IllegalStateException(it)) }
         val name = component(context).flattenToString()
-        val read = DeviceAccess.shell("settings get secure enabled_accessibility_services")
-        if (read.exitCode != 0) return Result.failure(IllegalStateException(read.output.trim().ifBlank { "settings get failed" }))
+        val read = DeviceAccess.shell("settings get secure enabled_accessibility_services", mode = method)
+        if (read.exitCode != 0) return Result.failure(IllegalStateException(read.output.trim().ifBlank { ai.antigem.i18n.L.settings.setup.readFailed }))
         val services = read.output.trim().split(':').filter { it.isNotBlank() && it != "null" }.toMutableList()
         if (services.none { it.equals(name, true) }) services += name
-        DeviceAccess.shell("settings put secure enabled_accessibility_services ${services.joinToString(":")}")
-        DeviceAccess.shell("settings put secure accessibility_enabled 1")
+        if (method != DeviceAccess.mode.value) return Result.failure(IllegalStateException(ai.antigem.i18n.L.settings.setup.methodChanged))
+        DeviceAccess.shell("settings put secure enabled_accessibility_services ${services.joinToString(":")}", mode = method)
+        DeviceAccess.shell("settings put secure accessibility_enabled 1", mode = method)
         repeat(20) {
             if (isServiceRunning()) return Result.success(Unit)
             delay(250)
         }
-        return if (isServiceEnabledInSettings(context)) Result.success(Unit) else Result.failure(IllegalStateException("Android didn't accept the change"))
+        return if (isServiceEnabledInSettings(context)) Result.success(Unit) else Result.failure(IllegalStateException(ai.antigem.i18n.L.settings.setup.denied))
     }
 
     // ---------------- tool list ----------------

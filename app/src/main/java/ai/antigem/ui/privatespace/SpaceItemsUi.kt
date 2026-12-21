@@ -2,7 +2,16 @@ package ai.antigem.ui.privatespace
 
 import ai.antigem.theme.chatPartBackground
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import ai.antigem.theme.ChatType
+import ai.antigem.ui.components.ToolAction
+import ai.antigem.ui.components.ToolAddButton
+import ai.antigem.ui.components.ToolFilter
+import ai.antigem.ui.components.ToolHeader
+import ai.antigem.ui.components.ToolMore
+import ai.antigem.ui.components.ToolScaffold
+import ai.antigem.ui.components.ChatMenuRow
+import ai.antigem.ui.components.rememberBouncyLazyScroll
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -76,11 +84,8 @@ internal fun SpaceHome(onClose: () -> Unit) {
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        // see-through: the page's wallpaper (PrivateSpaceScreen) shows behind it
-        containerColor = chatPartBackground(),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    ToolScaffold(
+        allowCapture = false,
         snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding().imePadding()) }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -179,7 +184,6 @@ private fun SpaceList(
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var byName by remember { mutableStateOf(false) }
-    var showNewMenu by remember { mutableStateOf(false) }
     var confirmEmptyTrash by remember { mutableStateOf(false) }
     val searchFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
@@ -198,67 +202,54 @@ private fun SpaceList(
     val favorites = if (filter == SpaceFilter.ALL && q.isEmpty() && !byName) shown.filter { it.favorite } else emptyList()
     val rest = if (favorites.isEmpty()) shown else shown.filterNot { it.favorite }
 
-    Column(Modifier.fillMaxSize()) {
-        // see-through over the page's wallpaper (no shadow then: it would show through as a grey band)
-        val barColor = chatPartBackground()
-        Surface(color = barColor, shadowElevation = if (barColor == Color.Transparent) 0.dp else 1.dp) {
-            Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { if (searching) { searching = false; query = "" } else onClose() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = L.common.back)
-                    }
-                    if (searching) {
-                        LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
-                        TextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            placeholder = { Text(L.privateSpace.list.search) },
-                            singleLine = true,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent
-                            ),
-                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
-                            modifier = Modifier.weight(1f).focusRequester(searchFocus).noAutofill()
-                        )
-                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, contentDescription = L.common.clear) }
-                    } else {
-                        Icon(Icons.Outlined.Shield, null, tint = ClaudeTerracotta, modifier = Modifier.padding(start = 4.dp).size(20.dp))
-                        Text(
-                            L.privateSpace.title,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f).padding(start = 8.dp).semantics { heading() }
-                        )
-                        IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, contentDescription = L.common.search) }
-                        IconButton(onClick = { byName = !byName }) {
-                            Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = if (byName) L.privateSpace.list.sortRecent else L.privateSpace.list.sortName)
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        ToolHeader(
+            title = L.privateSpace.title,
+            onBack = { if (searching) { searching = false; query = "" } else onClose() },
+            besideBack = if (searching) null else ({
+                ToolAction({ searching = true }) { Icon(Icons.Outlined.Search, L.common.search) }
+            }),
+            search = if (!searching) null else ({
+                LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
+                TextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(L.privateSpace.list.search) },
+                    singleLine = true,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth().focusRequester(searchFocus).noAutofill()
+                )
+            }),
+            filters = {
+                SpaceFilter.entries.forEach { f ->
+                    val count = items.count { f.matches(it) }
+                    if (count == 0 && f != SpaceFilter.ALL && f != filter) return@forEach
+                    ToolFilter(
+                        selected = filter == f,
+                        onClick = { filter = f },
+                        label = if (count > 0) "${f.label()} $count" else f.label(),
+                        leadingIcon = when (f) {
+                            SpaceFilter.FAVORITES -> ({ Icon(Icons.Outlined.StarOutline, null, Modifier.size(16.dp)) })
+                            SpaceFilter.TRASH -> ({ Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(16.dp)) })
+                            else -> null
                         }
-                        IconButton(onClick = { PrivateSpace.lock() }) { Icon(Icons.Outlined.Lock, contentDescription = L.privateSpace.list.lockNow) }
-                        IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, contentDescription = L.common.settings) }
-                    }
+                    )
                 }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SpaceFilter.entries.forEach { f ->
-                        val count = items.count { f.matches(it) }
-                        if (count == 0 && f != SpaceFilter.ALL && f != filter) return@forEach
-                        FilterChip(
-                            selected = filter == f,
-                            onClick = { filter = f },
-                            label = { Text(if (count > 0) "${f.label()} $count" else f.label()) },
-                            leadingIcon = when (f) {
-                                SpaceFilter.FAVORITES -> ({ Icon(Icons.Outlined.StarOutline, null, Modifier.size(16.dp)) })
-                                SpaceFilter.TRASH -> ({ Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(16.dp)) })
-                                else -> null
-                            }
-                        )
-                    }
+            }
+        ) {
+            if (searching) {
+                if (query.isNotEmpty()) ToolAction({ query = "" }) { Icon(Icons.Outlined.Close, L.common.clear) }
+            } else {
+                ToolAction({ PrivateSpace.lock() }) { Icon(Icons.Outlined.Lock, L.privateSpace.list.lockNow) }
+                ToolMore { dismiss ->
+                    ChatMenuRow(if (byName) L.privateSpace.list.sortRecent else L.privateSpace.list.sortName, Icons.AutoMirrored.Outlined.Sort) { dismiss(); byName = !byName }
+                    ChatMenuRow(L.common.settings, Icons.Outlined.Settings) { dismiss(); onSettings() }
                 }
             }
         }
@@ -267,12 +258,12 @@ private fun SpaceList(
             Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) { SecurityNotice(quick) }
         }
 
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.widthIn(max = 820.dp).fillMaxSize().navigationBarsPadding()) {
             if (shown.isEmpty()) {
                 Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         if (filter == SpaceFilter.TRASH) Icons.Outlined.DeleteOutline else Icons.Outlined.Shield, null,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f), modifier = Modifier.size(56.dp)
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp)
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
@@ -281,18 +272,20 @@ private fun SpaceList(
                             filter == SpaceFilter.TRASH -> L.privateSpace.list.trashEmpty
                             else -> L.privateSpace.list.empty
                         },
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        style = ChatType.title, textAlign = TextAlign.Center
                     )
                     if (q.isEmpty() && filter != SpaceFilter.TRASH) {
                         Spacer(Modifier.height(4.dp))
-                        Text(L.privateSpace.list.emptyHint, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
+                        Text(L.privateSpace.list.emptyHint, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
+                val bounce = rememberBouncyLazyScroll(listState)
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(bounce.modifier),
+                    userScrollEnabled = bounce.userScrollEnabled,
+                    overscrollEffect = bounce.overscrollEffect,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -314,20 +307,13 @@ private fun SpaceList(
             }
 
             if (filter != SpaceFilter.TRASH) {
-                Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp)) {
-                    FloatingActionButton(onClick = { showNewMenu = true }, containerColor = ClaudeTerracotta, contentColor = Color.White) {
-                        Icon(Icons.Outlined.Add, contentDescription = L.privateSpace.list.add)
-                    }
-                    DropdownMenu(expanded = showNewMenu, onDismissRequest = { showNewMenu = false }) {
-                        SpaceItemType.entries.forEach { t ->
-                            DropdownMenuItem(
-                                text = { Text(typeLabel(t)) },
-                                leadingIcon = { Icon(typeIcon(t), null, tint = typeColor(t)) },
-                                onClick = {
-                                    showNewMenu = false
-                                    onNew(t)
-                                }
-                            )
+                Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                    ToolAddButton(L.privateSpace.list.add, backdrop = null) { dismiss ->
+                        SpaceItemType.entries.forEach { type ->
+                            ChatMenuRow(typeLabel(type), typeIcon(type)) {
+                                dismiss()
+                                onNew(type)
+                            }
                         }
                     }
                 }
@@ -354,11 +340,9 @@ private fun SpaceList(
 @Composable
 private fun ListHeader(label: String) {
     Text(
-        label.uppercase(),
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+        label,
+        style = ChatType.section,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp, top = 4.dp).semantics { heading() }
     )
 }
@@ -366,23 +350,23 @@ private fun ListHeader(label: String) {
 @Composable
 private fun TypeBadge(type: SpaceItemType, size: Int = 40) {
     Box(
-        Modifier.size(size.dp).clip(RoundedCornerShape((size / 4).dp)).background(typeColor(type).copy(alpha = 0.15f)),
+        Modifier.size(size.dp),
         contentAlignment = Alignment.Center
     ) {
-        Icon(typeIcon(type), null, tint = typeColor(type), modifier = Modifier.size((size * 0.55f).dp))
+        Icon(typeIcon(type), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size((size * 0.65f).dp))
     }
 }
 
 @Composable
 private fun ItemRow(item: SpaceItem, onClick: () -> Unit, onCopy: (String) -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val subtitle = remember(item) { subtitleOf(item) }
     val secret = remember(item) { primarySecret(item) }
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick)
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             TypeBadge(item.type)
@@ -391,8 +375,7 @@ private fun ItemRow(item: SpaceItem, onClick: () -> Unit, onCopy: (String) -> Un
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         item.title.ifBlank { L.common.untitled },
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = ChatType.title,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = if (item.title.isBlank()) muted else MaterialTheme.colorScheme.onSurface,
@@ -426,7 +409,6 @@ private fun ItemViewer(id: String, onBack: () -> Unit, onEdit: (SpaceItemType) -
     val context = LocalContext.current
     val items by PrivateSpace.items.collectAsState()
     val item = items.firstOrNull { it.id == id }
-    var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     LaunchedEffect(item == null) { if (item == null) onBack() }
     BackHandler(onBack = onBack)
@@ -439,53 +421,39 @@ private fun ItemViewer(id: String, onBack: () -> Unit, onEdit: (SpaceItemType) -
     Column(Modifier.fillMaxSize()) {
         SpaceTopBar(item.title.ifBlank { L.common.untitled }, onBack = onBack) {
             if (!item.inTrash) {
-                IconButton(onClick = { PrivateSpace.toggleFavorite(item.id) }) {
+                ToolAction(onClick = { PrivateSpace.toggleFavorite(item.id) }) {
                     Icon(
                         if (item.favorite) Icons.Outlined.Star else Icons.Outlined.StarOutline,
                         contentDescription = if (item.favorite) L.privateSpace.item.unfavorite else L.privateSpace.item.makeFavorite,
                         tint = if (item.favorite) Color(0xFFF59E0B) else LocalContentColor.current
                     )
                 }
-                IconButton(onClick = { onEdit(item.type) }) { Icon(Icons.Outlined.Edit, contentDescription = L.common.edit) }
+                ToolAction(onClick = { onEdit(item.type) }) { Icon(Icons.Outlined.Edit, contentDescription = L.common.edit) }
             }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.common.more) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (item.inTrash) {
-                        DropdownMenuItem(
-                            text = { Text(L.privateSpace.item.restore) },
-                            leadingIcon = { Icon(Icons.Outlined.RestoreFromTrash, null) },
-                            onClick = {
-                                menu = false
-                                PrivateSpace.restoreFromTrash(item.id)
-                                showMessage(L.privateSpace.item.restored)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(L.privateSpace.item.deleteForever, color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = { Icon(Icons.Outlined.DeleteForever, null, tint = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                menu = false
-                                confirmDelete = true
-                            }
-                        )
-                    } else {
-                        DropdownMenuItem(
-                            text = { Text(L.privateSpace.item.moveToTrash) },
-                            leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
-                            onClick = {
-                                menu = false
-                                PrivateSpace.moveToTrash(item.id)
-                                showMessage(L.privateSpace.item.movedToTrash)
-                                onBack()
-                            }
-                        )
+            ToolMore { dismiss ->
+                if (item.inTrash) {
+                    ChatMenuRow(L.privateSpace.item.restore, Icons.Outlined.RestoreFromTrash) {
+                        dismiss()
+                        PrivateSpace.restoreFromTrash(item.id)
+                        showMessage(L.privateSpace.item.restored)
+                    }
+                    ChatMenuRow(L.privateSpace.item.deleteForever, Icons.Outlined.DeleteForever, danger = true) {
+                        dismiss()
+                        confirmDelete = true
+                    }
+                } else {
+                    ChatMenuRow(L.privateSpace.item.moveToTrash, Icons.Outlined.DeleteOutline) {
+                        dismiss()
+                        PrivateSpace.moveToTrash(item.id)
+                        showMessage(L.privateSpace.item.movedToTrash)
+                        onBack()
                     }
                 }
             }
         }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
+            Modifier.align(Alignment.CenterHorizontally).widthIn(max = 820.dp).fillMaxSize()
+                .verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -507,7 +475,15 @@ private fun ItemViewer(id: String, onBack: () -> Unit, onEdit: (SpaceItemType) -
             }
             if (item.tags.isNotEmpty()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item.tags.forEach { t -> AssistChip(onClick = {}, label = { Text(t) }, leadingIcon = { Icon(Icons.Outlined.Sell, null, Modifier.size(14.dp)) }) }
+                    item.tags.forEach { tag ->
+                        Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainer) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Outlined.Sell, null, Modifier.size(14.dp))
+                                Text(tag, style = ChatType.section)
+                            }
+                        }
+                    }
                 }
             }
             if (item.history.isNotEmpty()) HistorySection(item.history, onCopy = copy)
@@ -540,13 +516,12 @@ private fun ItemViewer(id: String, onBack: () -> Unit, onEdit: (SpaceItemType) -
 @Composable
 private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+            Text(title, style = ChatType.section, color = MaterialTheme.colorScheme.onSurfaceVariant)
             content()
         }
     }
@@ -649,9 +624,8 @@ private fun HistorySection(history: List<SpaceHistoryEntry>, onCopy: (String) ->
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column {
@@ -728,7 +702,8 @@ private fun ItemEditor(id: String?, type: SpaceItemType, onSaved: (String) -> Un
             TextButton(onClick = { save() }, enabled = canSave) { Text(L.common.save, fontWeight = FontWeight.SemiBold) }
         }
         Column(
-            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
+            Modifier.align(Alignment.CenterHorizontally).widthIn(max = 820.dp).fillMaxSize()
+                .imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             OutlinedTextField(
@@ -808,8 +783,8 @@ private fun FieldEditor(field: SpaceField, onChange: (SpaceField) -> Unit, onRem
     val custom = field.key == null
     val label = fieldLabel(field)
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.03f),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)) {

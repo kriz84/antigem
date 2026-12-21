@@ -64,7 +64,7 @@ internal fun SpaceSettingsScreen(onBack: () -> Unit, showMessage: (String) -> Un
             return
         }
         is SettingsSub.NewRecoveryKey -> {
-            RecoveryKeyScreen(recoveryKey = s.key, title = L.privateSpace.settings.newRecoveryTitle, onBack = null, onContinue = { sub = null })
+            RecoveryKeyScreen(recoveryKey = s.key, title = L.privateSpace.settings.newRecoveryTitle, onContinue = { sub = null })
             return
         }
         null -> Unit

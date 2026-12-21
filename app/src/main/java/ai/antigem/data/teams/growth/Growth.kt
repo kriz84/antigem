@@ -303,17 +303,36 @@ object Growth {
         }
     }
 
-    /** Settings → Teams → Import from Agent Memory: the user's global memories into YOU.md, once each. Returns how many. */
-    suspend fun importAgentMemory(): Result<Int> = runCatching {
+    /** Hold only the redacted global excerpts the user reviewed. Recheck markers at commit. */
+    internal class MemoryImport(val lines: Map<String, String>, val skipped: Int)
+
+    internal suspend fun previewAgentMemory(): Result<MemoryImport> = runCatching {
         val (_, list) = MemoryBridgeClient.list().getOrThrow()
+        val current = c.files.readYou()
+        val lines = linkedMapOf<String, String>()
+        var skipped = 0
+        for (mem in list) {
+            if (mem.isProject) continue
+            val mark = "(from Agent Memory: ${mem.name})"
+            if (mark in lines || mark in current) {
+                skipped++
+                continue
+            }
+            val body = mem.description.ifBlank { mem.text.lines().firstOrNull { it.isNotBlank() }.orEmpty() }.trim()
+            if (body.isNotEmpty()) lines[mark] = "- ${GrowthText.clip(TeamTools.redact(body), 240)} $mark"
+        }
+        MemoryImport(lines, skipped)
+    }
+
+    // The admin tool keeps its single explicit import operation.
+    suspend fun importAgentMemory(): Result<Int> =
+        previewAgentMemory().mapCatching { importAgentMemory(it).getOrThrow() }
+
+    internal fun importAgentMemory(preview: MemoryImport): Result<Int> = runCatching {
         var cur = c.files.readYou()
         var n = 0
-        for (mem in list.filter { !it.isProject }) {
-            val mark = "(from Agent Memory: ${mem.name})"
-            if (cur.contains(mark)) continue
-            val body = mem.description.ifBlank { mem.text.lines().firstOrNull { it.isNotBlank() }.orEmpty() }.trim()
-            if (body.isEmpty()) continue
-            val line = "- ${GrowthText.clip(TeamTools.redact(body), 240)} $mark"
+        for ((mark, line) in preview.lines) {
+            if (mark in cur) continue
             cur = GrowthText.appendLine(cur, line)
             c.db.addGrowth("you", "YOU.md", "add", null, line, "imported from Agent Memory")
             n++

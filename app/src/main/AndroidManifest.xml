@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- sharedUserId: AntiGem's own Termux:API and Termux:X11 apps (same signing key) share its files. Adding or removing it
-     later would force users to reinstall, so it stays. It is the app's package name: ai.antigem (release), ai.antidev
-     (debug), so the two never claim the same shared user with different signing keys. -->
+     later would force users to reinstall, so it stays. Each application ID gets its own shared user. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:sharedUserId="${applicationId}">
+
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -20,6 +21,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
@@ -299,8 +301,8 @@
             android:permission="${applicationId}.permission.RUN_COMMAND"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
-                <action android:name="ai.antigem.app.TermuxUrlOpenActivity" />
-                <action android:name="ai.antigem.app.TermuxOpenActivity" />
+                <action android:name="${applicationId}.app.TermuxUrlOpenActivity" />
+                <action android:name="${applicationId}.app.TermuxOpenActivity" />
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -313,7 +315,7 @@
             android:exported="true"
             android:permission="${applicationId}.permission.RUN_COMMAND">
             <intent-filter>
-                <action android:name="ai.antigem.app.request_storage_permissions" />
+                <action android:name="${applicationId}.app.request_storage_permissions" />
                 <action android:name="${applicationId}.app.reload_style" />
             </intent-filter>
         </receiver>
@@ -324,7 +326,7 @@
             android:exported="true"
             android:permission="${applicationId}.permission.RUN_COMMAND">
             <intent-filter>
-                <action android:name="ai.antigem.app.TermuxOpenReceiver" />
+                <action android:name="${applicationId}.app.TermuxOpenReceiver" />
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -353,9 +355,9 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Background terminal and AI language server execution" />
             <intent-filter>
-                <action android:name="ai.antigem.service_wake_lock" />
-                <action android:name="ai.antigem.service_wake_unlock" />
-                <action android:name="ai.antigem.service_stop" />
+                <action android:name="${applicationId}.service_wake_lock" />
+                <action android:name="${applicationId}.service_wake_unlock" />
+                <action android:name="${applicationId}.service_stop" />
             </intent-filter>
         </service>
 
@@ -384,6 +386,12 @@
             android:name="ai.antigem.data.voice.AgyVoiceCallService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Browser & chat background media playback: keeps audio alive when minimized or screen-off -->
+        <service
+            android:name="ai.antigem.data.media.MediaPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Network Interceptor: a VPN only for the apps the user picks; their traffic goes to the netcap engine -->
         <service

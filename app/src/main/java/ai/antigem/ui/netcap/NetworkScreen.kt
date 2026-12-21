@@ -1,5 +1,6 @@
 package ai.antigem.ui.netcap
 
+import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.theme.pageWallpaper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -153,10 +154,11 @@ fun NetworkScreen(
     }
     NetFloating.Attach()
 
+    val close by rememberUpdatedState(onClose)
     val host = remember {
         NetHost(
             navigate = { d -> stack.add(d) },
-            back = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else onClose() },
+            back = { if (visibleNow) { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else close() } },
             openInIde = onOpenInIde,
             askAi = onAskAi,
             openSettings = onOpenSettings,
@@ -168,11 +170,24 @@ fun NetworkScreen(
     // Back within 2 s leaves (the first only says so)
     var lastBack by remember { mutableLongStateOf(0L) }
     var backToast by remember { mutableStateOf<android.widget.Toast?>(null) }
+    LaunchedEffect(isVisible, tab, stack.size) {
+        lastBack = 0L
+        backToast?.cancel()
+        backToast = null
+    }
     BackHandler(enabled = isVisible) {
         when {
             stack.isNotEmpty() -> host.back()
+            tab == NetTab.TRAFFIC && TrafficUi.selecting -> {
+                lastBack = 0L
+                TrafficUi.selected.clear()
+            }
+            tab == NetTab.TRAFFIC && TrafficUi.scope != null -> {
+                lastBack = 0L
+                TrafficUi.scope = null
+            }
             engine.capturing -> onMinimize(false)
-            android.os.SystemClock.elapsedRealtime() - lastBack < 2000 -> {
+            lastBack != 0L && android.os.SystemClock.elapsedRealtime() - lastBack < 2000 -> {
                 lastBack = 0L
                 backToast?.cancel() // gone with the page, not left over the screen behind it
                 backToast = null
@@ -208,7 +223,9 @@ fun NetworkScreen(
             // the list stays built underneath (going back is instant, its scroll and filters stay); hidden from
             // TalkBack while another screen covers it
             Box(Modifier.fillMaxSize().then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)) {
-                NetHome(tab = tab, onTab = { tab = it }, engineState = engine)
+                ai.antigem.ui.navigation.BackBranch(isVisible && !covered) {
+                    NetHome(tab = tab, onTab = { tab = it }, engineState = engine)
+                }
             }
             // deeper screens slide in over it from the right (nothing underneath moves or fades: cheap to draw) and
             // slide out again on Back
@@ -224,11 +241,12 @@ fun NetworkScreen(
                     }.apply { targetContentZIndex = if (forward) 1f else -1f }
                 },
                 label = "net"
-            ) { (_, d) ->
+            ) { (depth, d) ->
                 if (d == NetDest.Home) return@AnimatedContent
                 // heavy parts (bodies, lists) wait until the slide has ended
                 val settled = transition.currentState == EnterExitState.Visible
-                CompositionLocalProvider(LocalNetSettled provides settled) {
+                val active = isVisible && depth == stack.size && d == dest
+                CompositionLocalProvider(LocalNetSettled provides settled, LocalNetActive provides active) {
                     Box(
                         // opaque: the same wallpaper again, so the list underneath never shows through
                         Modifier.fillMaxSize().background(AppColors.background).pageWallpaper(dense = true)
@@ -269,6 +287,7 @@ fun NetworkScreen(
 
 /** False while a screen is still sliding in: it shows its frame first and fills in the heavy parts after. */
 internal val LocalNetSettled = compositionLocalOf { true }
+internal val LocalNetActive = compositionLocalOf { true }
 
 /**
  * The engine session the flow screens read from: "" = the current capture session; "api:<workspace>" for the APIs
@@ -407,7 +426,7 @@ private fun HomeMenu() {
     var confirmClear by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, L.common.more, tint = AppColors.onBackground) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(L.netcap.ui.sessions) }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null) },
                 onClick = { open = false; host.navigate(NetDest.Sessions) })
             DropdownMenuItem(text = { Text(L.netcap.ui.newSession) }, leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, null) },

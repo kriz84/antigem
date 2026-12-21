@@ -1,5 +1,13 @@
 package ai.antigem.ui.teams
 
+import ai.antigem.ui.components.ChatMenuDivider
+import ai.antigem.ui.components.ChatMenuRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.runtime.key
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,31 +19,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,7 +41,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,73 +57,81 @@ import ai.antigem.ui.chat.ChatViewModel
 import ai.antigem.ui.components.PetPreview
 import ai.antigem.ui.components.pet.PetKind
 import ai.antigem.ui.components.pet.PetLook
-import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import ai.antigem.ui.components.mergedIntoRow
 
-/** A team: the office strip, then Chat · People · Notes (docs/teams/08-ui.md § Team page). */
+/** Keep the office in each scrollable tab so it can move clear of the editor. */
 @Composable
-fun TeamPage(vm: ChatViewModel, teamId: String, isVisible: Boolean, onBack: () -> Unit, onMember: (String) -> Unit) {
+fun TeamPage(vm: ChatViewModel, teamId: String, isVisible: Boolean, onBack: () -> Unit, onMember: (String) -> Unit, onTask: (String) -> Unit) {
     val teams by TeamCore.teams.collectAsState()
     val version by TeamCore.version.collectAsState()
     val team = teams.firstOrNull { it.id == teamId }
     if (team == null) {
-        LaunchedEffect(Unit) { onBack() }
+        val active = ai.antigem.ui.navigation.LocalBranchActive.current
+        LaunchedEffect(active) {
+            if (active) {
+                ai.antigem.ui.components.AppToastHelper.showToast(L.teams.screen.targetUnavailable)
+                onBack()
+            }
+        }
         return
     }
     val members = remember(team, version) { team.members.mapNotNull { TeamCore.member(it) } }
     val chatId = remember(team.id, version) { TeamCore.chats().firstOrNull { it.kind == ChatKind.TEAM && it.teamId == team.id }?.id }
-    val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(0) }
     val pager = rememberPagerState(initialPage = tab) { 4 }
     LaunchedEffect(pager.currentPage) { tab = pager.currentPage }
-    var menu by remember { mutableStateOf(false) }
+    var expanded by remember(chatId) { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     if (exporting) ExportDialog(listOf(team.id), team.name) { exporting = false }
     var edit by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        TeamsTopBar(title = team.name, onBack = onBack) {
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.teams.team.more) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(L.teams.team.editTeam) }, onClick = { menu = false; edit = true })
-                    DropdownMenuItem(text = { Text(if (team.paused) L.teams.team.resumeTeam else L.teams.team.pauseTeam) },
-                        onClick = { menu = false; TeamCore.setTeamPaused(team.id, !team.paused) })
-                    DropdownMenuItem(text = { Text(L.teams.team.exportTeam) }, onClick = { menu = false; exporting = true })
-                    DropdownMenuItem(text = { Text(L.teams.team.deleteTeam) }, onClick = { menu = false; confirmDelete = true })
-                }
+    TeamsPager(
+        pager, listOf(L.teams.team.chat, L.teams.team.board, L.teams.team.people, L.teams.team.notes),
+        team.name, onBack, L.teams.team.more,
+        chatFirst = true, expanded = expanded,
+        actions = { close ->
+            ChatMenuRow(L.teams.team.editTeam, Icons.Outlined.Edit) { close(); edit = true }
+            ChatMenuRow(if (team.paused) L.teams.team.resumeTeam else L.teams.team.pauseTeam) {
+                close()
+                TeamCore.setTeamPaused(team.id, !team.paused)
+            }
+            ChatMenuRow(L.teams.team.exportTeam) { close(); exporting = true }
+            ChatMenuDivider()
+            ChatMenuRow(L.teams.team.deleteTeam, Icons.Outlined.DeleteOutline, danger = true) {
+                close()
+                confirmDelete = true
             }
         }
-        OfficeStrip(vm, members, team.lead, chatId, isVisible, onMember)
-        if (team.purpose.isNotBlank()) Text(team.purpose, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
-        TabRow(selectedTabIndex = pager.currentPage) {
-            listOf(L.teams.team.chat, L.teams.team.board, L.teams.team.people, L.teams.team.notes).forEachIndexed { i, label ->
-                Tab(selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(label) })
+    ) { page, bars ->
+        val active = isVisible && pager.currentPage == page
+        val office: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                OfficeStrip(vm, members, team.lead, chatId, active, onMember)
+                if (team.purpose.isNotBlank()) Text(team.purpose, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
             }
         }
-        HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = pager.currentPage != 0) { page ->
-            when (page) {
-                0 -> if (chatId != null) TeamChatContent(chatId, isVisible && pager.currentPage == 0, Modifier.fillMaxSize())
-                1 -> TasksList(team.id, version) { TeamsNav.openTask(it) }
-                2 -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(members, key = { it.id }) { m ->
-                        Row(Modifier.fillMaxWidth().clickable { onMember(m.id) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            MemberFace(m, 40.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(m.name + if (m.id == team.lead) " · lead" else "", style = MaterialTheme.typography.titleSmall)
-                                Text(listOf(m.role, MemberHealth.agentName(m.agentKind)).filter { it.isNotBlank() }.joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+        when (page) {
+            0 -> if (chatId != null) key(chatId) {
+                TeamChatContent(
+                    chatId, active, vm, expanded, onExpandedChange = { expanded = it },
+                    header = { Spacer(Modifier.height(bars.calculateTopPadding())) }, introduction = office
+                )
+            } else Box(Modifier.fillMaxSize().padding(bars)) { office() }
+            1 -> TasksList(team.id, version, onTask, bars, office)
+            2 -> TeamsList(bars, office) {
+                itemsIndexed(members, key = { _, member -> member.id }) { index, member ->
+                    TeamsRow(index == 0, index == members.lastIndex) {
+                        PersonRow(vm, member, version, L.teams.homeLists.lead.takeIf { member.id == team.lead }) {
+                            onMember(member.id)
                         }
                     }
                 }
-                else -> TeamNotes(team.id, version)
             }
+            else -> TeamNotes(team.id, version, bars, office)
         }
     }
     if (edit) TeamDialog(existing = team, onDismiss = { edit = false })
@@ -161,10 +165,10 @@ private fun OfficeStrip(vm: ChatViewModel, members: List<Member>, lead: String?,
                 Text(m.name + if (m.id == lead) " ★" else "", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 Text(
                     when {
-                        m.paused -> "paused"
+                        m.paused -> L.teams.homeLists.paused
                         working -> "working"
                         !h.ok -> L.teams.team.cantWork
-                        else -> "ready"
+                        else -> L.teams.member.ready
                     },
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
@@ -174,11 +178,12 @@ private fun OfficeStrip(vm: ChatViewModel, members: List<Member>, lead: String?,
 }
 
 @Composable
-private fun TeamNotes(teamId: String, version: Long) {
+private fun TeamNotes(teamId: String, version: Long, bars: PaddingValues, office: @Composable () -> Unit) {
     var text by remember(teamId, version) { mutableStateOf(TeamCore.files.readTeamNotes(teamId)) }
     var dirty by remember(teamId) { mutableStateOf(false) }
     val needs by ai.antigem.data.teams.safety.TeamNeeds.items.collectAsState()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bars).padding(16.dp)) {
+        office()
         // the lead's rule suggestions for this team (Accept puts them in the notes, docs/teams/05-growth.md)
         needs.filter { it.kind == "rule" && it.itemId == teamId }.forEach { NeedRow(it) }
         Text(L.teams.team.teamNotesHowThisTeamWorks,

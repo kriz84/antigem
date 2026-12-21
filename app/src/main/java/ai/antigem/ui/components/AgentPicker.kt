@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +37,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.domain.model.AgentKind
@@ -44,43 +44,22 @@ import ai.antigem.i18n.L
 import ai.antigem.ui.jarvis.Cyan
 import ai.antigem.ui.jarvis.JarvisBotIcon
 
-val ClaudeAccent = Color(0xFFD97757)
-
-/** Antigravity's color across the app (same blue as its settings group). */
-val AgyAccent = Color(0xFF3B82F6)
-
-/** OpenCode's color across the app. */
-val OpenCodeAccent = Color(0xFF10B981)
-
-/** Codex's color across the app. */
-val CodexAccent = Color(0xFF8B5CF6)
-
-/** The Local agent's (on-device models) color across the app. */
-val LocalAccent = Color(0xFF0EA5E9)
-
-/** DeepSeek Harness's color across the app (DeepSeek's blue). */
-val DshAccent = Color(0xFF4D6BFE)
-
-fun AgentKind.label(): String = when (this) {
-    AgentKind.AGY -> L.common.antigravity
-    AgentKind.CLAUDE -> L.common.claudeCode
-    AgentKind.OPENCODE -> "OpenCode"
-    AgentKind.CODEX -> L.common.codex
-    AgentKind.LOCAL -> L.common.onDevice
-    AgentKind.DSH -> L.common.deepseekHarness
-}
-
-fun AgentKind.accent(): Color = when (this) {
-    AgentKind.AGY -> AgyAccent
-    AgentKind.CLAUDE -> ClaudeAccent
-    AgentKind.OPENCODE -> OpenCodeAccent
-    AgentKind.CODEX -> CodexAccent
-    AgentKind.LOCAL -> LocalAccent
-    AgentKind.DSH -> DshAccent
+/** Only a fresh chat shows the picker. Agent menus take no space in this column. */
+@Composable
+internal fun ColumnScope.AgentControls(
+    picker: (@Composable () -> Unit)?,
+    controls: @Composable () -> Unit
+) {
+    if (picker != null) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            picker()
+        }
+    }
+    controls()
 }
 
 /**
- * Picker for the agent of a new chat: a row of round badges (the agent's logo, its name below, a ring
+ * New chats use a compact selector by default. The optional full row shows round badges (the agent's logo, its name below, a ring
  * on the chosen one). [statusColors] adds each agent's status dot and [statusLabels] its status for TalkBack.
  * [onNewJarvisChat] adds a Jarvis button at the end. The row appears when there are at least two agent choices
  * or a Jarvis button. All badges scroll together when the row exceeds the available width.
@@ -97,8 +76,12 @@ fun AgentPicker(
     teamsSelected: Boolean = false,
     onOpenTeams: (() -> Unit)? = null
 ) {
-    if (agents.size < 2 && onNewJarvisChat == null && onOpenTeams == null) return
     val visibleAgents = AgentKind.entries.filter { it in agents }
+    if (ai.antigem.theme.ModernUi.compact) {
+        CompactAgentPicker(selected, visibleAgents, statusColors, statusLabels, teamsSelected, onSelect, onNewJarvisChat, onOpenTeams, modifier)
+        return
+    }
+    if (agents.size < 2 && onNewJarvisChat == null && onOpenTeams == null) return
     val itemCount = visibleAgents.size + (if (onNewJarvisChat != null) 1 else 0) + (if (onOpenTeams != null) 1 else 0)
     Row(
         modifier = modifier
@@ -146,26 +129,6 @@ fun AgentPicker(
                 ai.antigem.ui.teams.TeamsEmblemIcon(26.dp, teamsAccent)
             }
         }
-    }
-}
-
-/**
- * The empty chat's column: its last child (the slot of the new chat's [AgentPicker]) at the bottom, the others centered
- * as a group in the space above it, so the picker doesn't move when the card above it changes. Stacked from the top
- * when they don't fit (the column then scrolls).
- */
-val CenteredAbovePinnedLast: Arrangement.Vertical = object : Arrangement.Vertical {
-    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
-        if (sizes.isEmpty()) return
-        val last = sizes.size - 1
-        var group = 0
-        for (i in 0 until last) group += sizes[i]
-        var y = ((totalSize - sizes[last] - group) / 2).coerceAtLeast(0)
-        for (i in 0 until last) {
-            outPositions[i] = y
-            y += sizes[i]
-        }
-        outPositions[last] = (totalSize - sizes[last]).coerceAtLeast(y)
     }
 }
 

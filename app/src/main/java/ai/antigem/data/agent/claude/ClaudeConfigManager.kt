@@ -85,23 +85,36 @@ class ClaudeConfigManager(
         _settingsError.value = if (response.success) null else response.error
     }
 
-    fun saveSettings(newSettings: JsonObject, feedback: String = L.agent.claudeConfigManager.saved) =
-        updateSettings(feedback) { newSettings }
+    /** Compare inside the same lock used by Defaults and Permissions. */
+    fun saveEditedSettings(expected: JsonObject, edited: JsonObject, done: (String?) -> Unit) {
+        scope.launch {
+            val problem = settingsMutex.withLock {
+                if (_settings.value != expected) L.settings.agents.overwritten
+                else writeSettings(edited, L.claude.settings.settingsJsonSaved)
+            }
+            done(problem)
+        }
+    }
+
+    private suspend fun writeSettings(next: JsonObject, feedback: String): String? =
+        client.saveSettings(next).fold(
+            onSuccess = {
+                if (it.success) {
+                    _settings.value = next
+                    _settingsError.value = null
+                    _messages.tryEmit(feedback)
+                    onSettingsChanged()
+                    null
+                } else L.agent.claudeConfigManager.saveFailedError(it.error)
+            },
+            onFailure = { L.agent.claudeConfigManager.saveFailedMessage(it.message) }
+        )
 
     private fun updateSettings(feedback: String = L.agent.claudeConfigManager.saved, change: (JsonObject) -> JsonObject) {
         scope.launch {
             settingsMutex.withLock {
                 val next = change(_settings.value ?: JsonObject(emptyMap()))
-                client.saveSettings(next)
-                    .onSuccess {
-                        if (it.success) {
-                            _settings.value = next
-                            _settingsError.value = null
-                            _messages.tryEmit(feedback)
-                            onSettingsChanged()
-                        } else _messages.tryEmit(L.agent.claudeConfigManager.saveFailedError(it.error))
-                    }
-                    .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.saveFailedMessage(it.message)) }
+                writeSettings(next, feedback)?.let { _messages.tryEmit(it) }
             }
         }
     }
@@ -182,156 +195,185 @@ class ClaudeConfigManager(
 
     // ---------------------------------------------------------------- memory (CLAUDE.md)
 
-    private val _memory = MutableStateFlow<ClaudeMemoryResponse?>(null)
-    val memory: StateFlow<ClaudeMemoryResponse?> = _memory.asStateFlow()
+    /** A visit has its own project, scope and responses, even when two windows share this manager. */
+    inner class Instructions {
+        private var lastRequest = 0L
+        private val _memory = MutableStateFlow<ClaudeMemoryResponse?>(null)
+        val memory: StateFlow<ClaudeMemoryResponse?> = _memory.asStateFlow()
 
-    fun loadMemory(scopeName: String, cwd: String?) {
-        scope.launch {
+        fun loadMemory(scopeName: String, cwd: String?) {
+            val request = ++lastRequest
             _memory.value = null
-            client.memory(scopeName, cwd)
-                .onSuccess { _memory.value = it }
-                .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.couldNotReadClaudeMdMessage(it.message)) }
+            scope.launch {
+                client.memory(scopeName, cwd)
+                    .onSuccess { if (request == lastRequest) _memory.value = it }
+                    .onFailure {
+                        if (request == lastRequest) _memory.value = ClaudeMemoryResponse(
+                            error = L.agent.claudeConfigManager.couldNotReadClaudeMdMessage(it.message))
+                    }
+            }
         }
-    }
 
-    fun saveMemory(scopeName: String, cwd: String?, content: String) {
-        scope.launch {
-            client.saveMemory(scopeName, cwd, content)
-                .onSuccess {
-                    if (it.success) {
-                        _messages.tryEmit(L.agent.claudeConfigManager.claudeMdSaved)
-                        _memory.value = _memory.value?.copy(content = content, exists = true)
-                    } else _messages.tryEmit(L.agent.claudeConfigManager.saveFailedError(it.error))
-                }
-                .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.saveFailedMessage(it.message)) }
+        fun saveMemory(scopeName: String, cwd: String?, content: String) {
+            val request = lastRequest
+            scope.launch {
+                client.saveMemory(scopeName, cwd, content)
+                    .onSuccess {
+                        if (it.success) {
+                            _messages.tryEmit(L.agent.claudeConfigManager.claudeMdSaved)
+                            if (request == lastRequest) _memory.value = _memory.value?.copy(content = content, exists = true)
+                        } else _messages.tryEmit(L.agent.claudeConfigManager.saveFailedError(it.error))
+                    }
+                    .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.saveFailedMessage(it.message)) }
+            }
         }
-    }
 
-    private val _autoMemory = MutableStateFlow<ClaudeAutoMemoryResponse?>(null)
-    /** Notes Claude saved by itself for the project (null while loading). */
-    val autoMemory: StateFlow<ClaudeAutoMemoryResponse?> = _autoMemory.asStateFlow()
+        private val _autoMemory = MutableStateFlow<ClaudeAutoMemoryResponse?>(null)
+        /** Notes Claude saved by itself for the project (null while loading). */
+        val autoMemory: StateFlow<ClaudeAutoMemoryResponse?> = _autoMemory.asStateFlow()
 
-    fun loadAutoMemory(cwd: String?) {
-        scope.launch {
-            _autoMemory.value = null
-            client.autoMemory(cwd)
-                .onSuccess { _autoMemory.value = it }
-                .onFailure { _autoMemory.value = ClaudeAutoMemoryResponse(error = it.message ?: L.agent.claudeConfigManager.cannotReachTheBridge) }
+        fun loadAutoMemory(cwd: String?) {
+            scope.launch {
+                _autoMemory.value = null
+                client.autoMemory(cwd)
+                    .onSuccess { _autoMemory.value = it }
+                    .onFailure { _autoMemory.value = ClaudeAutoMemoryResponse(error = it.message ?: L.agent.claudeConfigManager.cannotReachTheBridge) }
+            }
         }
-    }
 
-    fun deleteAutoMemory(cwd: String?, name: String) {
-        scope.launch {
-            client.deleteAutoMemory(cwd, name)
-                .onSuccess {
-                    if (it.success) {
-                        _messages.tryEmit(L.agent.claudeConfigManager.deletedName(name))
-                        _autoMemory.value = _autoMemory.value?.let { m -> m.copy(files = m.files.filter { f -> f.name != name }) }
-                    } else _messages.tryEmit(L.agent.claudeConfigManager.deleteFailedError(it.error))
-                }
-                .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.deleteFailedMessage(it.message)) }
+        fun deleteAutoMemory(cwd: String?, name: String) {
+            scope.launch {
+                client.deleteAutoMemory(cwd, name)
+                    .onSuccess {
+                        if (it.success) {
+                            _messages.tryEmit(L.agent.claudeConfigManager.deletedName(name))
+                            _autoMemory.value = _autoMemory.value?.let { m -> m.copy(files = m.files.filter { f -> f.name != name }) }
+                        } else _messages.tryEmit(L.agent.claudeConfigManager.deleteFailedError(it.error))
+                    }
+                    .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.deleteFailedMessage(it.message)) }
+            }
         }
     }
 
     // ---------------------------------------------------------------- MCP
 
-    private val _mcpServers = MutableStateFlow<List<ClaudeMcpServer>>(emptyList())
-    val mcpServers: StateFlow<List<ClaudeMcpServer>> = _mcpServers.asStateFlow()
+    // The Jarvis integration reads the global configuration. Settings gets a separate
+    // list per visit so a probe in another window cannot replace a project's records.
+    private val globalMcp = McpSession()
+    val mcpServers get() = globalMcp.mcpServers
+    internal val jarvisMcp get() = globalMcp
+    fun loadMcp(cwd: String?) = globalMcp.loadMcp(cwd)
+    fun addMcp(req: ClaudeMcpAddRequest, cwd: String?) = globalMcp.addMcp(req, cwd)
 
-    private val _mcpLoading = MutableStateFlow(false)
-    val mcpLoading: StateFlow<Boolean> = _mcpLoading.asStateFlow()
+    inner class McpSession {
+        private val _mcpServers = MutableStateFlow<List<ClaudeMcpServer>>(emptyList())
+        val mcpServers: StateFlow<List<ClaudeMcpServer>> = _mcpServers.asStateFlow()
 
-    private val _mcpOps = MutableStateFlow<Map<String, String>>(emptyMap())
-    /** Server name → what is being done to it right now ("Adding…", "Removing…"). */
-    val mcpOps: StateFlow<Map<String, String>> = _mcpOps.asStateFlow()
+        private val _loadError = MutableStateFlow<String?>(null)
+        val loadError = _loadError.asStateFlow()
+        private var generation = 0L
+        private val _mcpLoading = MutableStateFlow(false)
+        val mcpLoading: StateFlow<Boolean> = _mcpLoading.asStateFlow()
 
-    private val _mcpAddError = MutableStateFlow<Pair<String, String>?>(null)
-    /** The last add that failed: server name → the CLI's error (shown on the add sheet / list). */
-    val mcpAddError: StateFlow<Pair<String, String>?> = _mcpAddError.asStateFlow()
+        private val _mcpOps = MutableStateFlow<Map<String, String>>(emptyMap())
+        /** Server name → what is being done to it right now ("Adding…", "Removing…"). */
+        val mcpOps: StateFlow<Map<String, String>> = _mcpOps.asStateFlow()
 
-    private fun setMcpOp(name: String, op: String?) {
-        _mcpOps.value = if (op == null) _mcpOps.value - name else _mcpOps.value + (name to op)
-    }
+        private val _mcpAddError = MutableStateFlow<Pair<String, String>?>(null)
+        /** The last add that failed: server name → the CLI's error (shown on the add sheet / list). */
+        val mcpAddError: StateFlow<Pair<String, String>?> = _mcpAddError.asStateFlow()
 
-    fun loadMcp(cwd: String?) {
-        scope.launch { loadMcpNow(cwd) }
-    }
+        private fun setMcpOp(name: String, op: String?) {
+            _mcpOps.value = if (op == null) _mcpOps.value - name else _mcpOps.value + (name to op)
+        }
 
-    internal suspend fun updateMcpDeviceId(req: ClaudeMcpAddRequest, deviceId: String): Result<Unit> =
-        client.updateMcpDeviceId(req, deviceId).onSuccess { loadMcp(req.cwd.ifBlank { null }) }
+        fun loadMcp(cwd: String?) {
+            scope.launch { loadMcpNow(cwd) }
+        }
 
-    fun addMcp(req: ClaudeMcpAddRequest, cwd: String?) {
-        scope.launch {
-            _mcpAddError.value = null
-            setMcpOp(req.name, L.agent.claudeConfigManager.adding)
-            val error = client.addMcpServer(req).fold(
-                { if (it.success) null else it.error?.lines()?.lastOrNull { l -> l.isNotBlank() } ?: L.agent.claudeConfigManager.addFailed },
-                { it.message ?: L.agent.claudeConfigManager.addFailed }
-            )
-            if (error != null) {
+        internal suspend fun updateMcpDeviceId(req: ClaudeMcpAddRequest, deviceId: String): Result<Unit> =
+            client.updateMcpDeviceId(req, deviceId).onSuccess { loadMcp(req.cwd.ifBlank { null }) }
+
+        fun addMcp(req: ClaudeMcpAddRequest, cwd: String?) {
+            scope.launch {
+                _mcpAddError.value = null
+                setMcpOp(req.name, L.agent.claudeConfigManager.adding)
+                val error = client.addMcpServer(req).fold(
+                    { if (it.success) null else it.error?.lines()?.lastOrNull { l -> l.isNotBlank() } ?: L.agent.claudeConfigManager.addFailed },
+                    { it.message ?: L.agent.claudeConfigManager.addFailed }
+                )
+                if (error != null) {
+                    setMcpOp(req.name, null)
+                    _mcpAddError.value = req.name to error
+                    _messages.tryEmit(L.agent.claudeConfigManager.couldNotAddNameError(req.name, error))
+                    return@launch
+                }
+                // added: the status check connects to it (can take a few seconds)
+                setMcpOp(req.name, L.common.connecting)
+                loadMcpNow(cwd)
                 setMcpOp(req.name, null)
-                _mcpAddError.value = req.name to error
-                _messages.tryEmit(L.agent.claudeConfigManager.couldNotAddNameError(req.name, error))
-                return@launch
+                val added = _mcpServers.value.find { it.name == req.name }
+                _messages.tryEmit(
+                    when (added?.status) {
+                        "connected" -> L.agent.claudeConfigManager.nameConnectedToolscountTools(req.name, added.tools.size)
+                        "failed" -> L.agent.claudeConfigManager.nameWasAddedButFailedTo(req.name)
+                        else -> L.agent.claudeConfigManager.addedName(req.name)
+                    }
+                )
             }
-            // added: the status check connects to it (can take a few seconds)
-            setMcpOp(req.name, "Connecting…")
-            loadMcpNow(cwd)
-            setMcpOp(req.name, null)
-            val added = _mcpServers.value.find { it.name == req.name }
-            _messages.tryEmit(
-                when (added?.status) {
-                    "connected" -> L.agent.claudeConfigManager.nameConnectedToolscountTools(req.name, added.tools.size)
-                    "failed" -> L.agent.claudeConfigManager.nameWasAddedButFailedTo(req.name)
-                    else -> L.agent.claudeConfigManager.addedName(req.name)
-                }
-            )
         }
-    }
 
-    fun removeMcp(name: String, scopeName: String?, cwd: String?) {
-        scope.launch {
-            setMcpOp(name, L.agent.claudeConfigManager.removing)
-            client.removeMcpServer(name, scopeName, cwd)
-                .onSuccess {
-                    if (it.success) {
-                        _messages.tryEmit(L.agent.claudeConfigManager.removedName(name))
-                        _mcpServers.value = _mcpServers.value.filter { s -> s.name != name }
-                    } else _messages.tryEmit(it.error ?: L.agent.claudeConfigManager.removeFailed)
-                }
-                .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.removeFailedMessage(it.message)) }
-            setMcpOp(name, null)
-            loadMcpNow(cwd)
+        fun removeMcp(name: String, scopeName: String?, cwd: String?) {
+            scope.launch {
+                setMcpOp(name, L.agent.claudeConfigManager.removing)
+                client.removeMcpServer(name, scopeName, cwd)
+                    .onSuccess {
+                        if (it.success) {
+                            _messages.tryEmit(L.agent.claudeConfigManager.removedName(name))
+                            _mcpServers.value = _mcpServers.value.filter { s -> s.name != name }
+                        } else _messages.tryEmit(it.error ?: L.agent.claudeConfigManager.removeFailed)
+                    }
+                    .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.removeFailedMessage(it.message)) }
+                setMcpOp(name, null)
+                loadMcpNow(cwd)
+            }
         }
-    }
 
-    /** Turns server [name] off or on for every new chat; the list is read again after. */
-    fun setMcpEnabled(name: String, enabled: Boolean, cwd: String?) {
-        scope.launch {
-            setMcpOp(name, if (enabled) L.agent.claudeConfigManager.turningOn else L.agent.claudeConfigManager.turningOff)
-            client.setMcpServerEnabled(name, enabled, cwd)
-                .onSuccess {
-                    if (it.success) _messages.tryEmit(if (enabled) L.agent.claudeConfigManager.nameTurnedOnNewChatsStart(name) else L.agent.claudeConfigManager.nameTurnedOffNewChatsWont(name))
-                    else _messages.tryEmit(L.agent.claudeConfigManager.couldNotChangeNameError(name, it.error.orEmpty()))
-                }
-                .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.couldNotChangeNameError(name, it.message.orEmpty())) }
-            setMcpOp(name, null)
-            // the bridge changed settings.json: a later setting saved from the old copy would undo it
-            loadSettings()
-            loadMcpNow(cwd)
+        /** Turns server [name] off or on for every new chat; the list is read again after. */
+        fun setMcpEnabled(name: String, enabled: Boolean, cwd: String?) {
+            scope.launch {
+                setMcpOp(name, if (enabled) L.agent.claudeConfigManager.turningOn else L.agent.claudeConfigManager.turningOff)
+                client.setMcpServerEnabled(name, enabled, cwd)
+                    .onSuccess {
+                        if (it.success) _messages.tryEmit(if (enabled) L.agent.claudeConfigManager.nameTurnedOnNewChatsStart(name) else L.agent.claudeConfigManager.nameTurnedOffNewChatsWont(name))
+                        else _messages.tryEmit(L.agent.claudeConfigManager.couldNotChangeNameError(name, it.error.orEmpty()))
+                    }
+                    .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.couldNotChangeNameError(name, it.message.orEmpty())) }
+                setMcpOp(name, null)
+                // the bridge changed settings.json: a later setting saved from the old copy would undo it
+                loadSettings()
+                loadMcpNow(cwd)
+            }
         }
-    }
 
-    private suspend fun loadMcpNow(cwd: String?) {
-        _mcpLoading.value = true
-        client.mcpServers(cwd)
-            .onSuccess { if (it.success) _mcpServers.value = it.servers else _messages.tryEmit(L.agent.claudeConfigManager.mcpStatusFailedError(it.error)) }
-            .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.mcpStatusFailedMessage(it.message)) }
-        _mcpLoading.value = false
+        private suspend fun loadMcpNow(cwd: String?) {
+            val request = ++generation
+            _loadError.value = null
+            _mcpLoading.value = true
+            val result = client.mcpServers(cwd)
+            if (request != generation) return
+            result.onSuccess {
+                if (it.success) _mcpServers.value = it.servers
+                else _loadError.value = L.agent.claudeConfigManager.mcpStatusFailedError(it.error)
+            }.onFailure { _loadError.value = L.agent.claudeConfigManager.mcpStatusFailedMessage(it.message) }
+            _mcpLoading.value = false
+        }
     }
 
     // ---------------------------------------------------------------- plugins
 
+    private val _pluginLoadError = MutableStateFlow<String?>(null)
+    val pluginLoadError = _pluginLoadError.asStateFlow()
     private val _plugins = MutableStateFlow<ClaudePluginsResponse?>(null)
     val plugins: StateFlow<ClaudePluginsResponse?> = _plugins.asStateFlow()
 
@@ -347,9 +389,13 @@ class ClaudeConfigManager(
 
     fun loadPlugins() {
         scope.launch {
+            _pluginLoadError.value = null
             client.plugins()
-                .onSuccess { _plugins.value = it }
-                .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.pluginListFailedMessage(it.message)) }
+                .onSuccess {
+                    if (it.success) _plugins.value = it
+                    else _pluginLoadError.value = L.agent.claudeConfigManager.pluginListFailedMessage(it.error)
+                }
+                .onFailure { _pluginLoadError.value = L.agent.claudeConfigManager.pluginListFailedMessage(it.message) }
         }
     }
 

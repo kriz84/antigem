@@ -62,15 +62,15 @@ fun AgyTelemetryCard() {
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+        shape = RoundedCornerShape(16.dp),
+        color = ai.antigem.ui.settings.components.settingsCardColor(),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.searchableSetting(
-                    SettingsSection.AGY_CLI, L.agents.agyTelemetryCard.disableAgyTelemetryUploads,
+                    SettingsSection.AGY_PRIVACY, L.agents.agyTelemetryCard.disableAgyTelemetryUploads,
                     hint = L.agents.agyTelemetryCard.blocksClearcutUploads,
                     keywords = "privacy metered data bandwidth clearcut proxy"
                 ).fillMaxWidth().toggleRowSemantics(enabled && managed, ::onToggle, enabled = canChange)

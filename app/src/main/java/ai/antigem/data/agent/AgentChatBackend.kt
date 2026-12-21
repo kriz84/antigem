@@ -1,6 +1,8 @@
 package ai.antigem.data.agent
 
 import ai.antigem.domain.model.AgentKind
+import ai.antigem.data.agent.queue.PendingMessage
+import ai.antigem.data.agent.queue.QueueTurn
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.Conversation
 import kotlinx.coroutines.flow.StateFlow
@@ -12,10 +14,14 @@ interface AgentChatBackend {
     val currentConversation: StateFlow<Conversation?>
     val messages: StateFlow<List<ChatMessage>>
     val isStreaming: StateFlow<Boolean>
+    /** Only a live, interruptible reply has a token. The queue waits for idle before sending again. */
+    val queueTurn: StateFlow<QueueTurn?>
+    suspend fun interruptForQueue(turn: QueueTurn, message: PendingMessage): Boolean
     val isLoadingConversation: StateFlow<Boolean>
     val conversationError: StateFlow<String?>
 
-    fun startNewChat()
+    /** A suspended, unsent chat must attach its original local id without fetching a transcript. */
+    fun startNewChat(draft: Conversation? = null)
     fun selectConversation(id: String)
     fun sendMessage(content: String, delivery: ai.antigem.data.agent.queue.QueueDelivery? = null)
     fun stopStreaming()

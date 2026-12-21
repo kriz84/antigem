@@ -23,11 +23,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+
+internal data class TeamChatList(
+    val chats: List<TeamChat> = emptyList(),
+    val unread: Map<String, Int> = emptyMap()
+)
 
 /**
  * The Team core (docs/teams/02-runtime.md): the only entry point for Teams' screens and tools. Members and their files,
@@ -454,6 +462,13 @@ object TeamCore {
     }
 
     fun chats(): List<TeamChat> = if (attached) db.chats() else emptyList()
+
+    // Both chat windows and the new-chat picker share the same database read.
+    internal val chatList by lazy {
+        version.map {
+            if (attached) withContext(Dispatchers.IO) { db.chatList() } else TeamChatList()
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), TeamChatList())
+    }
 
     fun chat(id: String): TeamChat? = if (attached) db.chat(id) else null
 

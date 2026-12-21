@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import ai.antigem.ui.settings.components.settingsScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -86,6 +87,9 @@ import ai.antigem.data.agent.codex.CodexProviderTestResult
 import ai.antigem.data.agent.codex.effortLabel
 import ai.antigem.data.agent.codex.sizeLabel
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.agents.ProviderPart
+import ai.antigem.ui.settings.agents.ProviderParts
+import ai.antigem.ui.settings.agents.rememberEditorClose
 import ai.antigem.theme.QuotaAmber
 import ai.antigem.theme.QuotaGreen
 import ai.antigem.theme.QuotaRed
@@ -138,38 +142,43 @@ fun CodexProvidersPage(backend: CodexChatBackend) {
     val results = remember { mutableStateMapOf<String, CodexProviderTestResult>() }
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
 
+    var loadError by remember { mutableStateOf<String?>(null) }
     suspend fun reload() {
         loading = true
         backend.client.providers(detect = true).onSuccess { r ->
+            loadError = if (r.success) null else L.settings.agents.providerError
             if (r.success) {
                 configProviders = r.config_providers.orEmpty()
                 defaultIdleTimeoutSec = r.default_idle_timeout_sec
             }
-        }
+        }.onFailure { loadError = it.message ?: L.settings.agents.providerError }
         backend.refreshProviders()
         loading = false
     }
-    LaunchedEffect(Unit) { reload() }
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { reload() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(L.codex.providers.otherOpenaiCompatibleApis, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(L.codex.providers.pageSubtitle, fontSize = 11.5.sp, lineHeight = 15.sp, color = muted)
+        ClaudeCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(L.codex.providers.otherOpenaiCompatibleApis, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(L.codex.providers.pageSubtitle, fontSize = 11.5.sp, lineHeight = 15.sp, color = muted)
+                }
+                if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = CodexAccent)
+                else IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
             }
-            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = CodexAccent)
-            else IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
         }
 
+        loadError?.let { ClaudeCard { Text(it, color = MaterialTheme.colorScheme.error) } }
         ai.antigem.ui.agents.AgentTimeoutCard(
             seconds = defaultIdleTimeoutSec,
             presets = listOf(0, 90, 180, 600, 900, 1800),
             zeroLabel = L.agents.timeout.default5Min,
-            accent = CodexAccent,
+            accent = MaterialTheme.colorScheme.primary,
             subtitle = L.codex.providers.responseTimeoutHint,
             saving = loading || savingTimeout,
             onSelect = { sec ->
@@ -229,16 +238,18 @@ fun CodexProvidersPage(backend: CodexChatBackend) {
             }
         }
 
-        // ---- quick start
-        Text(
-            L.codex.providers.addAProvider, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
-            modifier = Modifier.searchableSetting(
-                SettingsSection.CODEX_PAGE, L.codex.providers.addAProvider, keywords = "openrouter deepseek ollama api endpoint", page = "PROVIDERS"
+        ClaudeCard {
+            // ---- quick start
+            Text(
+                L.codex.providers.addAProvider, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+                modifier = Modifier.searchableSetting(
+                    SettingsSection.CODEX_PAGE, L.codex.providers.addAProvider, keywords = "openrouter deepseek ollama api endpoint", page = "PROVIDERS"
+                )
             )
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PRESETS.forEach { preset ->
-                OutlinedButton(onClick = { editing = preset.provider to preset.note }) { Text("+ ${preset.label}") }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PRESETS.forEach { preset ->
+                    OutlinedButton(onClick = { editing = preset.provider to preset.note }) { Text("+ ${preset.label}") }
+                }
             }
         }
 
@@ -374,6 +385,8 @@ private fun ProviderCard(
                 Text(if (expanded) L.codex.providers.showFewer else L.codex.providers.showAllCount(p.models.size), color = CodexAccent, fontSize = 12.sp)
             }
         }
+        Text(L.settings.agents.testRequest(p.models.firstOrNull()?.id ?: L.codex.providers.theFirstModel),
+            style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(enabled = !testing && p.models.isNotEmpty(), onClick = onTest) {
                 Icon(Icons.Outlined.NetworkCheck, null, Modifier.size(16.dp), tint = CodexAccent)
@@ -528,11 +541,19 @@ private fun ProviderEditor(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    var part by remember { mutableStateOf(ProviderPart.CONNECTION) }
+    // Retain only in composition. This list can contain keys and private request headers.
+    val inputs = listOf(
+        name, baseUrl, key, envKey, models, headers, query, officialClient, retriesText, idleText,
+        defaultCtxText, newModel
+    )
+    val baseline = remember { inputs }
+    val closeEditor = rememberEditorClose(inputs != baseline, saving, onDismiss, L.settings.agents.discardProvider)
+    Dialog(onDismissRequest = closeEditor, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, L.common.close) }
+                    IconButton(onClick = closeEditor) { Icon(Icons.Outlined.Close, L.common.close) }
                     Text(if (isNew) L.codex.providers.addProvider else L.codex.providers.editName(initial.name), fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
                     TextButton(
                         enabled = !saving && name.isNotBlank() && baseUrl.isNotBlank(),
@@ -549,18 +570,22 @@ private fun ProviderEditor(
                                 error = e
                             }
                         }
-                    ) { Text(if (saving) L.common.saving else L.common.save, color = CodexAccent, fontWeight = FontWeight.Bold) }
+                    ) { Text(if (saving) L.common.saving else L.common.save, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                ProviderParts(part) { part = it }
+                val scroll = androidx.compose.runtime.key(part) { rememberScrollState() }
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     note?.let { Text(it, fontSize = 12.sp, color = muted) }
+                    testResult?.let { TestResultView(it) }
+                    if (part == ProviderPart.MODELS) Text(L.settings.agents.hint, style = MaterialTheme.typography.bodySmall)
                     error?.let { Text(it, fontSize = 12.5.sp, color = QuotaRed, fontWeight = FontWeight.SemiBold) }
 
                     // ---- connection
-                    EditorSection(L.codex.providers.connection, L.codex.providers.whereCodexSendsRequests) {
+                    if (part == ProviderPart.CONNECTION) EditorSection(L.codex.providers.connection, L.codex.providers.whereCodexSendsRequests) {
                         OutlinedTextField(name, { name = it }, label = { Text(L.common.name) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(
                             baseUrl, { baseUrl = it }, label = { Text(L.codex.providers.baseUrl) }, singleLine = true,
@@ -584,11 +609,10 @@ private fun ProviderEditor(
                             if (testing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = CodexAccent)
                         }
                         Text(L.codex.providers.sendsOneShortMessageTo(models.firstOrNull()?.id ?: newModel.trim().ifBlank { L.codex.providers.theFirstModel }), fontSize = 11.sp, color = muted)
-                        testResult?.let { TestResultView(it) }
                     }
 
                     // ---- models
-                    EditorSection(L.codex.providers.modelsCount(models.size), L.codex.providers.modelsSectionSubtitle) {
+                    if (part == ProviderPart.MODELS) EditorSection(L.codex.providers.modelsCount(models.size), L.codex.providers.modelsSectionSubtitle) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             OutlinedButton(enabled = !fetching && baseUrl.isNotBlank(), onClick = { runFetch() }) {
                                 Icon(Icons.Outlined.CloudDownload, null, Modifier.size(16.dp))
@@ -642,7 +666,7 @@ private fun ProviderEditor(
                     }
 
                     // ---- advanced
-                    EditorSection(L.codex.providers.advanced, L.codex.providers.advancedSubtitle) {
+                    if (part == ProviderPart.ADVANCED) EditorSection(L.codex.providers.advanced, L.codex.providers.advancedSubtitle) {
                         OutlinedTextField(
                             defaultCtxText, { defaultCtxText = it }, label = { Text(L.codex.providers.contextWindowOfModelsWithoutOne) }, singleLine = true,
                             isError = parseTokens(defaultCtxText) == null, placeholder = { Text(L.codex.providers.defaultContextPlaceholder) }, modifier = Modifier.fillMaxWidth()
@@ -657,7 +681,7 @@ private fun ProviderEditor(
                                 Text(L.codex.providers.officialClient, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                 Text(L.codex.providers.officialClientNote, fontSize = 11.sp, color = muted)
                             }
-                            Switch(checked = officialClient, onCheckedChange = { officialClient = it }, colors = SwitchDefaults.colors(checkedTrackColor = CodexAccent), modifier = Modifier.mergedIntoRow())
+                            Switch(checked = officialClient, onCheckedChange = { officialClient = it }, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary), modifier = Modifier.mergedIntoRow())
                         }
                         OutlinedTextField(
                             query, { query = it }, label = { Text(L.codex.providers.queryParametersOnePerLine) }, minLines = 1, maxLines = 4,
@@ -734,7 +758,7 @@ private fun ModelEditDialog(model: CodexProviderModel, provider: CodexProvider, 
     val ctxValue = parseTokens(ctx)
     val outValue = parseTokens(out)
     val ordered = EFFORTS.filter { it in efforts } + efforts.filter { it !in EFFORTS }
-    val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = CodexAccent.copy(alpha = 0.2f))
+    val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(model.id, fontWeight = FontWeight.Bold, fontSize = 15.sp, fontFamily = FontFamily.Monospace) },
@@ -753,7 +777,7 @@ private fun ModelEditDialog(model: CodexProviderModel, provider: CodexProvider, 
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(images, { images = it })) {
                     Text(L.codex.providers.readsImages, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    Switch(checked = images, onCheckedChange = { images = it }, colors = SwitchDefaults.colors(checkedTrackColor = CodexAccent), modifier = Modifier.mergedIntoRow())
+                    Switch(checked = images, onCheckedChange = { images = it }, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary), modifier = Modifier.mergedIntoRow())
                 }
                 Text(L.codex.providers.reasoningEfforts, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Text(L.codex.providers.reasoningEffortsNote, fontSize = 11.sp, color = muted)

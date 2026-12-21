@@ -14,6 +14,11 @@ object PromptExpansion {
     private val TOKEN = Regex("(?<=^|\\s)/(plu:[A-Za-z0-9_-]+(?::[A-Za-z0-9._-]*)?|[A-Za-z0-9][A-Za-z0-9_-]{0,47})(?=\\s|$)")
     private val BLOCK = Regex("<$TAG command=\"([^\"]*)\">[\\s\\S]*?</$TAG>")
 
+    /** Preview only the text portion of a draft. Plugin instructions are resolved only when sending. */
+    internal fun commandPreview(template: String, args: String): String =
+        if ("\$ARGUMENTS" in template) template.replace("\$ARGUMENTS", args)
+        else listOf(template, args).filter { it.isNotBlank() }.joinToString(" ")
+
     /** [jarvis]: the message goes to a Jarvis chat (the EGM commands then tell Jarvis to run the reviewers as task chats). */
     fun expand(text: String, jarvis: Boolean = false): String {
         if (!text.contains('/')) return text
@@ -45,7 +50,7 @@ object PromptExpansion {
             if (command.expansion.contains("\$ARGUMENTS")) {
                 // The command takes the rest of the message as its arguments
                 val args = text.substring(match.range.last + 1).trim()
-                val body = listOfNotNull(plugin, command.expansion.replace("\$ARGUMENTS", args)).joinToString("\n\n")
+                val body = listOfNotNull(plugin, commandPreview(command.expansion, args)).joinToString("\n\n")
                 out.append(block(if (args.isEmpty()) match.value else "${match.value} $args", body))
                 return out.toString()
             }
@@ -66,23 +71,13 @@ object PromptExpansion {
         }.map { it.range }.toList()
     }
 
-    fun collapse(text: String): String =
-        if (!text.contains("<$TAG ")) text else BLOCK.replace(text) { unescape(it.groupValues[1]) }
-
-    private val ATTACHED_FILES = Regex("<attached-files>[\\s\\S]*?</attached-files>")
+    fun collapse(text: String): String = ai.antigem.data.agent.PromptText.collapse(text)
 
     /**
      * A chat title (or history preview) without the app's hidden blocks. A title made from a prompt (the bridge's
      * first-prompt title, an agent's own title, a cut-off preview) can still carry one, even cut off half-way.
      */
-    fun cleanTitle(title: String): String {
-        if (!title.contains("<$TAG") && !title.contains("<attached-files>")) return title
-        return collapse(title)
-            .replace(ATTACHED_FILES, "")
-            .substringBefore("<$TAG")
-            .substringBefore("<attached-files>")
-            .trim()
-    }
+    fun cleanTitle(title: String): String = ai.antigem.data.agent.PromptText.cleanTitle(title)
 
     private fun block(command: String, body: String) = "<$TAG command=\"${escape(command)}\">\n$body\n</$TAG>"
 
@@ -155,6 +150,5 @@ object PromptExpansion {
         listOf(SlashCommandItem("plu", "/plu:", "Use a custom AntiGem plugin and its skills", "plugin")) +
             ai.antigem.data.egm.EgmManager.slashItems() + CustomSlashCommands.slashItems()
 
-    private fun escape(value: String) = value.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
-    private fun unescape(value: String) = value.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
+    private fun escape(value: String) = ai.antigem.data.agent.PromptText.escape(value)
 }

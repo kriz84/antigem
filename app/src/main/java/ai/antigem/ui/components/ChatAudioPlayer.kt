@@ -138,11 +138,14 @@ fun ChatAudioPlayer(
                 withContext(Dispatchers.IO) {
                     mediaPlayer.reset()
 
+                    val localUri = attachment.localUri
+                    val audioData = attachment.base64
+                    val attachmentUrl = attachment.url
                     // 1. Direct local file if already available (e.g. freshly recorded)
                     val directLocalFile = when {
                         attachment.path.isNotBlank() && File(attachment.path).exists() -> File(attachment.path)
-                        !attachment.localUri.isNullOrBlank() && File(Uri.parse(attachment.localUri).path ?: "").exists() -> {
-                            File(Uri.parse(attachment.localUri).path ?: "")
+                        !localUri.isNullOrBlank() && File(Uri.parse(localUri).path ?: "").exists() -> {
+                            File(Uri.parse(localUri).path ?: "")
                         }
                         else -> null
                     }
@@ -150,9 +153,9 @@ fun ChatAudioPlayer(
                     if (directLocalFile != null && directLocalFile.exists()) {
                         mediaPlayer.setDataSource(directLocalFile.absolutePath)
                         mediaPlayer.prepare()
-                    } else if (!attachment.base64.isNullOrBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    } else if (!audioData.isNullOrBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                         // 2. In-memory playback for base64 without writing files to disk
-                        val bytes = Base64.decode(attachment.base64, Base64.DEFAULT)
+                        val bytes = Base64.decode(audioData, Base64.DEFAULT)
                         if (bytes.isNotEmpty()) {
                             mediaPlayer.setDataSource(InMemoryMediaDataSource(bytes))
                             mediaPlayer.prepare()
@@ -162,8 +165,8 @@ fun ChatAudioPlayer(
                     } else {
                         // 3. Direct HTTP streaming from host without caching to local disk
                         val streamUrl = when {
-                            !attachment.url.isNullOrBlank() && (attachment.url.startsWith("http://") || attachment.url.startsWith("https://")) -> {
-                                AuthPreferences.rebaseBridgeUrl(attachment.url)
+                            !attachmentUrl.isNullOrBlank() && (attachmentUrl.startsWith("http://") || attachmentUrl.startsWith("https://")) -> {
+                                AuthPreferences.rebaseBridgeUrl(attachmentUrl)
                             }
                             attachment.path.isNotBlank() && (attachment.path.startsWith("http://") || attachment.path.startsWith("https://")) -> {
                                 attachment.path

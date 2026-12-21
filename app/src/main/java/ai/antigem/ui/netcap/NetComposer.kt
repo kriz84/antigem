@@ -1,5 +1,6 @@
 package ai.antigem.ui.netcap
 
+import ai.antigem.ui.components.AppDropdownMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -286,7 +287,7 @@ internal fun RequestLine(d: EditDraft, response: Boolean = false) {
                 Modifier.clip(RoundedCornerShape(10.dp)).background(methodColor(d.method).copy(alpha = 0.15f)).clickable { open = true }
                     .padding(horizontal = 12.dp, vertical = 11.dp)
             ) { Text(d.method.ifEmpty { "GET" }, color = methodColor(d.method), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 listOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS").forEach { m ->
                     DropdownMenuItem(text = { Text(m, fontFamily = Mono, color = methodColor(m)) }, onClick = { d.method = m; open = false })
                 }
@@ -394,12 +395,12 @@ internal fun BodyEditor(d: EditDraft, flowId: Long?, side: String) {
                 AndroidView(
                     factory = { ctx ->
                         CodeEditorView(ctx).also { v ->
-                            v.applyThemeColors(theme)
+                            v.applyAppearance(theme)
                             v.setFile(d.textName, d.text)
                             d.editor = v
                         }
                     },
-                    update = { it.applyThemeColors(theme) },
+                    update = { it.applyAppearance(theme) },
                     onRelease = { v -> d.text = v.getText(); if (d.editor === v) d.editor = null },
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp))
                 )

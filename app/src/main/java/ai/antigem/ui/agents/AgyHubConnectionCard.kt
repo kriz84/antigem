@@ -95,15 +95,15 @@ fun AgyHubConnectionCard(modifier: Modifier = Modifier) {
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+        shape = RoundedCornerShape(16.dp),
+        color = ai.antigem.ui.settings.components.settingsCardColor(),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.searchableSetting(
-                    SettingsSection.AGY_CLI, L.agents.agyHubConnectionCard.websocketConnection, hint = L.agents.agyHubConnectionCard.antigemTalksToTheAntigravityHub,
+                    SettingsSection.AGY_PRIVACY, L.agents.agyHubConnectionCard.websocketConnection, hint = L.agents.agyHubConnectionCard.antigemTalksToTheAntigravityHub,
                     keywords = "grpc hub transport protocol"
                 ).toggleRowSemantics(on, { pending = it })
             ) {

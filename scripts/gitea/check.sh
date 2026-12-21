@@ -5,7 +5,7 @@ case "$VARIANT" in check|verify|debug|release|both) ;; *) echo "Invalid build se
 [[ $(uname -sm) == 'Linux x86_64' ]] || { echo "Use a Linux x86_64 runner for the Android NDK"; exit 1; }
 export LC_ALL=C
 for id in "$DEBUG_ID" "$RELEASE_ID"; do
-  [[ $id =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ && ${#id} == 10 && $id != com.termux && $id != ai.antigem ]] ||
+  [[ $id =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ && ${#id} == 10 && $id != com.termux && $id != ai.antigem && $id != ai.antialp ]] ||
     { echo "Use a separate ten-byte lowercase Android package for the fork"; exit 1; }
 done
 [[ $RELEASE_ID != "$DEBUG_ID" && $RELEASE_ID != ai.antidev ]] ||

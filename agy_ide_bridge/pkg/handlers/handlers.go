@@ -1024,7 +1024,7 @@ func (h *Handler) RestoreConversationHandler(w http.ResponseWriter, r *http.Requ
 		Title:        title,
 		CreatedAt:    nowFormatted,
 		LastActivity: nowFormatted,
-		StepsCount:   1,
+		StepsCount:   0, // Unknown until the hub opens the restored trajectory.
 		IsRunning:    false,
 	}
 
@@ -1765,6 +1765,8 @@ func (h *Handler) FileSaveHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Path = expandHome(req.Path)
+	editorFileWrites.Lock()
+	defer editorFileWrites.Unlock()
 
 	// Hash Conflict Check
 	if req.ExpectedHash != "" && !req.Force {
@@ -1829,24 +1831,37 @@ func writeFileKeepMode(path string, data []byte) error {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
+	return stageEditorFile(path, data, nil)
+}
+
+// Keep the staged file in the same directory so the final rename replaces one file atomically.
+func stageEditorFile(path string, data []byte, beforeCommit func() error) error {
 	mode := os.FileMode(0644)
 	if fi, err := os.Stat(path); err == nil {
 		mode = fi.Mode().Perm()
 	}
-	tmpPath := path + ".tmp"
-	if err := os.WriteFile(tmpPath, data, mode); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".antigem-save-*")
+	if err != nil {
 		return err
 	}
-	// WriteFile's mode is reduced by the umask; set the original one exactly
-	if err := os.Chmod(tmpPath, mode); err != nil {
-		_ = os.Remove(tmpPath)
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
 		return err
 	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		_ = os.Remove(tmpPath)
+	if err := tmp.Chmod(mode); err != nil {
+		_ = tmp.Close()
 		return err
 	}
-	return nil
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if beforeCommit != nil {
+		if err := beforeCommit(); err != nil {
+			return err
+		}
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 func (h *Handler) FilePatchHandler(w http.ResponseWriter, r *http.Request) {
@@ -1856,6 +1871,8 @@ func (h *Handler) FilePatchHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Path = expandHome(req.Path)
+	editorFileWrites.Lock()
+	defer editorFileWrites.Unlock()
 
 	raw, err := os.ReadFile(req.Path)
 	if err != nil {
@@ -2240,7 +2257,15 @@ func (h *Handler) McpConfigHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func injectTermuxEnvIfNeeded(rawContent string) string {
-	libTermuxExec := "/data/data/com.termux/files/usr/lib/libtermux-exec.so"
+	home, _ := os.UserHomeDir()
+	prefix := agyTermuxPrefix(home)
+	if prefix == "" {
+		return rawContent
+	}
+	if home == "" {
+		home = filepath.Join(filepath.Dir(prefix), "home")
+	}
+	libTermuxExec := filepath.Join(prefix, "lib", "libtermux-exec.so")
 	if _, err := os.Stat(libTermuxExec); err != nil {
 		return rawContent
 	}
@@ -2266,12 +2291,7 @@ func injectTermuxEnvIfNeeded(rawContent string) string {
 				envMap["LD_PRELOAD"] = libTermuxExec
 			}
 			if _, hasPath := envMap["PATH"]; !hasPath {
-				home, _ := os.UserHomeDir()
-				if home != "" {
-					envMap["PATH"] = filepath.Join(home, ".local", "bin") + ":/data/data/com.termux/files/usr/bin:/system/bin"
-				} else {
-					envMap["PATH"] = "/data/data/com.termux/files/home/.local/bin:/data/data/com.termux/files/usr/bin:/system/bin"
-				}
+				envMap["PATH"] = filepath.Join(home, ".local", "bin") + ":" + filepath.Join(prefix, "bin") + ":/system/bin"
 			}
 			sMap["env"] = envMap
 		}

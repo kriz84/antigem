@@ -1,5 +1,6 @@
 package ai.antigem.ui.netcap
 
+import ai.antigem.ui.components.AppModalBottomSheet
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
@@ -504,7 +505,7 @@ internal fun ApiFlowMenu(r: NetRow, session: String, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var save by remember { mutableStateOf(false) }
     if (save) { SaveFlowDialog(r, session) { save = false; onDismiss() }; return }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
         @Composable
         fun item(icon: ImageVector, text: String, close: Boolean = true, action: suspend () -> Unit) {
             Row(

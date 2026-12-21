@@ -1,6 +1,7 @@
 package ai.antigem
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -31,4 +32,13 @@ open class SafeActivity : Activity() {
             Log.w(javaClass.simpleName, "Skipped restoring view state", e)
         }
     }
+}
+
+/** Alternate launchers must not start a terminal, script or mini app before the first Alpha opt-in.
+ * Open Main without forwarding a foreign intent. The user can repeat the original action after setup. */
+internal fun Activity.redirectToAlphaPreview(): Boolean {
+    if ((application as? AntiGemApplication)?.waitingForAlpha != true) return false
+    startActivity(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+    finish()
+    return true
 }

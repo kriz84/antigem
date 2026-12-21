@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Moves hardcoded UI texts of the Android app into app/src/main/assets/i18n/en.json and replaces them with the
-generated accessors (ai.antigem.i18n.L, see GenerateStringsTask in app/build.gradle.kts):
+generated accessors (ai.antigem.i18n.L, see GenerateStringsTask in i18n-core/build.gradle.kts):
 
     Text("Delete \"${entry.title}\"?")   ->   Text(L.settings.globalContext.deleteTitle(entry.title))
 
@@ -11,7 +11,7 @@ Usage (from the repo root):
     python3 scripts/i18n/extract_strings.py prune                drop en.json keys no code uses, and unused imports of L
 Add --data to treat the given data/ and domain/ files like UI files (for files whose texts are all shown to the user).
 Texts by hand: scripts/i18n/add_text.py.
-Paths default to app/src/main/java/ai/antigem. Leftovers go to /tmp/i18n_leftovers.txt.
+Paths default to the app and library source trees. Leftovers go to /tmp/i18n_leftovers.txt.
 
 What it takes: in ui/, theme/ and the app's root files, every string literal that reads like text for people
 (several words, or one capitalized word; in a clear UI place like Text(...) or title = also short ones like "OK").
@@ -35,7 +35,8 @@ import sys
 from collections import OrderedDict, defaultdict
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-JAVA = os.path.join(ROOT, 'app/src/main/java/ai/antigem')
+SOURCE_ROOTS = [os.path.join(ROOT, module, 'src/main/java/ai/antigem')
+                for module in ('app', 'i18n-core', 'chat-models', 'chat-engine', 'pet-engine')]
 EN_JSON = os.path.join(ROOT, 'app/src/main/assets/i18n/en.json')
 LEFTOVERS = '/tmp/i18n_leftovers.txt'
 
@@ -485,8 +486,17 @@ def camel(word):
     return (w[:1].lower() + w[1:]) if w else ''
 
 
+def source_path(path):
+    # Module names are not part of the translation key or the UI/data classification.
+    path = os.path.abspath(path)
+    for root in SOURCE_ROOTS:
+        if path.startswith(root + os.sep):
+            return os.path.relpath(path, root).replace(os.sep, '/')
+    return os.path.relpath(path, SOURCE_ROOTS[0]).replace(os.sep, '/')
+
+
 def namespace(path):
-    rel = os.path.relpath(path, JAVA).replace(os.sep, '/')
+    rel = source_path(path)
     parts = rel.split('/')
     dirs, stem = parts[:-1], parts[-1][:-3]
     if dirs and dirs[0] in ('ui', 'data', 'domain'):
@@ -526,7 +536,7 @@ def slug(text):
 
 
 def scope_of(path):
-    rel = os.path.relpath(path, JAVA).replace(os.sep, '/')
+    rel = source_path(path)
     name = os.path.basename(rel)
     if rel.startswith('i18n/'):
         return None
@@ -898,7 +908,7 @@ def analyse(path, src, logic_only=False, logic=None):
 
 
 def prune():
-    every = kotlin_files([JAVA])
+    every = kotlin_files(SOURCE_ROOTS)
     used = set()
     for p in every:
         src = open(p, encoding='utf-8').read()
@@ -935,8 +945,8 @@ def main():
         print(__doc__)
         sys.exit(1)
     mode = sys.argv[1]
-    paths = sys.argv[2:] or [JAVA]
-    every = kotlin_files([JAVA])
+    paths = sys.argv[2:] or SOURCE_ROOTS
+    every = kotlin_files(SOURCE_ROOTS)
     files = kotlin_files(paths)
 
     sources = {p: open(p, encoding='utf-8').read() for p in every}

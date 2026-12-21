@@ -217,6 +217,11 @@ object HomeShortcuts {
         return true
     }
 
+    internal fun menuScriptCapacity(context: Context, dynamic: List<ShortcutInfoCompat>): Int {
+        val others = dynamic.count { !it.id.startsWith(SCRIPT_PREFIX) && !it.id.startsWith(CHAT_PREFIX) }
+        return (ShortcutManagerCompat.getMaxShortcutCountPerActivity(context) - others).coerceIn(0, MENU_SCRIPTS_MAX)
+    }
+
     /** The scripts in the app icon's menu now (id and label, in order): the same again changes nothing. */
     @Volatile private var lastScripts: List<Pair<String, String>>? = null
 
@@ -234,8 +239,7 @@ object HomeShortcuts {
         val chosen = HomePrefs.menuScripts.value
         runCatching {
             val dynamic = ShortcutManagerCompat.getDynamicShortcuts(app)
-            val others = dynamic.count { !it.id.startsWith(SCRIPT_PREFIX) && !it.id.startsWith(CHAT_PREFIX) }
-            val room = (ShortcutManagerCompat.getMaxShortcutCountPerActivity(app) - others).coerceIn(0, MENU_SCRIPTS_MAX)
+            val room = menuScriptCapacity(app, dynamic)
             val keep = listing.scripts.filter { scriptShortcutId(it) in chosen }.take(room)
             val sig = keep.map { scriptShortcutId(it) to it.label }
             val present = dynamic.map { it.id }.filter { it.startsWith(SCRIPT_PREFIX) }

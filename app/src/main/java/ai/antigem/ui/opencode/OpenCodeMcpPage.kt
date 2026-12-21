@@ -1,18 +1,16 @@
 package ai.antigem.ui.opencode
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.NetworkCheck
@@ -23,7 +21,6 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.DeveloperMode
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Translate
@@ -36,13 +33,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,11 +49,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.agent.opencode.OpenCodeBridgeClient
@@ -68,14 +59,9 @@ import ai.antigem.data.agent.opencode.a
 import ai.antigem.data.agent.opencode.o
 import ai.antigem.data.agent.opencode.str
 import ai.antigem.data.remote.McpDeviceId
-import ai.antigem.theme.ClaudeTerracotta
-import ai.antigem.theme.GeminiBlue
-import ai.antigem.theme.GeminiPurple
-import ai.antigem.theme.QuotaGreen
 import ai.antigem.ui.claude.ClaudeCard
 import ai.antigem.ui.components.AppToastHelper
 import ai.antigem.ui.components.ChatToastType
-import ai.antigem.ui.components.OpenCodeAccent
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import ai.antigem.i18n.L
@@ -83,8 +69,6 @@ import ai.antigem.ui.settings.McpDeviceIdWarning
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.currentMcpDeviceId
 import ai.antigem.ui.settings.search.searchableSetting
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 
 /** A server being added or edited: remote (URL + headers) or local (a command OpenCode starts). */
 private data class McpDraft(
@@ -98,7 +82,7 @@ private data class McpDraft(
     val refreshDeviceId: Boolean = false
 )
 
-private class OpenCodeMcpPreset(val name: String, val subtitle: String, val icon: ImageVector, val accent: Color, val draft: McpDraft?)
+private class OpenCodeMcpPreset(val tag: Modifier, val name: String, val subtitle: String, val icon: ImageVector, val draft: McpDraft?)
 
 private fun lines(map: Map<String, String>) = map.entries.joinToString("\n") { "${it.key}: ${it.value}" }
 
@@ -138,40 +122,60 @@ fun OpenCodeMcpPage(backend: OpenCodeChatBackend, onOpenRea: () -> Unit = {}, on
     var error by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<McpDraft?>(null) }
     var toggling by remember { mutableStateOf<String?>(null) } // server being turned off or on
-    var choosePlugin by remember { mutableStateOf(false) }
-    var showReaDialog by remember { mutableStateOf(false) }
+    var choosePlugin by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showReaDialog by ai.antigem.ui.settings.rememberReaEditor()
 
+    var pendingRemove by remember { mutableStateOf<String?>(null) }
+    var loadedServers by remember { mutableStateOf(false) }
     suspend fun reload() {
         loading = true
-        backend.client.mcpList().onSuccess { servers = it; error = null }.onFailure { error = it.message }
+        backend.client.mcpList().onSuccess { servers = it; error = null }.onFailure { error = it.message ?: L.settings.shell.unavailable }
+        loadedServers = error == null
         loading = false
     }
-    LaunchedEffect(Unit) { reload() }
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { reload() }
 
+    val serverList = remember { BringIntoViewRequester() }
     val deviceId = currentMcpDeviceId()
     val deviceHeaders = mapOf(McpDeviceId.HEADER to deviceId)
     val bridge = ai.antigem.data.remote.AndroidLocalBridgeServer
     fun local(name: String, path: String) = McpDraft(name = name, url = "http://127.0.0.1:${bridge.DEFAULT_PORT}$path", headers = lines(deviceHeaders))
     // the Network Interceptor preset only while it is on (Settings → Network Interceptor)
     val netcapOn by ai.antigem.data.netcap.NetcapFeature.active.collectAsState()
+    ai.antigem.ui.settings.search.searchDependency(!netcapOn, "common.quickPresets", L.common.quickPresets) { it == "netcap.preset.title" }
     val presets = listOfNotNull(
-        OpenCodeMcpPreset(L.common.customPluginMcp, L.common.pickAnInstalledPlugin, Icons.Outlined.Extension, ClaudeTerracotta, null),
-        OpenCodeMcpPreset(L.common.pluginDeveloper, L.opencode.mcp.buildTestAntigemPlugins, Icons.Outlined.DeveloperMode, GeminiPurple, local(bridge.DEVELOPER_MCP_NAME, "/extension_developer")),
-        OpenCodeMcpPreset(L.common.miniAppDeveloper, L.opencode.mcp.buildTestSignMiniApps, Icons.Outlined.Apps, GeminiBlue, local(bridge.MINI_APP_DEVELOPER_MCP_NAME, "/mini_app_developer")),
-        OpenCodeMcpPreset(L.common.browser, L.common.controlTheInAppBrowser, Icons.Outlined.Language, GeminiBlue, local("browser_mcp", "/browser")),
-        OpenCodeMcpPreset(L.common.terminal, L.opencode.mcp.runCommandsInTheTerminal, Icons.Outlined.Terminal, QuotaGreen, local("terminal_mcp", "/terminal")),
-        OpenCodeMcpPreset(L.opencode.mcp.android, L.opencode.mcp.tapTypeReadThisPhone, Icons.Outlined.PhoneAndroid, ai.antigem.theme.AppColors.accentTeal, local(bridge.ANDROID_AUTOMATION_MCP_NAME, "/android")),
-        OpenCodeMcpPreset(L.netcap.preset.title, L.netcap.preset.subtitle, Icons.Outlined.NetworkCheck, ai.antigem.theme.AppColors.accentIndigo, local(bridge.NETWORK_MCP_NAME, "/network")).takeIf { netcapOn },
-        OpenCodeMcpPreset(L.common.notesToDos, L.opencode.mcp.readEditYourNotes, Icons.Outlined.EditNote, ai.antigem.theme.AppColors.warning, local(bridge.NOTES_MCP_NAME, "/notes")),
-        OpenCodeMcpPreset(L.common.jarvis, L.opencode.mcp.voiceControlOfThisApp, Icons.Outlined.RecordVoiceOver, ai.antigem.theme.AppColors.accentTeal, local(bridge.JARVIS_MCP_NAME, "/jarvis")),
-        OpenCodeMcpPreset(L.common.theme, L.opencode.mcp.createSwitchAppThemes, Icons.Outlined.Palette, ai.antigem.theme.AppColors.accentAlt, local(bridge.THEME_MCP_NAME, "/theme")),
-        OpenCodeMcpPreset(L.common.language, L.opencode.mcp.translateTheAppAddLanguages, Icons.Outlined.Translate, ai.antigem.theme.AppColors.accentTeal, local(bridge.LANGUAGE_MCP_NAME, "/language")),
-        OpenCodeMcpPreset(L.pets.packs.mcpTitle, L.pets.packs.mcpSub, Icons.Outlined.Pets, ai.antigem.theme.AppColors.accentPink, local(bridge.PET_MCP_NAME, "/pet")),
-        OpenCodeMcpPreset(L.common.stitch, L.opencode.mcp.googleStitchUiDesignApiKey, Icons.Outlined.Palette, ai.antigem.theme.AppColors.accentPink,
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.common.customPluginMcp, page = "MCP"),
+            L.common.customPluginMcp, L.common.pickAnInstalledPlugin, Icons.Outlined.Extension, null),
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.common.pluginDeveloper, page = "MCP"),
+            L.common.pluginDeveloper, L.opencode.mcp.buildTestAntigemPlugins, Icons.Outlined.DeveloperMode, local(bridge.DEVELOPER_MCP_NAME, "/extension_developer")),
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.common.miniAppDeveloper, page = "MCP"),
+            L.common.miniAppDeveloper, L.opencode.mcp.buildTestSignMiniApps, Icons.Outlined.Apps, local(bridge.MINI_APP_DEVELOPER_MCP_NAME, "/mini_app_developer")),
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.common.browser, page = "MCP"),
+            L.common.browser, L.common.controlTheInAppBrowser, Icons.Outlined.Language, local("browser_mcp", "/browser")),
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.common.terminal, page = "MCP"),
+            L.common.terminal, L.opencode.mcp.runCommandsInTheTerminal, Icons.Outlined.Terminal, local("terminal_mcp", "/terminal")),
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.opencode.mcp.android, page = "MCP"),
+            L.opencode.mcp.android, L.opencode.mcp.tapTypeReadThisPhone, Icons.Outlined.PhoneAndroid, local(bridge.ANDROID_AUTOMATION_MCP_NAME, "/android")),
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.netcap.preset.title, page = "MCP"),
+            L.netcap.preset.title, L.netcap.preset.subtitle, Icons.Outlined.NetworkCheck, local(bridge.NETWORK_MCP_NAME, "/network")).takeIf { netcapOn },
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.common.notesToDos, page = "MCP"),
+            L.common.notesToDos, L.opencode.mcp.readEditYourNotes, Icons.Outlined.EditNote, local(bridge.NOTES_MCP_NAME, "/notes")),
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.common.jarvis, page = "MCP"),
+            L.common.jarvis, L.opencode.mcp.voiceControlOfThisApp, Icons.Outlined.RecordVoiceOver, local(bridge.JARVIS_MCP_NAME, "/jarvis")),
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.common.theme, page = "MCP"),
+            L.common.theme, L.opencode.mcp.createSwitchAppThemes, Icons.Outlined.Palette, local(bridge.THEME_MCP_NAME, "/theme")),
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.common.language, page = "MCP"),
+            L.common.language, L.opencode.mcp.translateTheAppAddLanguages, Icons.Outlined.Translate, local(bridge.LANGUAGE_MCP_NAME, "/language")),
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.pets.packs.mcpTitle, page = "MCP"),
+            L.pets.packs.mcpTitle, L.pets.packs.mcpSub, Icons.Outlined.Pets, local(bridge.PET_MCP_NAME, "/pet")),
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.common.stitch, page = "MCP"),
+            L.common.stitch, L.opencode.mcp.googleStitchUiDesignApiKey, Icons.Outlined.Palette,
             McpDraft(name = "stitch", url = "https://stitch.googleapis.com/mcp", headers = "X-Goog-Api-Key: ")),
         // REA runs in the terminal's proot-distro Ubuntu; its tile picks the tool groups
-        OpenCodeMcpPreset("REA", L.opencode.mcp.reverseEngineeringApkNative, Icons.Outlined.BugReport, ai.antigem.theme.AppColors.accentPink, null),
-        OpenCodeMcpPreset(L.opencode.mcp.customServer, L.opencode.mcp.anyRemoteHttpOrLocalCommand, Icons.Outlined.Add, OpenCodeAccent, McpDraft())
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.settings.extensions.rea, page = "MCP"),
+            L.settings.extensions.rea, L.opencode.mcp.reverseEngineeringApkNative, Icons.Outlined.BugReport, null),
+        OpenCodeMcpPreset(Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.opencode.mcp.customServer, page = "MCP"),
+            L.opencode.mcp.customServer, L.opencode.mcp.anyRemoteHttpOrLocalCommand, Icons.Outlined.Add, McpDraft())
     ).filterNotNull()
     // REA servers: local servers running the rea-mcp launcher (name → env)
     val reaServers = servers.mapNotNull { srv ->
@@ -180,8 +184,8 @@ fun OpenCodeMcpPage(backend: OpenCodeChatBackend, onOpenRea: () -> Unit = {}, on
         if (c.str("type") != "local" || !ai.antigem.data.rea.ReaManager.isReaCommand(command)) return@mapNotNull null
         srv.name to c.o("environment")?.mapValues { (it.value as? JsonPrimitive)?.content.orEmpty() }.orEmpty()
     }.toMap()
-    if (showReaDialog) ai.antigem.ui.settings.ReaServerDialog(
-        agent = "OpenCode",
+    if (showReaDialog && loadedServers && !loading) ai.antigem.ui.settings.ReaServerDialog(
+        agent = SettingsSection.OPENCODE.title,
         existing = reaServers,
         takenNames = servers.map { it.name }.toSet(),
         canReplace = true,
@@ -190,12 +194,12 @@ fun OpenCodeMcpPage(backend: OpenCodeChatBackend, onOpenRea: () -> Unit = {}, on
             showReaDialog = false
             scope.launch {
                 backend.client.addLocalMcp(name, listOf(ai.antigem.data.rea.ReaManager.LAUNCHER), env)
-                    .onSuccess { AppToastHelper.showToast("$name saved", ChatToastType.SUCCESS); reload() }
+                    .onSuccess { AppToastHelper.showToast(L.settings.agents.saved(name), ChatToastType.SUCCESS); reload() }
                     .onFailure { AppToastHelper.showToast(L.opencode.mcp.couldNotSaveMessage(it.message), ChatToastType.ERROR) }
             }
         },
-        onOpenRea = { showReaDialog = false; onOpenRea() },
-        onOpenGroups = { showReaDialog = false; onOpenReaGroups() }
+        onOpenRea = onOpenRea,
+        onOpenGroups = onOpenReaGroups
     )
     if (choosePlugin) ai.antigem.ui.settings.WebViewExtensionMcpPicker(onDismiss = { choosePlugin = false }) { extension ->
         val m = ai.antigem.ui.browser.BrowserExtensionManager.instance
@@ -206,108 +210,76 @@ fun OpenCodeMcpPage(backend: OpenCodeChatBackend, onOpenRea: () -> Unit = {}, on
     ClaudeCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(L.opencode.mcp.toolsOpencodeCanCall, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                ai.antigem.ui.settings.ToolTarget(ai.antigem.domain.model.AgentKind.OPENCODE)
                 Text(
                     L.opencode.mcp.serversAddedHereWorkInEvery,
                     fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                 )
             }
-            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = OpenCodeAccent)
+            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
             else IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
         }
         Spacer(Modifier.height(10.dp))
-        Text(
-            L.common.quickPresets, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-            modifier = Modifier.searchableSetting(
-                SettingsSection.OPENCODE_PAGE, L.common.quickPresets, keywords = "add mcp server browser terminal", page = "MCP"
-            )
-        )
-        Spacer(Modifier.height(6.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            presets.chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { p ->
-                        val d = p.draft
-                        val name = d?.name.orEmpty()
-                        val isRea = p.name == "REA" && d == null
-                        val added = if (isRea) reaServers.isNotEmpty()
-                            else name.isNotBlank() && servers.any { it.name == name || (bridge.isDeveloperMcpName(name) && bridge.isDeveloperMcpName(it.name)) }
-                        ai.antigem.ui.settings.McpPresetTile(
-                            name = p.name, subtitle = p.subtitle, icon = p.icon, accent = p.accent,
-                            added = added, addedLabel = L.common.added,
-                            // REA can be added more than once (different tool groups)
-                            enabled = isRea || !added,
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        ) {
-                            when {
-                                isRea -> showReaDialog = true
-                                d == null -> choosePlugin = true
-                                else -> draft = d
-                            }
-                        }
-                    }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+        ai.antigem.ui.settings.McpPresets(presets, servers.size, serverList, L.common.quickPresets,
+            Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.common.quickPresets,
+                keywords = "add mcp server browser terminal custom local remote headers", page = "MCP")) { p ->
+            val d = p.draft
+            val name = d?.name.orEmpty()
+            val isRea = p.icon == Icons.Outlined.BugReport && d == null
+            val added = if (isRea) reaServers.isNotEmpty()
+                else name.isNotBlank() && servers.any { it.name == name || (bridge.isDeveloperMcpName(name) && bridge.isDeveloperMcpName(it.name)) }
+            ai.antigem.ui.settings.McpPresetCell(
+                tag = p.tag,
+                name = p.name, subtitle = p.subtitle, icon = p.icon,
+                added = added, addedLabel = L.common.added,
+                // REA can be added more than once (different tool groups)
+                enabled = loadedServers && !loading && (isRea || !added),
+            ) {
+                when {
+                    isRea -> showReaDialog = true
+                    d == null -> choosePlugin = true
+                    else -> draft = d
                 }
             }
         }
     }
 
     ClaudeCard {
-        Text(L.opencode.mcp.serversCount(servers.size), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text(L.opencode.mcp.serversCount(servers.size), Modifier.bringIntoViewRequester(serverList), fontWeight = FontWeight.Bold, fontSize = 14.sp)
         error?.let { Text(it, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
-        if (servers.isEmpty() && error == null) {
+        if (loadedServers && !loading && servers.isEmpty() && error == null) {
             Text(L.opencode.mcp.noneYetAddOneFromThe, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 4.dp))
         }
         servers.forEachIndexed { i, srv ->
-            if (i > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            if (i > 0) ai.antigem.ui.settings.components.SettingsRule(0.dp)
             val c = srv.config
             val url = c.str("url")
             val headers = c.o("headers")?.mapValues { (it.value as? JsonPrimitive)?.content.orEmpty() }.orEmpty()
             val deviceIdOutdated = srv.saved && c.str("type") == "remote" && McpDeviceId.needsUpdate(url, headers, deviceId)
             val status = if (deviceIdOutdated && srv.status != "disabled") "failed" else srv.status
             val (label, color) = when (status) {
-                "connected" -> L.opencode.mcp.connected to OpenCodeAccent
+                "connected" -> L.opencode.mcp.connected to MaterialTheme.colorScheme.primary
                 "failed" -> L.common.failed to MaterialTheme.colorScheme.error
                 "disabled" -> L.common.disabled to MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                "needs_auth", "needs_client_registration" -> L.common.needsSignIn to ai.antigem.theme.AppColors.warning
-                "pending" -> L.common.connecting to ai.antigem.theme.AppColors.warning
+                "needs_auth", "needs_client_registration" -> L.common.needsSignIn to MaterialTheme.colorScheme.tertiary
+                "pending" -> L.common.connecting to MaterialTheme.colorScheme.tertiary
                 null -> L.opencode.mcp.connectsWithTheNextChat to MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                 else -> status to MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             }
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Hub, null, tint = OpenCodeAccent, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(srv.name, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val where = url ?: c.a("command")?.joinToString(" ") { (it as? JsonPrimitive)?.content.orEmpty() }
-                    where?.let { Text(it, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Text(
-                        label + if (!srv.saved) L.opencode.mcp.fromYourOpencodeConfig else "",
-                        fontSize = 11.sp, color = color
-                    )
-                    if (!deviceIdOutdated) srv.error?.let {
-                        Text(it, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val where = url ?: c.a("command")?.joinToString(" ") { (it as? JsonPrimitive)?.content.orEmpty() }
+            ai.antigem.ui.settings.ConfiguredServer(
+                srv.name, url == null, srv.status != "disabled", label + if (!srv.saved) L.opencode.mcp.fromYourOpencodeConfig else "", color,
+                where, srv.error, toggling == srv.name, toggling == null && !loading, { on ->
+                    toggling = srv.name
+                    scope.launch {
+                        backend.client.setMcpEnabled(srv.name, on)
+                            .onSuccess { AppToastHelper.showToast(if (on) L.opencode.mcp.nameTurnedOnNewChatsStart(srv.name) else L.opencode.mcp.nameTurnedOffNewChatsWont(srv.name), ChatToastType.SUCCESS) }
+                            .onFailure { AppToastHelper.showToast(L.opencode.mcp.couldNotChangeNameError(srv.name, it.message.orEmpty()), ChatToastType.ERROR) }
+                        reload()
+                        toggling = null
                     }
                 }
-                // off: an OpenCode policy keeps it out of every chat (any server, also ones from the user's own config)
-                if (toggling == srv.name) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = OpenCodeAccent)
-                else Switch(
-                    checked = srv.status != "disabled",
-                    onCheckedChange = { on ->
-                        toggling = srv.name
-                        scope.launch {
-                            backend.client.setMcpEnabled(srv.name, on)
-                                .onSuccess { AppToastHelper.showToast(if (on) L.opencode.mcp.nameTurnedOnNewChatsStart(srv.name) else L.opencode.mcp.nameTurnedOffNewChatsWont(srv.name), ChatToastType.SUCCESS) }
-                                .onFailure { AppToastHelper.showToast(L.opencode.mcp.couldNotChangeNameError(srv.name, it.message.orEmpty()), ChatToastType.ERROR) }
-                            reload()
-                            toggling = null
-                        }
-                    },
-                    enabled = toggling == null,
-                    colors = SwitchDefaults.colors(checkedTrackColor = OpenCodeAccent),
-                    // TalkBack: which one this turns on or off
-                    modifier = Modifier.semantics { contentDescription = srv.name }
-                )
+            ) {
                 if (srv.saved) {
                     TextButton(onClick = {
                         draft = if (c.str("type") == "local") McpDraft(
@@ -321,17 +293,24 @@ fun OpenCodeMcpPage(backend: OpenCodeChatBackend, onOpenRea: () -> Unit = {}, on
                             isNew = false, refreshDeviceId = deviceIdOutdated
                         )
                     }) { Text(L.common.edit) }
-                    IconButton(onClick = {
-                        scope.launch {
-                            backend.client.removeMcp(srv.name)
-                                .onSuccess { AppToastHelper.showToast("${srv.name} removed", ChatToastType.SUCCESS) }
-                                .onFailure { AppToastHelper.showToast(L.opencode.mcp.couldNotRemoveMessage(it.message), ChatToastType.ERROR) }
-                            reload()
-                        }
-                    }) { Icon(Icons.Outlined.Delete, L.common.remove, tint = MaterialTheme.colorScheme.error) }
+                    IconButton(onClick = { pendingRemove = srv.name }) { Icon(Icons.Outlined.Delete, L.common.remove, tint = MaterialTheme.colorScheme.error) }
                 }
             }
             if (deviceIdOutdated) McpDeviceIdWarning(Modifier.padding(top = 4.dp))
+        }
+    }
+
+    ai.antigem.ui.settings.McpSetupLinks()
+
+    pendingRemove?.let { name ->
+        ai.antigem.ui.settings.ConfirmToolRemoval(name, L.settings.extensions.disconnect(name), { pendingRemove = null }) {
+            pendingRemove = null
+            scope.launch {
+                backend.client.removeMcp(name)
+                    .onSuccess { AppToastHelper.showToast(L.settings.extensions.removed(name), ChatToastType.SUCCESS) }
+                    .onFailure { AppToastHelper.showToast(L.opencode.mcp.couldNotRemoveMessage(it.message), ChatToastType.ERROR) }
+                reload()
+            }
         }
     }
 
@@ -347,7 +326,7 @@ fun OpenCodeMcpPage(backend: OpenCodeChatBackend, onOpenRea: () -> Unit = {}, on
                     else backend.client.addRemoteMcp(name, url, headers)
                 } else backend.client.addLocalMcp(name, splitCommand(saved.command), parsePairs(saved.env, '='))
                 r.onSuccess {
-                    AppToastHelper.showToast("${saved.name.trim()} saved", ChatToastType.SUCCESS)
+                    AppToastHelper.showToast(L.settings.agents.saved(saved.name.trim()), ChatToastType.SUCCESS)
                     draft = null
                     reload()
                 }.onFailure { AppToastHelper.showToast(L.opencode.mcp.couldNotSaveMessage(it.message), ChatToastType.ERROR) }
@@ -363,8 +342,9 @@ private fun McpServerDialog(initial: McpDraft, onDismiss: () -> Unit, onSave: (M
     var saving by remember { mutableStateOf(false) }
     val nameOk = Regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$").matches(d.name.trim())
     val ok = nameOk && if (d.remote) d.url.trim().let { it.startsWith("http://") || it.startsWith("https://") } else splitCommand(d.command).isNotEmpty()
+    val dismiss = ai.antigem.ui.settings.toolDismiss(d != initial, saving, onDismiss)
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         title = { Text(if (initial.isNew) L.opencode.mcp.addAnMcpServer else L.opencode.mcp.editName(initial.name), fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -391,7 +371,7 @@ private fun McpServerDialog(initial: McpDraft, onDismiss: () -> Unit, onSave: (M
                     OutlinedTextField(d.command, { d = d.copy(command = it) }, label = { Text(L.common.command) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("npx -y @modelcontextprotocol/server-filesystem ~/projects") })
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(d.env, { d = d.copy(env = it) }, label = { Text("Environment (one per line, KEY=value)") },
+                    OutlinedTextField(d.env, { d = d.copy(env = it) }, label = { Text(L.settings.targets.environment) },
                         minLines = 2, modifier = Modifier.fillMaxWidth())
                     Text(L.opencode.mcp.itRunsOnTheServerIn, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
                 }
@@ -400,6 +380,6 @@ private fun McpServerDialog(initial: McpDraft, onDismiss: () -> Unit, onSave: (M
         confirmButton = {
             Button(onClick = { saving = true; onSave(d) { saving = false } }, enabled = ok && !saving) { Text(if (saving) L.common.saving else L.common.save) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.cancel) } }
+        dismissButton = { TextButton(onClick = dismiss) { Text(L.common.cancel) } }
     )
 }

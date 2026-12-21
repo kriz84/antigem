@@ -152,7 +152,8 @@ internal fun LinuxPackagesDialog(target: LinuxRuntime, local: Boolean, hasTools:
         ToolDialog(L.settings.dialog.reaReverseEngineering, { rea = false }) {
             Text(subtitle, color = MaterialTheme.colorScheme.primary)
             ReaScreen(MaterialTheme.colorScheme.surface, BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                onOpenGroups = {}, onOpenAdbConnect = {}, onOpenPlugins = {}, setupOnly = true)
+                agentLinks = {}, onOpenGroups = {}, onOpenTerminalSetup = {},
+                onOpenAdbConnect = {}, onOpenPlugins = {}, setupOnly = true)
         }
     }
     review?.let { plan ->

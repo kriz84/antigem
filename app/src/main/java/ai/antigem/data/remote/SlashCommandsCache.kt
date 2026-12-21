@@ -12,17 +12,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ai.antigem.i18n.L
 
-data class SlashCommandItem(
-    val name: String,
-    val command: String,
-    val description: String,
-    val type: String = "skill", // "skill" or "command"
-    val pluginName: String? = null,
-    val path: String = "",
-    /** What the command expects after its name (Claude's `argumentHint`); blank = it runs as is. */
-    val argumentHint: String = ""
-)
-
 /**
  * Antigravity's "/" menu: the commands and skills the hub lists for the open chat (GetSlashCommands, the list the agy
  * CLI shows), plus `/context`, which the app answers itself. A sent message that starts with one of the hub's commands
@@ -61,7 +50,7 @@ object SlashCommandsCache {
 
     /**
      * The menu for the chat on screen. Read again when the chat (or its folder or model) changed, or with [forceRefresh].
-     * A failed read keeps the last list; with none yet it falls back to the skills (GetAllSkills), and commands are then
+     * A failed read keeps the last list for the same workspace. Otherwise it falls back to skills (GetAllSkills) and commands are then
      * sent as typed.
      */
     @Suppress("UNUSED_PARAMETER")
@@ -72,6 +61,13 @@ object SlashCommandsCache {
         val request = requestProvider?.invoke()
         if (!forceRefresh && loaded && request == loadedFor) return _commands.value
         return mutex.withLock {
+            if (request != requestProvider?.invoke()) return@withLock appItems
+            if (request?.workspaceUri != loadedFor?.workspaceUri) {
+                loaded = false
+                infos = emptyMap()
+                _commands.value = appItems
+                loadedFor = request
+            }
             if (!forceRefresh && loaded && request == loadedFor) return@withLock _commands.value
             // a new chat needs the model; a chat the hub has answers for its own setup
             val defs = request?.takeIf { it.cascadeId.isNotBlank() || it.modelEnum.isNotBlank() }?.let { r ->
@@ -79,6 +75,7 @@ object SlashCommandsCache {
                     .onFailure { Log.w(TAG, "GetSlashCommands failed: ${it.message}") }
                     .getOrNull()
             }
+            if (request != requestProvider?.invoke()) return@withLock appItems
             if (defs != null) {
                 val byName = LinkedHashMap<String, SlashCommandInfo>()
                 val items = mutableListOf<SlashCommandItem>()
@@ -115,6 +112,7 @@ object SlashCommandsCache {
                         path = s.path
                     )
                 }
+                if (request != requestProvider?.invoke()) return@withLock appItems
                 _commands.value = (items + appItems).sortedBy { it.name.lowercase() }
             }
             _commands.value
@@ -124,8 +122,13 @@ object SlashCommandsCache {
     /** Asks the hub again (skills or plugins were added or removed, or the "/" menu opened). */
     suspend fun refresh(hubUrl: String = AuthPreferences.currentHubUrl): List<SlashCommandItem> = getCommands(hubUrl, forceRefresh = true)
 
+    // A refresh may still be waiting for the previous workspace's request to finish.
+    fun forCurrentWorkspace(items: List<SlashCommandItem>): List<SlashCommandItem> =
+        if (loadedFor?.workspaceUri == requestProvider?.invoke()?.workspaceUri) items else appItems
+
     /** The hub listed [name] as a command or skill of the chat on screen. */
-    fun isHubCommand(name: String): Boolean = name.lowercase() in infos
+    fun isHubCommand(name: String): Boolean =
+        loadedFor?.workspaceUri == requestProvider?.invoke()?.workspaceUri && name.lowercase() in infos
 
     /**
      * The hub's commands at the start of [text] and the text after them (`/plan /grill-me fix it` → plan, grill-me and
@@ -133,6 +136,7 @@ object SlashCommandsCache {
      * Null when [text] starts with none.
      */
     fun leadingCommands(text: String): Pair<List<SlashCommandInfo>, String>? {
+        if (loadedFor?.workspaceUri != requestProvider?.invoke()?.workspaceUri) return null
         var rest = text.trimStart()
         val found = mutableListOf<SlashCommandInfo>()
         while (rest.startsWith("/")) {

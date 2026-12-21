@@ -100,11 +100,13 @@ fun AgentQuestionPanel(
     onSubmit: (responses: List<AskQuestionResponseItemDto>, summary: String) -> Unit,
     onSkip: (responses: List<AskQuestionResponseItemDto>) -> Unit,
     onCancel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    active: Boolean = true
 ) {
     val questionnaire = question.toolCall.questionnaire ?: return
     val questions = questionnaire.questions
     if (questions.isEmpty()) return
+    val decision = rememberPanelDecision(active, question.toolCall.id)
     val accent = question.agent.accent()
     val talkBackOn = rememberTalkBackOn()
 
@@ -186,7 +188,7 @@ fun AgentQuestionPanel(
                         }
                     }
                 }
-                IconButton(onClick = onCancel, modifier = Modifier.a11yMinTouchTarget(talkBackOn).size(30.dp)) {
+                IconButton(enabled = decision.enabled, onClick = { decision.send(onCancel) }, modifier = Modifier.a11yMinTouchTarget(talkBackOn).size(30.dp)) {
                     Icon(Icons.Outlined.Close, L.agents.agentQuestion.dismissQuestion, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), modifier = Modifier.size(18.dp))
                 }
             }
@@ -271,7 +273,7 @@ fun AgentQuestionPanel(
             Spacer(Modifier.height(8.dp))
             val isLast = page >= questions.lastIndex
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { onSkip(responses(skipAll = true)) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                TextButton(enabled = decision.enabled, onClick = { decision.send { onSkip(responses(skipAll = true)) } }, contentPadding = PaddingValues(horizontal = 8.dp)) {
                     Text(if (questions.size > 1) L.agents.agentQuestion.skipAll else L.common.skip, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                 }
                 Spacer(Modifier.weight(1f))
@@ -285,10 +287,12 @@ fun AgentQuestionPanel(
                         if (!isLast) {
                             page++
                         } else {
-                            onSubmit(responses(skipAll = false), formatSelectionsSummary(questionnaire, selected, otherOn, otherText))
+                            decision.send {
+                                onSubmit(responses(skipAll = false), formatSelectionsSummary(questionnaire, selected, otherOn, otherText))
+                            }
                         }
                     },
-                    enabled = !isLast || canSubmit,
+                    enabled = decision.enabled && (!isLast || canSubmit),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
                     contentPadding = PaddingValues(horizontal = 18.dp)

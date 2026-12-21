@@ -51,18 +51,15 @@ object HomeRouter {
             }
             HomeLinks.Target.TeamNeeds -> {
                 ai.antigem.ui.teams.TeamsNav.openNeeds()
-                vm.requestViewMode("TEAMS")
             }
             is HomeLinks.Target.TeamChat -> {
                 ai.antigem.ui.teams.TeamsNav.openChat(target.id)
-                vm.requestViewMode("TEAMS")
             }
             is HomeLinks.Target.RunEntry -> {
                 RunPanel.show(target.id)
                 vm.requestViewMode("RUN")
             }
             is HomeLinks.Target.Settings -> {
-                vm.requestViewMode("CHAT")
                 vm.requestSettingsSection(target.section ?: "MAIN")
             }
             // these open without the app (HomeLaunchActivity); reaching here means the app was asked to show itself
@@ -72,8 +69,7 @@ object HomeRouter {
     }
 
     private fun openChat(activity: ComponentActivity, vm: ChatViewModel, agent: ai.antigem.domain.model.AgentKind, id: String) {
-        vm.requestViewMode("CHAT")
-        vm.openChatFromOutside(id, agent)
+        vm.requestedMainChat.value = ai.antigem.ui.navigation.ChatTarget(id, agent)
         HomeSnapshot.markSeen(id)
         HomeShortcuts.reportUsed(activity, id)
     }

@@ -1,6 +1,25 @@
 package ai.antigem.ui.chat
 
-import androidx.compose.foundation.BorderStroke
+import ai.antigem.theme.ChatMono
+import ai.antigem.ui.components.ChatMenuDivider
+import ai.antigem.ui.components.LocalChatOverlays
+import ai.antigem.ui.components.LocalChatPage
+import ai.antigem.ui.components.PickerHeading
+import ai.antigem.ui.components.rememberChatConfirmation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerInput
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +59,6 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -51,8 +69,7 @@ import ai.antigem.theme.QuotaGreen
 import ai.antigem.ui.components.AgyAccent
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.i18n.L
-import ai.antigem.ui.components.LocalTalkBackOn
-import ai.antigem.ui.components.a11yMinTouchTarget
+import ai.antigem.ui.components.appGlassPanel
 
 private data class SlashGroup(val title: String, val icon: ImageVector, val color: Color)
 
@@ -74,51 +91,85 @@ fun SlashCommandOverlay(
     query: String,
     runsOnTap: (SlashCommandItem) -> Boolean,
     onPick: (SlashCommandItem) -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val order = listOf("plugin", "custom", "app", "command")
-    // the agent can list one name twice (e.g. a skill in both ~/.claude and the project); a repeated row key crashes the LazyColumn
-    val grouped = items.distinctBy { it.type to it.command }
-        .groupBy { if (it.type in order) it.type else "skill" }
-        .toList()
-        .sortedBy { (type, _) -> order.indexOf(type).let { if (it < 0) order.size else it } }
-
-    Surface(
-        modifier = modifier.fillMaxWidth().semantics { paneTitle = L.chat.slashCommandOverlay.commands },
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        shadowElevation = 10.dp,
-        tonalElevation = 2.dp
+    val host = LocalChatOverlays.current
+    val close by rememberUpdatedState(onDismiss)
+    DisposableEffect(host) {
+        val dismiss = { close() }
+        host?.dismissSlash = dismiss
+        onDispose { if (host != null && host.dismissSlash === dismiss) host.dismissSlash = null }
+    }
+    // Keep the outgoing labels stable during the short closing animation.
+    val retained = remember { arrayOf(items to query) }
+    if (items.isNotEmpty()) SideEffect { retained[0] = items to query }
+    val (visibleItems, filter) = if (items.isEmpty()) retained[0] else items to query
+    val groups = remember(visibleItems) {
+        val order = listOf("plugin", "custom", "app", "command")
+        visibleItems.distinctBy { it.type to it.command }
+            .groupBy { if (it.type in order) it.type else "skill" }
+            .toList()
+            .sortedBy { (type, _) -> order.indexOf(type).let { if (it < 0) order.size else it } }
+    }
+    val state = rememberLazyListState()
+    LaunchedEffect(filter) { state.scrollToItem(0) }
+    val confirm = rememberChatConfirmation()
+    val title = L.chat.slashCommandOverlay.commands
+    val panelTitle = "$title · ${groups.sumOf { it.second.size }}"
+    val colors = MaterialTheme.colorScheme
+    // The editor remains interactive. Sample the page below this panel, never
+    // the surrounding overlay scene which already includes the command rows.
+    val page = LocalChatPage.current
+    val shape = GlassPopupDefaults.shape()
+    val panel = if (page != null) {
+        val visuals = GlassPopupDefaults.visuals()
+        Modifier.appGlassPanel(
+            backdrop = page, shape = shape, style = visuals.style, material = visuals.material,
+            stroke = visuals.stroke, shadow = visuals.shadow, alpha = visuals.alpha
+        )
+    } else {
+        Modifier.shadow(8.dp, shape).clip(shape).background(colors.surfaceContainer)
+    }
+    BoxWithConstraints(
+        modifier.fillMaxSize().then(panel).semantics { paneTitle = title }
+            .pointerInput(Unit) { detectTapGestures { } }
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp),
-            contentPadding = PaddingValues(vertical = 6.dp)
-        ) {
-            grouped.forEach { (type, list) ->
-                val group = groupOf(type)
-                item(key = "h_$type") {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            // one heading for TalkBack, with the title as written (the uppercase one can get spelled out)
-                            .clearAndSetSemantics { heading(); contentDescription = "${group.title}, ${list.size}" }
-                            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            group.title.uppercase(),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text("${list.size}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
+        val short = maxHeight < 128.dp
+        Column(Modifier.fillMaxSize()) {
+            if (!short) {
+                PickerHeading(panelTitle, Icons.Outlined.Terminal, onDismiss)
+                ChatMenuDivider()
+            }
+            LazyColumn(
+                state = state,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(bottom = 10.dp)
+            ) {
+                if (short) item { PickerHeading(panelTitle, Icons.Outlined.Terminal, onDismiss) }
+                groups.forEach { (type, list) ->
+                    val group = groupOf(type)
+                    item(key = "header:$type") {
+                        Row(
+                            Modifier.fillMaxWidth().clearAndSetSemantics {
+                                heading()
+                                contentDescription = "${group.title}, ${list.size}"
+                            }.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(group.title, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 16.sp,
+                                fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
+                            Text(list.size.toString(), fontSize = 11.sp, color = colors.onSurfaceVariant)
+                        }
                     }
-                }
-                items(list, key = { "${it.type}_${it.command}" }) { item ->
-                    SlashRow(item, group, query, runsOnTap(item)) { onPick(item) }
+                    items(list, key = { "${it.type}:${it.command}" }) { item ->
+                        SlashRow(item, group, filter, runsOnTap(item)) {
+                            if (items.isNotEmpty()) {
+                                confirm()
+                                onPick(item)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -130,20 +181,20 @@ private fun SlashRow(item: SlashCommandItem, group: SlashGroup, query: String, r
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp)
-            .a11yMinTouchTarget(LocalTalkBackOn.current)
-            .clip(RoundedCornerShape(12.dp))
+            .padding(horizontal = 7.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(15.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .padding(horizontal = 9.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(group.color.copy(alpha = 0.13f)),
+            Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(group.color.copy(alpha = 0.13f)),
             contentAlignment = Alignment.Center
         ) {
             // Custom AntiGem plugins carry their icon file in path
-            if (item.type == "plugin" && item.path.isNotBlank()) ai.antigem.ui.settings.PluginIcon(item.path, 30.dp)
-            else Icon(if (item.type == "skill" && item.pluginName == null) Icons.Outlined.AutoAwesome else group.icon, null, tint = group.color, modifier = Modifier.size(16.dp))
+            if (item.type == "plugin" && item.path.isNotBlank()) ai.antigem.ui.settings.PluginIcon(item.path, 34.dp)
+            else Icon(if (item.type == "skill" && item.pluginName == null) Icons.Outlined.AutoAwesome else group.icon, null, tint = group.color, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -153,7 +204,7 @@ private fun SlashRow(item: SlashCommandItem, group: SlashGroup, query: String, r
                     val i = if (query.isBlank()) -1 else name.indexOf(query, ignoreCase = true)
                     if (i < 0) append(name) else {
                         append(name.substring(0, i))
-                        withStyle(SpanStyle(color = group.color)) { append(name.substring(i, i + query.length)) }
+                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, background = MaterialTheme.colorScheme.primary.copy(alpha = .1f))) { append(name.substring(i, i + query.length)) }
                         append(name.substring(i + query.length))
                     }
                     if (item.argumentHint.isNotBlank()) {
@@ -164,34 +215,37 @@ private fun SlashRow(item: SlashCommandItem, group: SlashGroup, query: String, r
                 },
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = ChatMono,
+                color = MaterialTheme.colorScheme.onSurface,
+                lineHeight = 19.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (item.description.isNotBlank()) {
                 Text(
                     item.description,
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(top = 2.dp),
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
         val tag = item.pluginName ?: when {
-            item.type == "app" -> "opens"
-            runs -> "runs"
+            item.type == "app" -> L.common.open
+            runs -> L.common.run
             else -> null
         }
         tag?.let {
             Spacer(Modifier.width(8.dp))
-            Surface(shape = RoundedCornerShape(6.dp), color = group.color.copy(alpha = 0.12f)) {
+            Surface(modifier = Modifier.widthIn(max = 92.dp), shape = RoundedCornerShape(10.dp), color = group.color.copy(alpha = 0.12f)) {
                 Text(
                     it,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = group.color,
+                    fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }

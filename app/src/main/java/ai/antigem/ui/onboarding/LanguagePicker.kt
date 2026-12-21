@@ -6,67 +6,37 @@ import ai.antigem.i18n.LanguageRepo
 import ai.antigem.theme.AppColors
 import ai.antigem.ui.components.AppToastHelper
 import ai.antigem.ui.components.ChatToastType
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -99,49 +69,8 @@ internal suspend fun useLanguage(id: String, label: String): Boolean {
     return ok
 }
 
-/**
- * The welcome page's language picker: a sheet that slides up over the setup (not a separate window). The languages
- * on the phone (English is built in), then the community's translations from the antigem_languages repository (the
- * list is fetched when it opens): tapping one downloads it and the whole app switches to it right away. Optional:
- * closing it keeps English.
- */
 @Composable
-internal fun LanguagePickerSheet(visible: Boolean, onDismiss: () -> Unit) {
-    BackHandler(enabled = visible, onBack = onDismiss)
-    Box(Modifier.fillMaxSize()) {
-        AnimatedVisibility(visible = visible, enter = fadeIn(tween(220)), exit = fadeOut(tween(200))) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
-            )
-        }
-        AnimatedVisibility(
-            visible = visible,
-            enter = slideInVertically(tween(380, easing = EnterEasing)) { it } + fadeIn(tween(180)),
-            exit = slideOutVertically(tween(240, easing = ExitEasing)) { it } + fadeOut(tween(200)),
-            modifier = Modifier.align(Alignment.BottomCenter)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 4.dp,
-                modifier = Modifier
-                    .widthIn(max = SetupMaxWidth)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.86f)
-                    // taps on the sheet stay on it
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-            ) {
-                LanguagePickerContent(onDone = onDismiss)
-            }
-        }
-    }
-}
-
-@Composable
-private fun LanguagePickerContent(onDone: () -> Unit) {
+internal fun LanguagePickerContent(onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     // the language (or pack) being switched to / downloaded now
     var busy by remember { mutableStateOf<String?>(null) }
@@ -181,51 +110,24 @@ private fun LanguagePickerContent(onDone: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-        Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)))
-            Spacer(Modifier.height(16.dp))
-            HeroIcon(Icons.Outlined.Translate, MaterialTheme.colorScheme.primary, size = 56)
-            Spacer(Modifier.height(10.dp))
-            Text(
-                L.onboarding.languagePicker.title,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.semantics { heading() }
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                L.onboarding.languagePicker.subtitle,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-            if (LanguageManager.languages.size + LanguageRepo.packs.size > 8) {
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    placeholder = { Text(L.common.search) },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-        }
+    val list = rememberLazyListState()
+    val search = query.isNotEmpty() || LanguageManager.languages.size + LanguageRepo.packs.size > 4
+    LaunchedEffect(q) { list.scrollToItem(0) }
+    Column(Modifier.fillMaxWidth()) {
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            state = list,
+            modifier = Modifier.weight(1f, fill = false).fillMaxWidth().selectableGroup(),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 14.dp)
         ) {
-            item { SetupSectionTitle(L.onboarding.languagePicker.onThisPhone, Modifier.padding(horizontal = 6.dp)) }
+            if (search) item(key = "search") { LanguageSearch(query) { query = it } }
+            if (onPhone.isNotEmpty()) item(key = "installed") {
+                SetupSectionTitle(L.onboarding.languagePicker.onThisPhone, Modifier.padding(horizontal = 8.dp))
+            }
             items(onPhone, key = { "on:" + it.id }) { info ->
                 val percent = if (info.total <= 0) 100 else (info.translated * 100L / info.total).toInt()
                 LanguageRow(
-                    title = info.label,
+                    code = info.code,
+                    title = LanguageManager.labelOf(info.nativeName.ifBlank { info.name }, info.name, info.variant),
                     subtitle = if (info.id == LanguageManager.ENGLISH) L.onboarding.languagePicker.builtIn
                     else L.onboarding.languagePicker.percentTranslated(percent),
                     selected = info.id == current,
@@ -234,7 +136,15 @@ private fun LanguagePickerContent(onDone: () -> Unit) {
                     onClick = { use(info.id, info.label) }
                 )
             }
-            item { SetupSectionTitle(L.onboarding.languagePicker.community, Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp)) }
+            if (packs.isNotEmpty() || q.isEmpty()) item(key = "community") {
+                SetupSectionTitle(L.onboarding.languagePicker.community, Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp))
+                if (packs.isNotEmpty() && q.isEmpty()) {
+                    Text(
+                        L.onboarding.languagePicker.subtitle, Modifier.padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
+                        fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .72f)
+                    )
+                }
+            }
             when {
                 packs.isEmpty() && LanguageRepo.loading -> item {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -246,10 +156,11 @@ private fun LanguagePickerContent(onDone: () -> Unit) {
                 packs.isEmpty() && LanguageRepo.error != null && LanguageRepo.packs.isEmpty() -> item {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
                         Text(ai.antigem.ui.settings.repoErrorText(LanguageRepo.error), fontSize = 13.sp, lineHeight = 18.sp, color = AppColors.textSecondary)
-                        TextButton(onClick = { scope.launch { LanguageRepo.refresh() } }) { Text(L.common.retry) }
+                        Spacer(Modifier.height(8.dp))
+                        SetupTextButton(L.common.retry, { scope.launch { LanguageRepo.refresh() } }, Modifier)
                     }
                 }
-                packs.isEmpty() -> item {
+                packs.isEmpty() && (q.isEmpty() || onPhone.isEmpty()) -> item {
                     Text(
                         if (q.isNotEmpty()) L.onboarding.languagePicker.noMatches else L.onboarding.languagePicker.allOnPhone,
                         fontSize = 13.sp,
@@ -259,7 +170,8 @@ private fun LanguagePickerContent(onDone: () -> Unit) {
                 }
                 else -> items(packs, key = { "repo:" + it.id }) { pack ->
                     LanguageRow(
-                        title = pack.label,
+                        code = pack.code,
+                        title = LanguageManager.labelOf(pack.nativeName.ifBlank { pack.name }, pack.name, pack.variant),
                         subtitle = listOfNotNull(
                             L.onboarding.languagePicker.percentTranslated(pack.percent),
                             ai.antigem.ui.settings.byLine(pack.authors)
@@ -276,33 +188,78 @@ private fun LanguagePickerContent(onDone: () -> Unit) {
 }
 
 @Composable
-private fun LanguageRow(title: String, subtitle: String, selected: Boolean, busy: Boolean, download: Boolean, onClick: () -> Unit) {
-    val accent = MaterialTheme.colorScheme.primary
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) accent.copy(alpha = 0.08f) else AppColors.card,
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) accent else AppColors.border.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth().semantics {
-            role = Role.RadioButton
-            stateDescription = if (selected) L.common.inUse else ""
-        }
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, fontSize = 12.sp, color = AppColors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun LanguageSearch(query: String, onChange: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val hint = L.common.search
+    BasicTextField(
+        value = query,
+        onValueChange = onChange,
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+            .clip(CircleShape).background(colors.onSurface.copy(alpha = .07f))
+            .border(.5.dp, colors.onSurface.copy(alpha = .12f), CircleShape)
+            .semantics { contentDescription = hint },
+        textStyle = TextStyle(fontSize = 16.sp, color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() })
+    ) { field ->
+        Row(Modifier.heightIn(min = 48.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = colors.onSurface.copy(alpha = .7f))
+            Box(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                if (query.isEmpty()) Text(hint, color = colors.onSurface.copy(alpha = .66f), fontSize = 16.sp)
+                field()
             }
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
-                when {
-                    busy -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    selected -> Box(Modifier.size(24.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(15.dp))
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onChange("") }) {
+                    Box(Modifier.size(32.dp).setupGlass(16), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Close, L.common.clear, Modifier.size(18.dp), tint = colors.onSurface)
                     }
-                    download -> Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LanguageRow(
+    code: String,
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    busy: Boolean,
+    download: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val accent = colors.primary
+    val action = if (download) Modifier.clickable(enabled = !busy, role = Role.Button, onClick = onClick)
+        else Modifier.selectable(selected, enabled = !busy, role = Role.RadioButton, onClick = onClick)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(if (selected) accent.copy(alpha = .13f) else Color.Transparent)
+            .then(action).padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        val badge = code.ifBlank { title }.substringBefore('-').substringBefore('_').take(3).uppercase(java.util.Locale.ROOT)
+        Box(
+            Modifier.size(40.dp).background(if (selected) accent else colors.onSurface.copy(alpha = .07f), CircleShape)
+                .clearAndSetSemantics { },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(badge, color = if (selected) colors.onPrimary else colors.onSurface, maxLines = 1,
+                fontSize = if (badge.length > 2) 11.sp else 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+            Text(subtitle, fontSize = 13.sp, lineHeight = 18.sp, color = colors.onSurface.copy(alpha = .72f))
+        }
+        when {
+            busy -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+            selected -> Icon(Icons.Filled.Check, null, Modifier.size(23.dp), tint = accent)
+            download -> Icon(Icons.Outlined.CloudDownload, L.common.download, Modifier.size(22.dp), tint = accent)
         }
     }
 }

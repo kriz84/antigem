@@ -574,7 +574,6 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
     private fun openSettings() {
         val a = app ?: return
         chat.value?.let {
-            it.requestViewMode("CHAT")
             it.requestSettingsSection("PETS")
         }
         runCatching {

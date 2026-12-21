@@ -12,18 +12,14 @@ import ai.antigem.i18n.LanguageManager
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.ui.settings.search.SearchableSetting
-import ai.antigem.theme.QuotaAmber
-import ai.antigem.theme.QuotaRed
 import ai.antigem.ui.claude.ClaudeCard
 import ai.antigem.ui.components.AppToastHelper
 import ai.antigem.ui.components.ChatToastType
-import ai.antigem.ui.components.DshAccent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +29,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -519,6 +514,7 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     var restarting by remember { mutableStateOf(false) }
 
     var spec by remember { mutableStateOf("") }
+    ai.antigem.ui.settings.agents.AgentEditGuard(spec.isNotBlank()) { spec = "" }
     var inspecting by remember { mutableStateOf(false) }
     var inspect by remember { mutableStateOf<DpInspect?>(null) }
     var job by remember { mutableStateOf<DpJob?>(null) }
@@ -717,7 +713,7 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
         }
     }
 
-    LaunchedEffect(Unit) { reload() }
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { reload() }
     // the saved list is on screen while dsh starts: read the live one once it runs
     val dshRunning = backend.status.collectAsState().value?.running == true
     LaunchedEffect(dshRunning, cachedShown) { if (dshRunning && cachedShown) reload() }
@@ -738,25 +734,36 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     }
 
     val d = data
-    LazyColumn(
+    ai.antigem.ui.settings.search.SearchList(
         Modifier.fillMaxSize(), state = listState,
-        contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
+        complete = !loading && !cachedShown && (d != null || error != null),
+        keyFor = {
+            when (it.row) {
+                "dsh.plugins.shippedWithDeepseekHarness" -> "h_shipped"
+                "dsh.plugins.officialPluginsToDownload" -> "h_offered"
+                else -> "install"
+            }
+        },
+        spacing = 12.dp
     ) {
         item(key = "head") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    L.dsh.plugins.pluginsAddToolsServicesAndPanels,
-                    fontSize = 12.sp, color = muted, modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = { scope.launch { reload() } }, enabled = !loading) {
-                    Icon(Icons.Outlined.Refresh, L.common.refresh)
+            ai.antigem.ui.settings.agents.AgentCard {
+                ai.antigem.ui.settings.ToolTarget(ai.antigem.domain.model.AgentKind.DSH, project = null)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        L.dsh.plugins.pluginsAddToolsServicesAndPanels,
+                        fontSize = 12.sp, color = muted, modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { scope.launch { reload() } }, enabled = !loading) {
+                        Icon(Icons.Outlined.Refresh, L.common.refresh)
+                    }
                 }
             }
         }
         if (loading || cachedShown) item(key = "loading") { DpLoading(hasData = d != null, slow = slow || cachedShown) }
         error?.let { e ->
             item(key = "error") {
-                Column {
+                ai.antigem.ui.settings.agents.AgentCard {
                     Text(e, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
                     if (d == null && !loading) {
                         Spacer(Modifier.height(8.dp))
@@ -839,10 +846,11 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
                 }
                 bundleItems(offered)
             }
-            if (unlisted > 0) item(key = "unlisted") {
+            if (unlisted > 0) item(key = "unlisted") { ai.antigem.ui.settings.components.SettingsCardRow {
                 TextButton(onClick = { showUnlisted = !showUnlisted }) {
-                    Text(if (showUnlisted) L.dsh.plugins.showFewer else L.dsh.plugins.showUnlistedMore(unlisted), color = DshAccent)
+                    Text(if (showUnlisted) L.dsh.plugins.showFewer else L.dsh.plugins.showUnlistedMore(unlisted), color = MaterialTheme.colorScheme.primary)
                 }
+            }
             }
             item(key = "foot") {
                 DpHint(
@@ -869,7 +877,7 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
                         scope.launch { reload() }
                     }
                 }
-            }) { Text(if (restarting) L.common.restarting else L.dsh.plugins.restartNow, color = DshAccent) }
+            }) { Text(if (restarting) L.common.restarting else L.dsh.plugins.restartNow, color = MaterialTheme.colorScheme.primary) }
         },
         dismissButton = { TextButton(onClick = { confirmRestart = false }, enabled = !restarting) { Text(L.common.cancel) } }
     )
@@ -877,7 +885,7 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     toRemove?.let { b ->
         AlertDialog(
             onDismissRequest = { toRemove = null },
-            title = { Text("Remove ${b.title}?", fontWeight = FontWeight.Bold) },
+            title = { Text(L.settings.agentSkills.removeName(b.title), fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     L.dsh.plugins.itIsUninstalledFromDeepseekHarness,
@@ -888,7 +896,7 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
                 TextButton(onClick = {
                     toRemove = null
                     removeBundle(b)
-                }) { Text(L.common.remove, color = QuotaRed) }
+                }) { Text(L.common.remove, color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { toRemove = null }) { Text(L.common.cancel) } }
         )
@@ -921,16 +929,16 @@ private fun DpSection(title: String, hint: String? = null) {
 @Composable
 private fun DpBadge(text: String) {
     Text(
-        text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = DshAccent,
+        text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 6.dp).clip(RoundedCornerShape(6.dp))
-            .background(DshAccent.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp)
     )
 }
 
 @Composable
 private fun DpProgress(action: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = DshAccent)
+        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(6.dp))
         Text(
             when (action) {
@@ -939,7 +947,7 @@ private fun DpProgress(action: String) {
                 "versions" -> L.common.checking
                 else -> L.common.working
             },
-            fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = DshAccent
+            fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary
         )
     }
 }
@@ -947,10 +955,10 @@ private fun DpProgress(action: String) {
 @Composable
 private fun DpLoading(hasData: Boolean, slow: Boolean) {
     Column(Modifier.fillMaxWidth()) {
-        if (hasData) LinearProgressIndicator(Modifier.fillMaxWidth(), color = DshAccent)
+        if (hasData) LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
         if (!hasData || slow) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!hasData) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = DshAccent)
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
             }
             Column {
@@ -966,14 +974,11 @@ private fun DpLoading(hasData: Boolean, slow: Boolean) {
 
 @Composable
 private fun DpRestartBanner(restarting: Boolean, onRestart: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(QuotaAmber.copy(alpha = 0.14f)).padding(14.dp)
-    ) {
+    ai.antigem.ui.settings.agents.AgentCard {
         Text(L.dsh.plugins.appliesWhenDeepseekHarnessRestartsIt, fontSize = 12.5.sp, lineHeight = 17.sp)
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = onRestart, enabled = !restarting) {
-            Text(if (restarting) L.common.restarting else L.dsh.plugins.restartNow, fontSize = 12.sp, color = DshAccent)
+            Text(if (restarting) L.common.restarting else L.dsh.plugins.restartNow, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -1005,7 +1010,7 @@ private fun DpJobCard(j: DpJob, onCancel: () -> Unit, onClose: () -> Unit, onApp
     ClaudeCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (j.running) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = DshAccent)
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
             }
             Column(Modifier.weight(1f)) {
@@ -1032,7 +1037,7 @@ private fun DpJobCard(j: DpJob, onCancel: () -> Unit, onClose: () -> Unit, onApp
             DpHint(L.dsh.plugins.installScriptsRunOnTheServer)
             Button(
                 onClick = onApprove, modifier = Modifier.padding(top = 6.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = DshAccent)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) { Text(L.dsh.plugins.allowAndInstall, fontSize = 12.sp) }
         }
     }
@@ -1059,7 +1064,7 @@ private fun DpInstallCard(
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = spec, onValueChange = onSpec, singleLine = true, enabled = !busy,
-            placeholder = { Text("@scope/name, owner/repo or URL") },
+            placeholder = { Text(L.settings.targets.packageHint) },
             modifier = Modifier.fillMaxWidth()
         )
         if (normalized.isNotEmpty() && normalized != spec.trim()) DpHint(L.dsh.plugins.installsNormalized(normalized))
@@ -1068,16 +1073,16 @@ private fun DpInstallCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(onClick = onCheck, enabled = normalized.isNotEmpty() && !inspecting) {
-                if (inspecting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = DshAccent)
+                if (inspecting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                 else Text(L.common.check, fontSize = 12.sp)
             }
             Button(
                 onClick = onInstall, enabled = normalized.isNotEmpty() && !busy,
-                colors = ButtonDefaults.buttonColors(containerColor = DshAccent)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) { Text(L.common.install, fontSize = 12.sp) }
         }
         inspect?.let { v ->
-            val tint = if (v.ok) DshAccent else MaterialTheme.colorScheme.error
+            val tint = if (v.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
             Column(
                 Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
                     .background(tint.copy(alpha = 0.08f)).padding(10.dp)
@@ -1130,7 +1135,7 @@ private fun DpBundleCard(
                     checked = b.enabled, onCheckedChange = onToggle,
                     // with a load error (e.g. not for this device) it can only be switched off
                     enabled = b.enabled || b.errorCode == null,
-                    colors = SwitchDefaults.colors(checkedTrackColor = DshAccent),
+                    colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
                     // TalkBack: which one this turns on or off
                     modifier = Modifier.semantics { contentDescription = b.title }
                 )
@@ -1158,10 +1163,10 @@ private fun DpBundleCard(
         ) {
             if (canInstall) Button(
                 onClick = onInstall, enabled = !busy,
-                colors = ButtonDefaults.buttonColors(containerColor = DshAccent)
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) { Text(L.common.install, fontSize = 12.sp) }
             if (canUpdate) OutlinedButton(onClick = onUpdate, enabled = !busy) { Text(L.common.update, fontSize = 12.sp) }
-            if (b.removable) OutlinedButton(onClick = onRemove, enabled = !busy) { Text(L.common.remove, fontSize = 12.sp, color = QuotaRed) }
+            if (b.removable) OutlinedButton(onClick = onRemove, enabled = !busy) { Text(L.common.remove, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
         }
 
         if (open && b.rows.isNotEmpty()) Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1183,12 +1188,12 @@ private fun DpBundleCard(
                         entry?.readOnlyReason?.let { reason -> DpHint(dpErrorText(reason)) }
                     }
                     if (id != null && entry != null) {
-                        if (ops["p:$id"] != null) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = DshAccent)
+                        if (ops["p:$id"] != null) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                         else Switch(
                             checked = entry.enabled,
                             onCheckedChange = { on -> onTogglePlugin(r, id, on) },
                             enabled = entry.readOnlyReason == null,
-                            colors = SwitchDefaults.colors(checkedTrackColor = DshAccent),
+                            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
                             // TalkBack: which one this turns on or off
                             modifier = Modifier.semantics { contentDescription = r.title }
                         )
@@ -1220,7 +1225,7 @@ private fun DpVersionDialog(pick: DpVersionPick, onDismiss: () -> Unit, onUpdate
                     ) {
                         RadioButton(
                             selected = chosen == v.version, onClick = { chosen = v.version }, enabled = v.usable,
-                            colors = RadioButtonDefaults.colors(selectedColor = DshAccent),
+                            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.mergedIntoRow()
                         )
                         Column(Modifier.weight(1f)) {
@@ -1241,7 +1246,7 @@ private fun DpVersionDialog(pick: DpVersionPick, onDismiss: () -> Unit, onUpdate
             }
         },
         confirmButton = {
-            TextButton(enabled = chosen != null, onClick = { chosen?.let(onUpdate) }) { Text(L.common.update, color = DshAccent) }
+            TextButton(enabled = chosen != null, onClick = { chosen?.let(onUpdate) }) { Text(L.common.update, color = MaterialTheme.colorScheme.primary) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.cancel) } }
     )

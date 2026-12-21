@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Writes CHANGELOG.md: every change of every AntiGem version, stable releases and betas, newest first.
+"""Writes CHANGELOG.md: every change of every AntiGem version, including betas and alphas, newest first.
 
-version.json only holds the current release (and the current beta), so the history comes from git: every commit of
+version.json only holds the current release for each channel, so the history comes from git: every commit of
 version.json, with the same rules as the app's "What's new" page (app/build.gradle.kts, GenerateChangelogTask): the
 newest edit of each version_code wins, dated by its commit, and the version.json on disk counts for its own version (so
 an uncommitted bump shows up too). Needs the full git history (CI checks out with fetch-depth 0).
@@ -37,12 +37,20 @@ def changes_of(raw):
 
 def main(argv):
     out_path = os.path.join(ROOT, argv[argv.index("--out") + 1]) if "--out" in argv else os.path.join(ROOT, "CHANGELOG.md")
-    stable, betas = {}, {}  # version_code -> (name, date, changes)
+    # Keep channels separate until rendering so stable wins any code reused in old history.
+    history = {"stable": {}, "beta": {}, "alpha": {}}
 
-    def add_beta(data, date):
-        beta = data.get("beta")
-        if isinstance(beta, dict) and isinstance(beta.get("version_code"), int) and beta["version_code"] not in betas:
-            betas[beta["version_code"]] = (str(beta.get("version_name") or "?"), date, changes_of(beta.get("changelog")))
+    def add_releases(data, date=None):
+        for channel, versions in history.items():
+            block = data if channel == "stable" else data.get(channel)
+            if not isinstance(block, dict) or type(block.get("version_code")) is not int:
+                continue
+            code = block["version_code"]
+            if date is not None and code in versions:
+                continue
+            # The working file overrides the notes, keeping the date of the most recent commit.
+            stamp = versions[code][1] if code in versions else date
+            versions[code] = (str(block.get("version_name") or "?"), stamp, changes_of(block.get("changelog")))
 
     log = git("log", "--format=%H %cI", "--", "version.json")
     if log is None:
@@ -56,29 +64,19 @@ def main(argv):
             data = json.loads(git("show", sha + ":version.json") or "")
         except ValueError:
             continue
-        add_beta(data, date[:10])
-        code = data.get("version_code")
-        if isinstance(code, int) and code not in stable:
-            stable[code] = (str(data.get("version_name") or "?"), date[:10], changes_of(data.get("changelog")))
-    # the version.json on disk, for its own version (an uncommitted bump)
+        add_releases(data, date[:10])
     with open(os.path.join(ROOT, "version.json"), encoding="utf-8") as f:
-        current = json.load(f)
-    code = current.get("version_code")
-    if isinstance(code, int):
-        stable[code] = (str(current.get("version_name") or "?"), (stable.get(code) or (None, None))[1], changes_of(current.get("changelog")))
-    beta = current.get("beta")
-    if isinstance(beta, dict) and isinstance(beta.get("version_code"), int):
-        b = beta["version_code"]
-        betas[b] = (str(beta.get("version_name") or "?"), (betas.get(b) or (None, None))[1], changes_of(beta.get("changelog")))
+        add_releases(json.load(f))
 
-    entries = [(c, n, d, ch, False) for c, (n, d, ch) in stable.items()]
-    entries += [(c, n, d, ch, True) for c, (n, d, ch) in betas.items() if c not in stable]
-    entries.sort(key=lambda e: e[0], reverse=True)
+    entries = {}
+    for channel, versions in history.items():
+        for code, version in versions.items():
+            entries.setdefault(code, (*version, channel))
 
     lines = [
         "# AntiGem changelog",
         "",
-        "Every change in every AntiGem release, newest first: the stable releases and the betas before them (marked *beta*).",
+        "Every change in every AntiGem release, newest first. Prereleases are marked *alpha* or *beta*.",
         "This file is made from the history of `version.json` by `scripts/changelog_history.py` after each release: don't",
         "edit it by hand.",
         "",
@@ -86,8 +84,9 @@ def main(argv):
         "documentation as one text file, for AI tools: [llms-full.txt](https://antigem.github.io/llms-full.txt).",
         "",
     ]
-    for code, name, date, changes, is_beta in entries:
-        title = "## " + name + (" (beta)" if is_beta else "") + (" · " + date if date else "")
+    for code in sorted(entries, reverse=True):
+        name, date, changes, channel = entries[code]
+        title = "## " + name + (f" ({channel})" if channel != "stable" else "") + (" · " + date if date else "")
         lines += [title, ""]
         lines += ["%d. %s" % (i, text) for i, text in enumerate(changes, 1)] or ["No changes listed."]
         lines.append("")
@@ -97,9 +96,10 @@ def main(argv):
         with open(out_path, "w", encoding="utf-8") as f:
             f.write(text)
     stamp = datetime.date.today().isoformat()
-    print("%s: %d stable versions, %d betas, %d changes (%s)%s" % (
-        os.path.relpath(out_path, ROOT), sum(1 for e in entries if not e[4]), sum(1 for e in entries if e[4]),
-        sum(len(e[3]) for e in entries), stamp, "" if text != old else ", unchanged"))
+    counts = {c: sum(e[3] == c for e in entries.values()) for c in history}
+    print("%s: %d stable versions, %d betas, %d alphas, %d changes (%s)%s" % (
+        os.path.relpath(out_path, ROOT), counts["stable"], counts["beta"], counts["alpha"],
+        sum(len(e[2]) for e in entries.values()), stamp, "" if text != old else ", unchanged"))
 
 
 if __name__ == "__main__":

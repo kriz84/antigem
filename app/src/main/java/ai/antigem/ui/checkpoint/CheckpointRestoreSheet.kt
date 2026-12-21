@@ -1,5 +1,6 @@
 package ai.antigem.ui.checkpoint
 
+import ai.antigem.ui.components.AppModalBottomSheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -114,7 +115,7 @@ fun CheckpointRestoreSheet(
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accent = MaterialTheme.colorScheme.primary
-    ModalBottomSheet(
+    AppModalBottomSheet(
         onDismissRequest = { if (state !is SheetState.Working) onDismiss() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,

@@ -2,22 +2,15 @@ package ai.antigem.ui.settings
 
 import ai.antigem.BuildConfig
 import ai.antigem.i18n.L
-import ai.antigem.theme.ClaudeTerracotta
-import ai.antigem.ui.components.bouncyVerticalScroll
+import ai.antigem.ui.settings.components.SettingsDetailRow
+import ai.antigem.ui.settings.connections.*
+import ai.antigem.ui.settings.search.searchableSetting
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.Debug
 import android.os.SystemClock
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
@@ -38,9 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +57,7 @@ private class RuntimeSnapshot(
  * folders. Nothing runs until the page is open; folder sizes only on Measure (walking the Linux environment takes a while).
  */
 @Composable
-internal fun DeveloperRuntimeScreen(cardBg: Color, cardBorder: BorderStroke) {
+internal fun DeveloperRuntimeScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
@@ -74,35 +65,48 @@ internal fun DeveloperRuntimeScreen(cardBg: Color, cardBorder: BorderStroke) {
     var folders by remember { mutableStateOf<List<Pair<String, Long>>?>(null) }
     var measuring by remember { mutableStateOf(false) }
 
-    LaunchedEffect(tick) {
+    var failed by remember { mutableStateOf(false) }
+    if (LocalSettingsReady.current) LaunchedEffect(tick) {
         snapshot = withContext(Dispatchers.Default) { runCatching { measure(context) }.getOrNull() }
+        failed = snapshot == null
     }
 
-    Column(
-        Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { tick++ }) { Text(L.common.refresh) }
+    ConnectionColumn {
+        ConnectionCard {
+            TextButton(onClick = { failed = false; tick++ },
+                modifier = Modifier.searchableSetting(SettingsSection.DEV_RUNTIME, L.common.refresh, keywords = "snapshot process memory ports")) {
+                Text(L.common.refresh)
+            }
+            if (failed) Text(L.settings.systemPages.checkFailed, color = MaterialTheme.colorScheme.error)
         }
         val s = snapshot
         if (s == null) {
-            CircularProgressIndicator(Modifier.size(28.dp).align(Alignment.CenterHorizontally), strokeWidth = 2.5.dp)
+            if (!failed) CircularProgressIndicator(Modifier.size(28.dp).align(Alignment.CenterHorizontally), strokeWidth = 2.5.dp)
         } else {
-            InfoCard(cardBg, cardBorder, Icons.Outlined.Info, L.settings.developer.runtime.app, s.app)
-            InfoCard(cardBg, cardBorder, Icons.Outlined.Memory, L.settings.developer.runtime.memory, s.memory)
-            InfoCard(cardBg, cardBorder, Icons.Outlined.Settings, L.settings.developer.runtime.process, s.process)
-            InfoCard(cardBg, cardBorder, Icons.Outlined.Lan, L.settings.developer.runtime.ports,
-                listOf("127.0.0.1" to if (s.ports.isEmpty()) L.settings.developer.runtime.none else s.ports.joinToString(", ")))
+            ai.antigem.ui.settings.search.SearchableSetting(SettingsSection.DEV_RUNTIME, L.settings.developer.runtime.app) {
+                InfoCard(Icons.Outlined.Info, L.settings.developer.runtime.app, s.app)
+            }
+            ai.antigem.ui.settings.search.SearchableSetting(SettingsSection.DEV_RUNTIME, L.settings.developer.runtime.memory) {
+                InfoCard(Icons.Outlined.Memory, L.settings.developer.runtime.memory, s.memory)
+            }
+            ai.antigem.ui.settings.search.SearchableSetting(SettingsSection.DEV_RUNTIME, L.settings.developer.runtime.process) {
+                InfoCard(Icons.Outlined.Settings, L.settings.developer.runtime.process, s.process)
+            }
+            ai.antigem.ui.settings.search.SearchableSetting(SettingsSection.DEV_RUNTIME, L.settings.developer.runtime.ports) {
+                InfoCard(Icons.Outlined.Lan, L.settings.developer.runtime.ports,
+                    listOf("127.0.0.1" to if (s.ports.isEmpty()) L.settings.developer.runtime.none else s.ports.joinToString(", ")))
+            }
         }
-        DevCard(cardBg, cardBorder) {
-            DevCardTitle(Icons.Outlined.Folder, L.settings.developer.runtime.folders)
+        ConnectionCard {
+            ai.antigem.ui.settings.search.SearchableSetting(SettingsSection.DEV_RUNTIME, L.settings.developer.runtime.folders) {
+                DevCardTitle(Icons.Outlined.Folder, L.settings.developer.runtime.folders)
+            }
             val f = folders
             if (f == null) {
                 Text(L.settings.developer.runtime.foldersHint, fontSize = 11.5.sp, lineHeight = 15.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
             } else {
-                f.forEach { (name, size) -> InfoRow(name, formatBytes(size)) }
+                f.forEach { (name, size) -> SettingsDetailRow(name, formatBytes(size)) }
             }
             TextButton(
                 onClick = {
@@ -112,25 +116,19 @@ internal fun DeveloperRuntimeScreen(cardBg: Color, cardBorder: BorderStroke) {
                         measuring = false
                     }
                 },
+                modifier = Modifier.searchableSetting(SettingsSection.DEV_RUNTIME, L.settings.developer.runtime.measure,
+                    hint = L.settings.developer.runtime.foldersHint, keywords = "sizes folders disk storage"),
                 enabled = !measuring
-            ) { Text(if (measuring) L.settings.developer.runtime.measuring else L.settings.developer.runtime.measure, color = ClaudeTerracotta) }
+            ) { Text(if (measuring) L.settings.developer.runtime.measuring else L.settings.developer.runtime.measure) }
         }
     }
 }
 
 @Composable
-private fun InfoCard(cardBg: Color, cardBorder: BorderStroke, icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, rows: List<Pair<String, String>>) {
-    DevCard(cardBg, cardBorder) {
+private fun InfoCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, rows: List<Pair<String, String>>) {
+    ConnectionCard {
         DevCardTitle(icon, title)
-        rows.forEach { (k, v) -> InfoRow(k, v) }
-    }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Text(label, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), modifier = Modifier.weight(0.45f))
-        Text(value, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(0.55f))
+        rows.forEach { (k, v) -> SettingsDetailRow(k, v) }
     }
 }
 

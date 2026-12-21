@@ -1,5 +1,6 @@
 package ai.antigem.ui.teams
 
+import ai.antigem.ui.components.AppDropdownMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -74,7 +74,13 @@ fun MemberPage(
     val version by TeamCore.version.collectAsState()
     val m = members.firstOrNull { it.id == memberId }
     if (m == null) {
-        LaunchedEffect(Unit) { onBack() }
+        val active = ai.antigem.ui.navigation.LocalBranchActive.current
+        LaunchedEffect(active) {
+            if (active) {
+                ai.antigem.ui.components.AppToastHelper.showToast(L.teams.screen.targetUnavailable)
+                onBack()
+            }
+        }
         return
     }
     val h = remember(m, version) { MemberHealth.check(vm, m) }
@@ -91,7 +97,7 @@ fun MemberPage(
                 var menu by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.teams.member.more) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text(L.teams.member.edit) }, onClick = { menu = false; onEdit() })
                         DropdownMenuItem(text = { Text(L.teams.member.praise) }, onClick = {
                             menu = false

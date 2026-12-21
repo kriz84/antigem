@@ -56,14 +56,21 @@ fun HomeWidgetTheme(content: @Composable () -> Unit) {
         return
     }
     ThemeManager.init(ctx)
-    val light = ThemeManager.schemeOf(ThemeManager.themeFor(false))
-    val dark = ThemeManager.schemeOf(ThemeManager.themeFor(true))
-    val colors = when (HomeWidgets.themeMode(ctx)) {
-        "DARK" -> ColorProviders(dark)
-        "LIGHT" -> ColorProviders(light)
-        else -> ColorProviders(light, dark)
+    // Glance can start before the first activity. Supply the platform locals used by Monet.
+    val appearance = ThemeManager.appearance
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalContext provides ctx,
+        androidx.compose.ui.platform.LocalConfiguration provides ctx.resources.configuration
+    ) {
+        val light = ai.antigem.theme.baseScheme(appearance, false, false).material
+        val dark = ai.antigem.theme.baseScheme(appearance, true, false).material
+        val colors = when (HomeWidgets.themeMode(ctx)) {
+            "DARK" -> ColorProviders(dark)
+            "LIGHT" -> ColorProviders(light)
+            else -> ColorProviders(light, dark)
+        }
+        GlanceTheme(colors = colors, content = content)
     }
-    GlanceTheme(colors = colors, content = content)
 }
 
 /** [base] with [alpha], for the phone's light and its dark mode alike. */

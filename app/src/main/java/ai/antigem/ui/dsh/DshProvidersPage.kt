@@ -1,5 +1,6 @@
 package ai.antigem.ui.dsh
 
+import ai.antigem.ui.components.AppModalBottomSheet
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import ai.antigem.ui.settings.components.settingsScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -52,7 +54,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -98,6 +99,9 @@ import ai.antigem.data.agent.dsh.DshModel
 import ai.antigem.data.agent.dsh.DshProviderTestResult
 import ai.antigem.data.agent.dsh.DshSettings
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.agents.ProviderPart
+import ai.antigem.ui.settings.agents.ProviderParts
+import ai.antigem.ui.settings.agents.rememberEditorClose
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.theme.QuotaAmber
@@ -318,30 +322,32 @@ fun DshProvidersPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     var savingTimeout by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
 
-    LaunchedEffect(Unit) {
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
         settings.refresh()
         if (backend.models.value.isEmpty()) backend.refreshModels()
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(L.dsh.providers.providersAndKeys, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(
-                    L.dsh.providers.whereDeepseekHarnessGetsItsModels,
-                    fontSize = 11.5.sp, lineHeight = 15.sp, color = muted
-                )
-            }
-            if (config == null && loadError == null) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = DshAccent)
-            } else {
-                IconButton(onClick = {
-                    settings.refresh()
-                    scope.launch { backend.refreshModels() }
-                }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+        ClaudeCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(L.dsh.providers.providersAndKeys, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(
+                        L.dsh.providers.whereDeepseekHarnessGetsItsModels,
+                        fontSize = 11.5.sp, lineHeight = 15.sp, color = muted
+                    )
+                }
+                if (config == null && loadError == null) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = DshAccent)
+                } else {
+                    IconButton(onClick = {
+                        settings.refresh()
+                        scope.launch { backend.refreshModels() }
+                    }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+                }
             }
         }
         if (restartPending) ProvNote(L.dsh.providers.savedDeepseekHarnessRestartsWithIt, DshAccent)
@@ -352,7 +358,7 @@ fun DshProvidersPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
                 seconds = cfg.response_timeout_sec,
                 presets = listOf(0, 90, 180, 600, 900, 1800),
                 zeroLabel = L.agents.timeout.default5Min,
-                accent = DshAccent,
+                accent = MaterialTheme.colorScheme.primary,
                 subtitle = L.dsh.providers.responseTimeoutHint,
                 saving = savingTimeout,
                 onSelect = { sec ->
@@ -429,7 +435,7 @@ private fun ProvSection(title: String, subtitle: String, content: @Composable ()
 @Composable
 private fun ProvDefaultModelCard(cfg: DshConfig, models: List<DshModel>, settings: DshSettings, onChange: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-    val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = DshAccent.copy(alpha = 0.2f))
+    val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
     val live = models.firstOrNull { it.provider == cfg.provider && it.id == cfg.model }
     val custom = cfg.custom_providers.firstOrNull { it.id == cfg.provider }?.models?.firstOrNull { it.id == cfg.model }
     val providerName = providerDisplayName(cfg, cfg.provider, models)
@@ -560,7 +566,7 @@ private fun ProvDefaultModelCard(cfg: DshConfig, models: List<DshModel>, setting
             }
             Switch(
                 checked = titles, onCheckedChange = { setTitles(it) },
-                colors = SwitchDefaults.colors(checkedTrackColor = DshAccent), modifier = Modifier.mergedIntoRow()
+                colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary), modifier = Modifier.mergedIntoRow()
             )
         }
     }
@@ -577,7 +583,7 @@ private fun ProvDefaultModelSheet(
     onPick: (provider: String, model: String, efforts: List<String>) -> Unit
 ) {
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-    val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = DshAccent.copy(alpha = 0.2f))
+    val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
     val listed = remember(models) { models.filter { it.error.isNullOrBlank() && it.id.isNotBlank() }.groupBy { it.provider } }
     val errors = remember(models) { models.filter { !it.error.isNullOrBlank() }.associate { it.provider to it.error.orEmpty() } }
     val order = cfg.providers.map { it.id } + cfg.custom_providers.map { it.id }
@@ -590,7 +596,7 @@ private fun ProvDefaultModelSheet(
     val all = listed[provider].orEmpty()
     val shown = all.filter { query.isBlank() || it.id.contains(query, true) || it.name.contains(query, true) }.distinctBy { it.id }
 
-    ModalBottomSheet(
+    AppModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.background,
@@ -868,7 +874,7 @@ private fun ProvDeleteDialog(p: DshCustomProvider, cfg: DshConfig, settings: Dsh
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Remove $title?", fontWeight = FontWeight.Bold) },
+        title = { Text(L.settings.agents.remove(title), fontWeight = FontWeight.Bold) },
         text = {
             Text(
                 if (isDefault) L.dsh.providers.itIsTheDefaultModelsProvider
@@ -944,8 +950,8 @@ private fun ProvEditor(
     val scope = rememberCoroutineScope()
     val isNew = initial.id.isBlank()
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-    val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = DshAccent.copy(alpha = 0.2f))
-    val switchColors = SwitchDefaults.colors(checkedTrackColor = DshAccent)
+    val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+    val switchColors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary)
 
     var name by remember { mutableStateOf(initial.name) }
     var api by remember { mutableStateOf(initial.apiType) }
@@ -1079,29 +1085,41 @@ private fun ProvEditor(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    var part by remember { mutableStateOf(ProviderPart.CONNECTION) }
+    // Retain only in composition. This list can contain keys and private request headers.
+    val inputs = listOf(
+        name, api, baseUrl, key, headers, compat, models, newModel, defCtx, defMax, defImages, cache,
+        timeout, idleTimeout
+    )
+    val baseline = remember { inputs }
+    val closeEditor = rememberEditorClose(inputs != baseline, saving, onDismiss, L.settings.agents.discardProvider)
+    Dialog(onDismissRequest = closeEditor, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, L.common.close) }
+                    IconButton(onClick = closeEditor) { Icon(Icons.Outlined.Close, L.common.close) }
                     val title = initial.name.ifBlank { initial.id }
                     Text(
                         if (isNew) L.dsh.providers.addAProvider else L.dsh.providers.editTitle(title), fontWeight = FontWeight.Bold, fontSize = 17.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                     )
                     TextButton(enabled = !saving && name.isNotBlank() && baseUrl.isNotBlank(), onClick = { save() }) {
-                        Text(if (saving) L.common.saving else L.common.save, color = DshAccent, fontWeight = FontWeight.Bold)
+                        Text(if (saving) L.common.saving else L.common.save, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                ProviderParts(part) { part = it }
+                val scroll = androidx.compose.runtime.key(part) { rememberScrollState() }
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    testResult?.let { ProvTestResult(it) }
+                    if (part == ProviderPart.MODELS) Text(L.settings.agents.hint, style = MaterialTheme.typography.bodySmall)
                     error?.let { Text(it, fontSize = 12.5.sp, color = QuotaRed, fontWeight = FontWeight.SemiBold) }
 
                     // ---- connection
-                    ProvSection(L.dsh.providers.connection, L.dsh.providers.whereDeepseekHarnessSendsTheRequests) {
+                    if (part == ProviderPart.CONNECTION) ProvSection(L.dsh.providers.connection, L.dsh.providers.whereDeepseekHarnessSendsTheRequests) {
                         val idNote = when {
                             !isNew -> L.dsh.providers.idId(id)
                             name.isBlank() -> L.dsh.providers.theIdIsMadeFromThe
@@ -1198,13 +1216,12 @@ private fun ProvEditor(
                             if (testTarget.isBlank()) L.dsh.providers.addAModelToTestThe else L.dsh.providers.sendsOneShortMessageToTesttarget(testTarget),
                             fontSize = 11.sp, color = muted
                         )
-                        testResult?.let { ProvTestResult(it) }
                     }
 
                     // ---- models
                     val modelCount = models.size
-                    ProvSection(
-                        if (modelCount == 1) "1 model" else "$modelCount models",
+                    if (part == ProviderPart.MODELS) ProvSection(
+                        L.settings.agents.modelsFound(modelCount),
                         L.dsh.providers.theChatsModelPickerShowsThese
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1263,7 +1280,7 @@ private fun ProvEditor(
                     }
 
                     // ---- models that are not listed
-                    ProvSection(L.dsh.providers.modelsNotListed, L.dsh.providers.anyModelIdOfThisProvider) {
+                    if (part == ProviderPart.MODELS) ProvSection(L.dsh.providers.modelsNotListed, L.dsh.providers.anyModelIdOfThisProvider) {
                         OutlinedTextField(
                             defCtx, { defCtx = it }, label = { Text(L.dsh.providers.contextWindow) }, singleLine = true,
                             isError = parseTokenCount(defCtx) == null, placeholder = { Text("128k") }, modifier = Modifier.fillMaxWidth(),
@@ -1280,7 +1297,7 @@ private fun ProvEditor(
                     }
 
                     // ---- requests
-                    ProvSection(L.dsh.providers.requests, L.dsh.providers.promptCachingAndTimeLimits) {
+                    if (part == ProviderPart.ADVANCED) ProvSection(L.dsh.providers.requests, L.dsh.providers.promptCachingAndTimeLimits) {
                         Text(L.dsh.providers.promptCache, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             PROV_CACHE_VALUES.forEach { v ->
@@ -1304,7 +1321,7 @@ private fun ProvEditor(
                     val switches = DshCustomProvider.compatSwitches(api).filter { it != DshCustomProvider.COMPAT_ADAPTIVE_THINKING }
                     val byHand = if (api == initial.apiType) compat.keys.filter { it !in DshCustomProvider.compatSwitches(api) } else emptyList()
                     if (switches.isNotEmpty() || byHand.isNotEmpty()) {
-                        ProvSection(
+                        if (part == ProviderPart.ADVANCED) ProvSection(
                             L.dsh.providers.compatibility,
                             L.dsh.providers.switchesForEndpointsThatDifferFrom
                         ) {
@@ -1321,7 +1338,7 @@ private fun ProvEditor(
                                                 selected = v == value && (value != null || compat[k] == null),
                                                 onClick = { setCompat(k, value) },
                                                 label = { Text(label, fontSize = 11.5.sp) },
-                                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DshAccent.copy(alpha = 0.2f))
+                                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
                                             )
                                         }
                                     }
@@ -1361,7 +1378,7 @@ private fun ProvEditor(
 @Composable
 private fun ProvModelDialog(model: DshCustomModel, onDismiss: () -> Unit, onSave: (DshCustomModel) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-    val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = DshAccent.copy(alpha = 0.2f))
+    val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
     var name by remember { mutableStateOf(model.name) }
     var ctx by remember { mutableStateOf(countText(model.context)) }
     var out by remember { mutableStateOf(countText(model.max_tokens)) }
@@ -1391,7 +1408,7 @@ private fun ProvModelDialog(model: DshCustomModel, onDismiss: () -> Unit, onSave
                     Text(L.dsh.providers.readsImages, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     Switch(
                         checked = images, onCheckedChange = { images = it },
-                        colors = SwitchDefaults.colors(checkedTrackColor = DshAccent), modifier = Modifier.mergedIntoRow()
+                        colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary), modifier = Modifier.mergedIntoRow()
                     )
                 }
                 Text(L.dsh.providers.reasoningEfforts, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -1452,7 +1469,7 @@ private fun ProvFetchedDialog(
     val count = models.size
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("$providerName: $count models", fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(L.settings.agents.foundModels(providerName, count), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (models.size > 8) {

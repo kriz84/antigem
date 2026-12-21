@@ -3,6 +3,8 @@ package ai.antigem.data.agent.claude
 import android.app.Application
 import android.util.Log
 import ai.antigem.data.agent.queue.QueueDelivery
+import ai.antigem.data.agent.queue.PendingMessage
+import ai.antigem.data.agent.queue.QueueTurn
 import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.remote.SlashCommandItem
@@ -24,6 +26,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
@@ -75,6 +79,8 @@ class ClaudeChatBackend(
 
     private val _isStreaming = MutableStateFlow(false)
     override val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
+    private val _queueTurn = MutableStateFlow<QueueTurn?>(null)
+    override val queueTurn: StateFlow<QueueTurn?> = _queueTurn.asStateFlow()
 
     /** Set by Teams for a member's chat (before its first message): persona, the member's MCP server, tool limits. */
     @Volatile
@@ -204,6 +210,12 @@ class ClaudeChatBackend(
     private var socketJob: Job? = null
     private var emitJob: Job? = null
     private var lastSeq = -1L
+    private var processId: String? = null
+    private var loadGeneration = 0L
+    // Page and detail reads suspend this worker. Serialize large decodes and
+    // discard obsolete opens even when a chat is selected twice (A → B → A).
+    private val pageRead = Mutex()
+    private var readingPage = false
     private var processLive = false
     private val outbox = ArrayDeque<String>()
     private val replies = HashMap<String, CompletableDeferred<ClaudeControlResponseInner>>()
@@ -261,9 +273,9 @@ class ClaudeChatBackend(
 
     // ------------------------------------------------------------------ AgentChatBackend
 
-    override fun startNewChat() {
-        val id = UUID.randomUUID().toString()
-        val conv = Conversation(
+    override fun startNewChat(draft: Conversation?) {
+        val id = draft?.id ?: UUID.randomUUID().toString()
+        val conv = draft ?: Conversation(
             id = id,
             title = "New Chat",
             modelId = _selectedModelId.value,
@@ -334,10 +346,36 @@ class ClaudeChatBackend(
 
         val uuid = UUID.randomUUID().toString()
         backendScope.launch(worker) {
+            if (delivery?.immediate == true && (attachedId != conv.id ||
+                    store.currentConversation.value?.id != conv.id || delivery.result.isCompleted)) {
+                delivery.rejected()
+                return@launch
+            }
             if (attachedId != conv.id) {
                 detachLocked()
                 transcript.reset(conv.id)
                 attachedId = conv.id
+            }
+            if (delivery?.immediate == true) {
+                // The queue has already interrupted the previous reply and observed its end.
+                // Never put a failed write in the reconnect outbox, where it could be sent twice.
+                if (!processLive || transcript.isTurnActive || transcript.hasPending() ||
+                    _isCompacting.value || queuedMessages.value.isNotEmpty()) {
+                    delivery.rejected()
+                    emitNow()
+                    return@launch
+                }
+                val frame = ClaudeJson.encodeToString(ClaudeUserMessage(uuid = uuid, message = ClaudeOutgoingMessage(buildBlocks(text, atts))))
+                ai.antigem.data.checkpoint.ProjectCheckpoints.beforeTurnInBackground(AgentKind.CLAUDE, conv.id, conv.workspaceUri, uuid, displayText)
+                if (socket?.send(frame) != true) {
+                    delivery.rejected()
+                    emitNow()
+                    return@launch
+                }
+                pendingDelivery = uuid to delivery
+                transcript.addLocalUserMessage(uuid, displayText, atts)
+                emitNow()
+                return@launch
             }
             if (processLive && transcript.isTurnActive) {
                 if (delivery != null) {
@@ -420,6 +458,17 @@ class ClaudeChatBackend(
     /** "Send now": interrupts the current reply; the CLI then runs the queued messages. */
     fun sendQueuedNow(@Suppress("UNUSED_PARAMETER") id: String) = stopStreaming()
 
+    override suspend fun interruptForQueue(turn: QueueTurn, message: PendingMessage): Boolean = withContext(worker) {
+        if (attachedId != turn.chat || store.currentConversation.value?.id != turn.chat ||
+            !processLive || transcript.hasPending() || _isCompacting.value ||
+            queuedMessages.value.isNotEmpty()) return@withContext false
+        if (!transcript.isTurnActive) return@withContext true
+        if (transcript.activeTurnId != turn.id) return@withContext false
+        socket?.send(ClaudeJson.encodeToString(ClaudeControlRequest(
+            request_id = "app_${UUID.randomUUID()}", request = ClaudeControlRequestBody(subtype = "interrupt")
+        ))) == true
+    }
+
     override fun stopStreaming() {
         backendScope.launch(worker) {
             if (socket == null) {
@@ -476,8 +525,8 @@ class ClaudeChatBackend(
         backendScope.launch(worker) {
             val id = attachedId ?: return@launch
             if (store.currentConversation.value?.id != id) return@launch
-            // a chat not on disk yet has no history to reload: just reconnect (its output is in the bridge buffer)
-            if (isOnDisk(id)) loadAndAttach(id) else ensureConnected(id)
+            // A new bridge can restore a chat before Claude creates its transcript.
+            if (processId != null || isOnDisk(id)) loadAndAttach(id) else ensureConnected(id)
         }
         backendScope.launch { refreshSessions() }
     }
@@ -486,7 +535,7 @@ class ClaudeChatBackend(
         backendScope.launch { refreshSessions() }
         backendScope.launch(worker) {
             val id = attachedId ?: return@launch
-            if (socketJob?.isActive != true && isOnDisk(id)) loadAndAttach(id)
+            if (socketJob?.isActive != true && (processId != null || isOnDisk(id))) loadAndAttach(id)
         }
     }
 
@@ -494,7 +543,6 @@ class ClaudeChatBackend(
     private fun isOnDisk(id: String) =
         _conversations.value.any { it.id == id } && synchronized(localConversations) { id !in localConversations }
 
-    /** Stops listening to the current chat (another agent's chat is being opened). */
     /** Chats opened on their newest part whose older turns are not loaded. */
     private val olderNotLoaded: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** Bytes of a chat's newest turns loaded (absent: [PAGE_BYTES]); [loadOlder] raises it. */
@@ -524,8 +572,12 @@ class ClaudeChatBackend(
         if (!detailsLoading.add(toolCall.id)) return
         backendScope.launch(worker) {
             try {
-                val entry = client.toolResult(id, toolCall.id).getOrNull() ?: return@launch
-                if (attachedId != id) return@launch
+                val generation = loadGeneration
+                val entry = pageRead.withLock {
+                    if (generation != loadGeneration || attachedId != id) return@launch
+                    client.toolResult(id, toolCall.id).getOrNull()
+                } ?: return@launch
+                if (attachedId != id || generation != loadGeneration) return@launch
                 transcript.applyFullResult(entry)
                 emitNow()
             } finally {
@@ -536,8 +588,7 @@ class ClaudeChatBackend(
 
     /**
      * Reads the chat's history again with a bigger page and shows it (the turns already shown stay, the older ones come
-     * before them). With a live Claude process the chat is attached again, so its part comes back from the event stream
-     * (see [rereadPage]).
+     * before them). Reattach at the larger page's cursor, as on first open.
      */
     override fun loadOlder() {
         val id = store.currentConversation.value?.id ?: return
@@ -558,29 +609,14 @@ class ClaudeChatBackend(
         backendScope.launch(worker) {
             try {
                 if (attachedId != id) return@launch
-                if (processLive || transcript.isTurnActive) {
-                    // a process is running for the chat (also after its turn ended, e.g. VS Code keeps it): read it
-                    // again the way it opens, the bigger page and then the process's part replayed from the bridge
-                    // (a plain reread would drop that part); what is on screen stays until the replay is done
-                    historyBytes[id] = bytes
-                    loadAndAttach(id, quiet = true)
-                    return@launch
-                }
-                val h = client.history(id, tailBytes = bytes, previews = toolPreviews).getOrNull() ?: return@launch
-                if (attachedId != id || processLive || transcript.isTurnActive) return@launch
-                historyBytes[id] = bytes
-                transcript.reset(id)
-                h.entries.forEach { transcript.applyHistory(it) }
-                transcript.finishHistory()
-                if (h.has_more) olderNotLoaded.add(id) else olderNotLoaded.remove(id)
-                notePage(id, h)
-                emitNow()
+                loadAndAttach(id, quiet = true, bytes = bytes)
             } finally {
                 loadingOlder = false
             }
         }
     }
 
+    /** Stops listening to the current chat (another agent's chat is being opened). */
     fun detach() {
         _isStreaming.value = false
         _isTurnActive.value = false
@@ -1122,24 +1158,30 @@ class ClaudeChatBackend(
 
     /** The folder the commands on show were read in; the latest request (an older answer arriving late is dropped). */
     @Volatile private var infoCwd: String? = null
+    @Volatile private var commandsLoaded = false
     private val infoRequests = java.util.concurrent.atomic.AtomicInteger()
 
     /** The "/" menu follows the open chat's project: reads its commands and skills when the project is another one. */
     fun refreshInfoForChat() {
-        if (slashCwd() != infoCwd) refreshInfo(force = false)
+        if (!commandsLoaded || slashCwd() != infoCwd) refreshInfo(force = false)
     }
 
     fun refreshInfo(force: Boolean = true) {
         val cwd = slashCwd()
         val request = infoRequests.incrementAndGet()
+        if (!commandsLoaded || cwd != infoCwd) {
+            commandsLoaded = false
+            _slashCommands.value = _slashCommands.value.filter { it.type == "app" }
+        }
         backendScope.launch {
             _isRefreshingModels.value = true
             client.info(refresh = force, cwd = cwd)
                 .onSuccess { resp ->
                     val info = resp.info
-                    if (request != infoRequests.get()) return@onSuccess
+                    if (request != infoRequests.get() || cwd != slashCwd()) return@onSuccess
                     if (resp.success && info != null) {
                         infoCwd = cwd
+                        commandsLoaded = true
                         applyInfo(info)
                         prefs.saveInfo(info)
                         _modelsError.value = null
@@ -1475,26 +1517,63 @@ class ClaudeChatBackend(
     }
 
     /** [quiet]: the chat is already on screen (an older page of it): no loading state, it would show the chat's kept tail. */
-    private suspend fun loadAndAttach(id: String, quiet: Boolean = false) {
+    private suspend fun loadAndAttach(id: String, quiet: Boolean = false, bytes: Long = historyBytes[id] ?: PAGE_BYTES) {
+        val generation = ++loadGeneration
         if (!quiet) _isLoadingConversation.value = true
+        // Freeze the old cursor before reading a larger page. Otherwise a result
+        // could run its callbacks here and then again from the new socket.
+        val reconnect = socketJob != null || processId != null
+        readingPage = true
+        disconnectSocket()
         ai.antigem.ui.chat.ChatPerf.mark("request", "history", id)
         // a long chat opens on its newest turns (older ones: loadOlder)
-        val res = client.history(id, tailBytes = historyBytes[id] ?: PAGE_BYTES, previews = toolPreviews)
-        if (attachedId != id) return
+        val res = pageRead.withLock {
+            if (attachedId != id || generation != loadGeneration) return
+            client.history(id, tailBytes = bytes, previews = toolPreviews, liveTurn = true)
+        }.mapCatching { if (!it.success && it.error != null) error(it.error) else it }
+        if (attachedId != id || generation != loadGeneration) return
+        readingPage = false
         if (ClaudeTranscript.isSubagentId(id)) {
-            res.onSuccess { h -> showSubagent(id, h) }
-                .onFailure { _isLoadingConversation.value = false; _conversationError.value = L.agent.claudeChatBackend.cannotLoadTheSubagentMessage(it.message) }
+            res.onSuccess { h ->
+                historyBytes[id] = bytes
+                applySubagentHistory(id, h)
+            }.onFailure {
+                _isLoadingConversation.value = false
+                _conversationError.value = L.agent.claudeChatBackend.cannotLoadTheSubagentMessage(it.message)
+            }
+            if (_conversations.value.any { it.id == id && it.isRunning }) followSubagent(id, generation)
             return
         }
         res.onSuccess { h ->
+            _conversationError.value = null
+            historyBytes[id] = bytes
             transcript.reset(id)
             h.entries.forEach { transcript.applyHistory(it) }
-            transcript.finishHistory()
+            transcript.restoreTurn(h.state)
             if (h.has_more) olderNotLoaded.add(id) else olderNotLoaded.remove(id)
             notePage(id, h)
             ai.antigem.ui.chat.ChatPerf.mark("history applied", "entries=${h.entries.size} live=${h.state.live} more=${h.has_more}", id)
-            lastSeq = h.state.buffer_start_seq - 1
+            processId = h.state.process_id
+            val since = if (processId != null) h.state.next_seq else h.state.buffer_start_seq
+            lastSeq = since - 1
             processLive = h.state.live
+            if (processId != null) {
+                awaitingProcess = false
+                clearStartupNotice()
+                // Lifecycle events covered by the snapshot will not be replayed.
+                val queued = h.state.turn?.queued?.map { it.uuid }?.toSet().orEmpty()
+                if (outbox.isEmpty() && (h.state.turn != null || !h.state.busy)) {
+                    synchronized(queuedByChat) { queuedByChat[id]?.keys?.retainAll(queued) }
+                }
+                publishQueue()
+                pendingDelivery?.let { (uuid, delivery) ->
+                    if (h.entries.any { it["uuid"]?.jsonPrimitive?.contentOrNull == uuid } ||
+                        (!delivery.immediate && transcript.userText(uuid) != null)) {
+                        delivery.accepted()
+                        pendingDelivery = null
+                    }
+                }
+            }
             // resuming a chat continues on the model it last used (a running process is checked once attached)
             if (!controlsTouched) {
                 when {
@@ -1504,7 +1583,7 @@ class ClaudeChatBackend(
             }
             if (!h.state.live && !controlsTouched) transcript.sessionModel?.let { selectResolvedModel(it) }
             val newest = h.state.next_seq - 1
-            if (h.state.live && newest >= h.state.buffer_start_seq) {
+            if (processId == null && h.state.live && newest >= h.state.buffer_start_seq) {
                 // the rest of the chat is in the bridge buffer: keep the loading state until it is replayed
                 replayUntilSeq = newest
                 replayDeadline?.cancel()
@@ -1516,15 +1595,21 @@ class ClaudeChatBackend(
             } else {
                 finishReplay()
             }
-            connect(id, h.state.buffer_start_seq)
+            connect(id, since)
         }.onFailure {
+            if (reconnect || outbox.isNotEmpty()) {
+                backendScope.launch(worker) {
+                    if (!quiet) delay(1500)
+                    if (attachedId == id && generation == loadGeneration) ensureConnected(id)
+                }
+            }
             // an older page that did not come: the chat stays as it is (the screen asks again)
             if (quiet) return
             if (it.isBridgeUnreachable() && BridgeStartup.isStartingUp()) {
                 // the app just started and the local server is not up yet: keep loading and try again
                 backendScope.launch(worker) {
                     delay(2_000)
-                    if (attachedId == id) loadAndAttach(id)
+                    if (attachedId == id && loadGeneration == generation) loadAndAttach(id)
                 }
                 return
             }
@@ -1535,23 +1620,45 @@ class ClaudeChatBackend(
 
     /**
      * A subagent's transcript, read-only: no process and no live connection (Claude cannot resume a subagent). While it
-     * is running its transcript is read again every few seconds.
+     * is running the displayed page is refreshed every few seconds.
      */
-    private fun showSubagent(id: String, h: ClaudeHistoryResponse) {
+    private fun followSubagent(id: String, generation: Long) {
+        backendScope.launch(worker) {
+            var wait = 4_000L
+            while (isActive && attachedId == id && generation == loadGeneration) {
+                delay(wait)
+                if (attachedId != id || generation != loadGeneration) return@launch
+                refreshSessions()
+                val bytes = historyBytes[id] ?: PAGE_BYTES
+                val fresh = pageRead.withLock {
+                    if (attachedId != id || generation != loadGeneration) return@launch
+                    client.history(id, tailBytes = bytes, previews = toolPreviews).getOrNull()
+                }
+                if (attachedId != id || generation != loadGeneration) return@launch
+                val session = _conversations.value.find { it.id == id } ?: return@launch
+                if (fresh == null || (!fresh.success && fresh.error != null)) {
+                    // Even if the sidebar just went idle, we still need the final page.
+                    if (!session.isRunning && wait >= 30_000L) return@launch
+                    wait = (wait * 2).coerceAtMost(30_000L)
+                    continue
+                }
+                applySubagentHistory(id, fresh)
+                if (!session.isRunning) return@launch
+                wait = 4_000L
+            }
+        }
+    }
+
+    private fun applySubagentHistory(id: String, h: ClaudeHistoryResponse) {
+        _conversationError.value = null
         transcript.reset(id)
         h.entries.forEach { transcript.applyHistory(it) }
         transcript.finishHistory()
+        if (h.has_more) olderNotLoaded.add(id) else olderNotLoaded.remove(id)
+        notePage(id, h)
         processLive = false
         emitNow()
         _isLoadingConversation.value = false
-        if (_conversations.value.find { it.id == id }?.isRunning != true) return
-        backendScope.launch(worker) {
-            delay(4_000)
-            if (attachedId != id) return@launch
-            refreshSessions()
-            val fresh = client.history(id).getOrNull() ?: return@launch
-            if (attachedId == id) showSubagent(id, fresh)
-        }
     }
 
     private fun finishReplay() {
@@ -1563,35 +1670,92 @@ class ClaudeChatBackend(
     }
 
     private fun ensureConnected(id: String) {
-        if (socketJob?.isActive == true) return
-        connect(id, if (lastSeq >= 0) lastSeq + 1 else -1)
+        if (readingPage || socketJob?.isActive == true) return
+        connect(id, resumeSequence())
+    }
+
+    private fun resumeSequence() = if (processId != null || lastSeq >= 0) lastSeq + 1 else -1L
+
+    private fun disconnectSocket() {
+        socketJob?.cancel()
+        socketJob = null
+        socket?.close()
+        socket = null
+        _queueTurn.value = null
+    }
+
+    private fun reloadSnapshot() {
+        val id = attachedId ?: return
+        val generation = ++loadGeneration
+        readingPage = true
+        disconnectSocket()
+        backendScope.launch(worker) {
+            if (attachedId != id || generation != loadGeneration) return@launch
+            loadAndAttach(id)
+        }
+    }
+
+    private fun activateSocket(id: String, opened: ClaudeSocket) {
+        socket = opened
+        // Teams setup must reach the bridge before a prompt starts the process.
+        (teamSetup ?: ai.antigem.data.agent.AgentTeamLinks.claude?.invoke(id))
+            ?.let { opened.send(ClaudeJson.encodeToString(BridgeConfigFrame(crew = it))) }
+        while (outbox.isNotEmpty() && opened.send(outbox.first())) outbox.removeFirst()
     }
 
     private fun connect(id: String, since: Long) {
-        socketJob?.cancel()
+        disconnectSocket()
         socketJob = backendScope.launch(worker) {
             var nextSince = since
+            var backoff = 1_500L
             while (isActive && attachedId == id) {
-                client.connect(id, nextSince, spawnConfig()).collect { ev ->
+                var opening: ClaudeSocket? = null
+                client.connect(id, nextSince, spawnConfig(), previews = toolPreviews).collect { ev ->
+                    if (!isActive || attachedId != id) return@collect
                     when (ev) {
                         is ClaudeSocketEvent.Opened -> {
-                            socket = ev.socket
-                            // a Teams member's chat: its setup reaches the bridge before any prompt starts the process
-                            (teamSetup ?: ai.antigem.data.agent.AgentTeamLinks.claude?.invoke(id))
-                                ?.let { ev.socket.send(ClaudeJson.encodeToString(BridgeConfigFrame(crew = it))) }
-                            while (outbox.isNotEmpty()) ev.socket.send(outbox.removeFirst())
+                            // With a snapshot, validate the process and cursor before
+                            // sending queued input or an approval from the old process.
+                            if (processId == null) activateSocket(id, ev.socket) else opening = ev.socket
                         }
-                        is ClaudeSocketEvent.Frame -> if (attachedId == id) handleFrame(ev.frame)
+                        is ClaudeSocketEvent.Frame -> {
+                            val frame = ev.frame
+                            if (frame.type == "bridge_state" && frame.event == "attached") {
+                                val st = frame.state ?: return@collect
+                                backoff = 1_500L
+                                if (!st.canResume(processId, processLive, nextSince)) {
+                                    if (processId != null || st.process_id != null || isOnDisk(id)) {
+                                        reloadSnapshot()
+                                    } else {
+                                        // An old bridge without a transcript can only replay its suffix.
+                                        lastSeq = st.buffer_start_seq - 1
+                                        connect(id, st.buffer_start_seq)
+                                    }
+                                    return@collect
+                                }
+                                if (nextSince < 0 && st.process_id != null) lastSeq = st.next_seq - 1
+                                opening?.let { activateSocket(id, it) }
+                                opening = null
+                            }
+                            handleFrame(frame)
+                        }
                         is ClaudeSocketEvent.Closed -> {
                             socket = null
+                            _queueTurn.value = null
+                            if (pendingDelivery?.second?.immediate == true) {
+                                pendingDelivery?.second?.rejected()
+                                pendingDelivery = null
+                            }
                             if (ev.error != null) Log.w(TAG, "socket closed: ${ev.error}")
                         }
                     }
                 }
+                if (!isActive || attachedId != id) break
                 socket = null
-                if (attachedId != id) break
-                delay(1500)
-                nextSince = if (lastSeq >= 0) lastSeq + 1 else -1
+                _queueTurn.value = null
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(15_000L)
+                nextSince = resumeSequence()
             }
         }
     }
@@ -1614,14 +1778,11 @@ class ClaudeChatBackend(
             "bridge_line" -> {
                 val seq = frame.seq ?: return
                 if (seq <= lastSeq) return
-                if (lastSeq >= 0 && seq > lastSeq + 1) {
-                    // frames were lost on the way: attach again from the first missing one (the bridge buffer
-                    // still has it), otherwise e.g. a lost `result` leaves the turn running forever
+                if ((processId != null || lastSeq >= 0) && seq > lastSeq + 1) {
+                    // Never apply a suffix across a missing delta, approval or result.
                     Log.w(TAG, "missed frames ${lastSeq + 1}..${seq - 1}: re-attaching")
-                    attachedId?.let { id ->
-                        socket = null
-                        connect(id, lastSeq + 1)
-                    }
+                    if (processId != null) reloadSnapshot()
+                    else attachedId?.let { connect(it, lastSeq + 1) }
                     return
                 }
                 lastSeq = seq
@@ -1635,7 +1796,7 @@ class ClaudeChatBackend(
                         val state = data?.get("state")?.jsonPrimitive?.contentOrNull
                         if (state != "queued") data?.get("command_uuid")?.jsonPrimitive?.contentOrNull?.let { dequeue(attachedId, it) }
                     }
-                    "user" -> data?.get("uuid")?.jsonPrimitive?.contentOrNull?.let { dequeue(attachedId, it) }
+                    "antigem_prompt", "user" -> data?.get("uuid")?.jsonPrimitive?.contentOrNull?.let { dequeue(attachedId, it) }
                 }
                 val replayTarget = replayUntilSeq
                 if (replayTarget != null) {
@@ -1646,13 +1807,20 @@ class ClaudeChatBackend(
                 }
                 if (data == null || isReply) return
                 pendingDelivery?.let { (id, item) ->
-                    if (type == "assistant" || type == "stream_event" || type == "result" ||
-                        (type == "user" && data["uuid"]?.jsonPrimitive?.contentOrNull == id)) {
+                    val state = if (type == "command_lifecycle" && data["command_uuid"]?.jsonPrimitive?.contentOrNull == id)
+                        data["state"]?.jsonPrimitive?.contentOrNull else null
+                    if (state == "cancelled") {
+                        item.rejected()
+                        pendingDelivery = null
+                    } else if ((type == "user" && data["uuid"]?.jsonPrimitive?.contentOrNull == id) ||
+                        state == "started" || state == "completed" ||
+                        (!item.immediate && (type == "assistant" || type == "stream_event" || type == "result"))) {
                         item.accepted()
                         pendingDelivery = null
                     }
                 }
-                if (awaitingProcess && type != "stream_event" && type != "rate_limit_event" && type != "command_lifecycle") {
+                if (awaitingProcess && type != "antigem_prompt" && type != "stream_event" &&
+                    type != "rate_limit_event" && type != "command_lifecycle") {
                     awaitingProcess = false
                     clearStartupNotice()
                 }
@@ -1715,33 +1883,9 @@ class ClaudeChatBackend(
             "bridge_state" -> {
                 val st = frame.state ?: return
                 processLive = st.live
+                processId = st.process_id
                 when (frame.event) {
                     "attached" -> {
-                        if (lastSeq >= 0 && st.next_seq <= lastSeq) {
-                            // the bridge numbers this chat's lines from the start again (it was restarted, or forgot
-                            // the chat): its new lines would all look already seen and be dropped, leaving the chat on
-                            // "Claude Code is starting…" until it is opened again. Reload from the transcript; a chat
-                            // not on disk yet just follows the new numbering
-                            Log.w(TAG, "the bridge restarted its numbering (${st.next_seq} <= $lastSeq): reloading")
-                            val id = attachedId ?: return
-                            if (isOnDisk(id)) {
-                                backendScope.launch(worker) { loadAndAttach(id) }
-                            } else {
-                                lastSeq = st.buffer_start_seq - 1
-                                socket = null
-                                connect(id, st.buffer_start_seq)
-                            }
-                            return
-                        }
-                        if (lastSeq >= 0 && lastSeq + 1 < st.buffer_start_seq) {
-                            // output was dropped from the buffer while we were away: reload from the transcript
-                            // (a chat not written to disk yet keeps what it shows)
-                            val id = attachedId
-                            if (id != null && isOnDisk(id)) {
-                                backendScope.launch(worker) { loadAndAttach(id) }
-                                return
-                            }
-                        }
                         // no process and nothing sent on this connection: a turn shown as running is over (the
                         // process exited while we were away). A just-sent message starts the process itself.
                         if (!st.live && transcript.isTurnActive && !awaitingProcess) transcript.endTurn()
@@ -1863,12 +2007,13 @@ class ClaudeChatBackend(
     }
 
     private fun detachLocked() {
+        _queueTurn.value = null
         pendingDelivery?.second?.rejected()
         pendingDelivery = null
-        socketJob?.cancel()
-        socketJob = null
-        socket?.close()
-        socket = null
+        loadGeneration++
+        readingPage = false
+        disconnectSocket()
+        processId = null
         emitJob?.cancel()
         emitJob = null
         outbox.clear()
@@ -1908,6 +2053,9 @@ class ClaudeChatBackend(
             _conversations.value = _conversations.value.map { if (it.id == id) it.copy(isRunning = active) else it }
         }
         _isStreaming.value = active && !transcript.hasPending()
+        _queueTurn.value = transcript.activeTurnId?.takeIf {
+            processLive && socket != null && !transcript.hasPending()
+        }?.let { QueueTurn(id, it) }
         _pendingPermissions.value = transcript.pendingList().filter { it.toolName != "AskUserQuestion" }
         _cacheInfo.value = transcript.cacheInfo
         // identity check: each rate-limit event builds a new map, so only the dropped one stays hidden

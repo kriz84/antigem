@@ -42,8 +42,18 @@ object ChatBackups {
      * The agents in a chats backup, read from its file names (names are readable without the password). Older AGY
      * backups (only .gemini, or the inside of .gemini) count as AGY. Null: the file is not a zip.
      */
-    fun agentsIn(zip: File): Set<Agent>? {
-        val names = zipEntryNames(zip)?.map { it.removePrefix("./") } ?: return null
+    data class Archive(val agents: Set<Agent>, val encrypted: Boolean, val unsupported: Boolean)
+
+    fun agentsIn(zip: File): Set<Agent>? = inspect(zip)?.agents
+
+    fun inspect(zip: File): Archive? {
+        var encrypted = false
+        var unsupported = false
+        val names = zipEntryNames(zip) { flags, method ->
+            if ((flags and 1) != 0) encrypted = true
+            // AES and strong encryption require a different extractor than the bundled unzip flow.
+            if (method == 99 || (flags and 64) != 0) unsupported = true
+        }?.map { it.removePrefix("./") } ?: return null
         val found = Agent.entries.filter { a -> names.any { it == a.mainPath || it.startsWith(a.mainPath + "/") } }.toMutableSet()
         if (Agent.AGY !in found) {
             val agyMarks = setOf("antigravity-cli", "conversations", "conversation_summaries.db")
@@ -52,7 +62,7 @@ object ChatBackups {
             }
             if (legacy) found += Agent.AGY
         }
-        return found
+        return Archive(found, encrypted, unsupported)
     }
 
     /**
@@ -60,7 +70,9 @@ object ChatBackups {
      * entries ("invalid CEN header") and commons-compress' ZipFile crashes on Android 7, so the directory is read here.
      * Null: not a zip (or a damaged one).
      */
-    internal fun zipEntryNames(file: File): List<String>? = try {
+    internal fun zipEntryNames(file: File): List<String>? = zipEntryNames(file) { _, _ -> }
+
+    private fun zipEntryNames(file: File, onEntry: (Int, Int) -> Unit): List<String>? = try {
         RandomAccessFile(file, "r").use { raf ->
             val len = raf.length()
             // End of central directory record: 22 bytes plus a comment of up to 65535 bytes, at the end of the file
@@ -106,11 +118,12 @@ object ChatBackups {
                 val nameLen = c.getShort(p + 28).toInt() and 0xFFFF
                 val extraLen = c.getShort(p + 30).toInt() and 0xFFFF
                 val commentLen = c.getShort(p + 32).toInt() and 0xFFFF
-                if (p + 46 + nameLen > cd.size) break
+                if (p + 46 + nameLen + extraLen + commentLen > cd.size) return@use null
+                onEntry(c.getShort(p + 8).toInt(), c.getShort(p + 10).toInt())
                 names += String(cd, p + 46, nameLen, Charsets.UTF_8)
                 p += 46 + nameLen + extraLen + commentLen
             }
-            names
+            names.takeIf { it.size.toLong() == count }
         }
     } catch (_: Exception) {
         null

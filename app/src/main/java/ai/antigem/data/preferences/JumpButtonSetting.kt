@@ -10,11 +10,11 @@ enum class JumpButtonPosition { LEFT, CENTER, RIGHT }
 
 @Immutable
 data class JumpButtonConfig(
-    val position: JumpButtonPosition = JumpButtonPosition.RIGHT,
-    val defaultOpacity: Float = 0.8f,
+    val position: JumpButtonPosition = JumpButtonPosition.CENTER,
+    val defaultOpacity: Float = 1f,
     val idleOpacity: Float = 0.65f,
-    val idleDelayMs: Long = 1_000L,
-    val bottomOffsetDp: Int = 12,
+    val idleDelayMs: Long = 0L,
+    val bottomOffsetDp: Int = 8,
     val sideOffsetDp: Int = 16
 )
 
@@ -38,17 +38,18 @@ object JumpButtonSetting {
         if (sp != null) return
         val p = context.applicationContext.getSharedPreferences("anti_gem_sync_prefs", Context.MODE_PRIVATE)
         sp = p
+        val defaults = JumpButtonConfig()
         val pos = runCatching {
-            JumpButtonPosition.valueOf(p.getString(KEY_POSITION, JumpButtonPosition.RIGHT.name) ?: JumpButtonPosition.RIGHT.name)
-        }.getOrDefault(JumpButtonPosition.RIGHT)
+            JumpButtonPosition.valueOf(p.getString(KEY_POSITION, defaults.position.name) ?: defaults.position.name)
+        }.getOrDefault(defaults.position)
         _config.value = sanitize(
             JumpButtonConfig(
                 position = pos,
-                defaultOpacity = p.getFloat(KEY_DEFAULT_OPACITY, 0.8f),
-                idleOpacity = p.getFloat(KEY_IDLE_OPACITY, 0.65f),
-                idleDelayMs = p.getLong(KEY_IDLE_DELAY_MS, 1_000L),
-                bottomOffsetDp = p.getInt(KEY_BOTTOM_OFFSET_DP, 12),
-                sideOffsetDp = p.getInt(KEY_SIDE_OFFSET_DP, 16)
+                defaultOpacity = p.getFloat(KEY_DEFAULT_OPACITY, defaults.defaultOpacity),
+                idleOpacity = p.getFloat(KEY_IDLE_OPACITY, defaults.idleOpacity),
+                idleDelayMs = p.getLong(KEY_IDLE_DELAY_MS, defaults.idleDelayMs),
+                bottomOffsetDp = p.getInt(KEY_BOTTOM_OFFSET_DP, defaults.bottomOffsetDp),
+                sideOffsetDp = p.getInt(KEY_SIDE_OFFSET_DP, defaults.sideOffsetDp)
             )
         )
     }

@@ -1,11 +1,12 @@
 package ai.antigem.ui.dsh
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import ai.antigem.ui.settings.components.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +23,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeveloperMode
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.NetworkCheck
@@ -37,13 +37,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,11 +53,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.agent.dsh.DshMcpServer
@@ -72,19 +66,12 @@ import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.currentMcpDeviceId
 import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.theme.AppColors
-import ai.antigem.theme.ClaudeTerracotta
-import ai.antigem.theme.GeminiBlue
-import ai.antigem.theme.GeminiPurple
-import ai.antigem.theme.QuotaGreen
 import ai.antigem.ui.claude.ClaudeCard
 import ai.antigem.ui.components.AppToastHelper
 import ai.antigem.ui.components.ChatToastType
-import ai.antigem.ui.components.DshAccent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 
 /** dsh's transports (the bridge's McpServer.Transport). */
 private const val DSH_MCP_STDIO = "stdio"
@@ -109,10 +96,10 @@ private data class DshMcpDraft(
 
 /** A quick preset: [draft] opens the server dialog; null opens the plugin picker, or REA's own dialog when [rea]. */
 private class DshMcpPreset(
+    val tag: Modifier,
     val name: String,
     val subtitle: String,
     val icon: ImageVector,
-    val accent: Color,
     val draft: DshMcpDraft?,
     val rea: Boolean = false
 )
@@ -208,8 +195,8 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf<String?>(null) } // the server a save runs for
     var draft by remember { mutableStateOf<DshMcpDraft?>(null) }
-    var choosePlugin by remember { mutableStateOf(false) }
-    var showReaDialog by remember { mutableStateOf(false) }
+    var choosePlugin by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showReaDialog by ai.antigem.ui.settings.rememberReaEditor()
     var toRemove by remember { mutableStateOf<DshMcpServer?>(null) }
 
     suspend fun reload() {
@@ -217,7 +204,7 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
         withContext(Dispatchers.IO) { settings.load() }
         loading = false
     }
-    LaunchedEffect(Unit) { reload() }
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { reload() }
 
     /** Saves the whole [list]; [done] (main thread) gets the error, or null when saved. */
     fun saveList(list: List<DshMcpServer>, forName: String, done: (String?) -> Unit) {
@@ -259,42 +246,59 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
     fun removeServer(srv: DshMcpServer) {
         val current = settings.config.value?.mcp ?: return
         saveList(current.filter { it.name != srv.name }, srv.name) { err ->
-            if (err == null) AppToastHelper.showToast("${srv.name} removed", ChatToastType.SUCCESS)
+            if (err == null) AppToastHelper.showToast(L.settings.extensions.removed(srv.name), ChatToastType.SUCCESS)
             else AppToastHelper.showToast(L.codex.mcp.couldNotRemoveMessage(err), ChatToastType.ERROR)
         }
     }
 
+    val serverList = remember { BringIntoViewRequester() }
     val deviceId = currentMcpDeviceId()
     val deviceHeaders = mapOf(McpDeviceId.HEADER to deviceId)
     val bridge = ai.antigem.data.remote.AndroidLocalBridgeServer
     fun local(name: String, path: String) = DshMcpDraft(name = name, url = "http://127.0.0.1:${bridge.DEFAULT_PORT}$path", headers = dshHeaderLines(deviceHeaders))
     // the Network Interceptor preset only while it is on (Settings → Network Interceptor)
     val netcapOn by ai.antigem.data.netcap.NetcapFeature.active.collectAsState()
+    ai.antigem.ui.settings.search.searchDependency(!netcapOn, "common.quickPresets", L.common.quickPresets) { it == "netcap.preset.title" }
     val presets = listOfNotNull(
-        DshMcpPreset(L.common.customPluginMcp, L.common.pickAnInstalledPlugin, Icons.Outlined.Extension, ClaudeTerracotta, null),
-        DshMcpPreset(L.common.pluginDeveloper, L.codex.mcp.buildTestAntigemPlugins, Icons.Outlined.DeveloperMode, GeminiPurple, local(bridge.DEVELOPER_MCP_NAME, "/extension_developer")),
-        DshMcpPreset(L.common.miniAppDeveloper, L.codex.mcp.buildTestSignMiniApps, Icons.Outlined.Apps, GeminiBlue, local(bridge.MINI_APP_DEVELOPER_MCP_NAME, "/mini_app_developer")),
-        DshMcpPreset(L.common.browser, L.common.controlTheInAppBrowser, Icons.Outlined.Language, GeminiBlue, local("browser_mcp", "/browser")),
-        DshMcpPreset(L.common.terminal, L.codex.mcp.runCommandsInTheTerminal, Icons.Outlined.Terminal, QuotaGreen, local("terminal_mcp", "/terminal")),
-        DshMcpPreset(L.codex.mcp.android, L.codex.mcp.tapTypeReadThisPhone, Icons.Outlined.PhoneAndroid, AppColors.accentTeal, local(bridge.ANDROID_AUTOMATION_MCP_NAME, "/android")),
-        DshMcpPreset(L.netcap.preset.title, L.netcap.preset.subtitle, Icons.Outlined.NetworkCheck, AppColors.accentIndigo, local(bridge.NETWORK_MCP_NAME, "/network")).takeIf { netcapOn },
-        DshMcpPreset(L.common.notesToDos, L.codex.mcp.readEditYourNotes, Icons.Outlined.EditNote, AppColors.warning, local(bridge.NOTES_MCP_NAME, "/notes")),
-        DshMcpPreset(L.common.jarvis, L.codex.mcp.voiceControlOfThisApp, Icons.Outlined.RecordVoiceOver, AppColors.accentTeal, local(bridge.JARVIS_MCP_NAME, "/jarvis")),
-        DshMcpPreset(L.common.theme, L.codex.mcp.createSwitchAppThemes, Icons.Outlined.Palette, AppColors.accentAlt, local(bridge.THEME_MCP_NAME, "/theme")),
-        DshMcpPreset(L.common.language, L.codex.mcp.translateTheAppAddLanguages, Icons.Outlined.Translate, AppColors.accentTeal, local(bridge.LANGUAGE_MCP_NAME, "/language")),
-        DshMcpPreset(L.pets.packs.mcpTitle, L.pets.packs.mcpSub, Icons.Outlined.Pets, AppColors.accentPink, local(bridge.PET_MCP_NAME, "/pet")),
-        DshMcpPreset(L.common.stitch, L.codex.mcp.googleStitchUiDesignApiKey, Icons.Outlined.Palette, AppColors.accentPink,
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.customPluginMcp, page = "MCP"),
+            L.common.customPluginMcp, L.common.pickAnInstalledPlugin, Icons.Outlined.Extension, null),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.pluginDeveloper, page = "MCP"),
+            L.common.pluginDeveloper, L.codex.mcp.buildTestAntigemPlugins, Icons.Outlined.DeveloperMode, local(bridge.DEVELOPER_MCP_NAME, "/extension_developer")),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.miniAppDeveloper, page = "MCP"),
+            L.common.miniAppDeveloper, L.codex.mcp.buildTestSignMiniApps, Icons.Outlined.Apps, local(bridge.MINI_APP_DEVELOPER_MCP_NAME, "/mini_app_developer")),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.browser, page = "MCP"),
+            L.common.browser, L.common.controlTheInAppBrowser, Icons.Outlined.Language, local("browser_mcp", "/browser")),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.terminal, page = "MCP"),
+            L.common.terminal, L.codex.mcp.runCommandsInTheTerminal, Icons.Outlined.Terminal, local("terminal_mcp", "/terminal")),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.codex.mcp.android, page = "MCP"),
+            L.codex.mcp.android, L.codex.mcp.tapTypeReadThisPhone, Icons.Outlined.PhoneAndroid, local(bridge.ANDROID_AUTOMATION_MCP_NAME, "/android")),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.netcap.preset.title, page = "MCP"),
+            L.netcap.preset.title, L.netcap.preset.subtitle, Icons.Outlined.NetworkCheck, local(bridge.NETWORK_MCP_NAME, "/network")).takeIf { netcapOn },
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.notesToDos, page = "MCP"),
+            L.common.notesToDos, L.codex.mcp.readEditYourNotes, Icons.Outlined.EditNote, local(bridge.NOTES_MCP_NAME, "/notes")),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.jarvis, page = "MCP"),
+            L.common.jarvis, L.codex.mcp.voiceControlOfThisApp, Icons.Outlined.RecordVoiceOver, local(bridge.JARVIS_MCP_NAME, "/jarvis")),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.theme, page = "MCP"),
+            L.common.theme, L.codex.mcp.createSwitchAppThemes, Icons.Outlined.Palette, local(bridge.THEME_MCP_NAME, "/theme")),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.language, page = "MCP"),
+            L.common.language, L.codex.mcp.translateTheAppAddLanguages, Icons.Outlined.Translate, local(bridge.LANGUAGE_MCP_NAME, "/language")),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.pets.packs.mcpTitle, page = "MCP"),
+            L.pets.packs.mcpTitle, L.pets.packs.mcpSub, Icons.Outlined.Pets, local(bridge.PET_MCP_NAME, "/pet")),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.stitch, page = "MCP"),
+            L.common.stitch, L.codex.mcp.googleStitchUiDesignApiKey, Icons.Outlined.Palette,
             DshMcpDraft(name = "stitch", url = "https://stitch.googleapis.com/mcp", headers = "X-Goog-Api-Key: ")),
         // REA runs in the terminal's proot-distro Ubuntu; its tile picks the tool groups
-        DshMcpPreset("REA", L.codex.mcp.reverseEngineeringApkNative, Icons.Outlined.BugReport, AppColors.accentPink, null, rea = true),
-        DshMcpPreset(L.codex.mcp.customServer, L.codex.mcp.anyRemoteHttpOrLocalCommand, Icons.Outlined.Add, DshAccent, DshMcpDraft())
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.settings.extensions.rea, page = "MCP"),
+            L.settings.extensions.rea, L.codex.mcp.reverseEngineeringApkNative, Icons.Outlined.BugReport, null, rea = true),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.codex.mcp.customServer, page = "MCP"),
+            L.codex.mcp.customServer, L.codex.mcp.anyRemoteHttpOrLocalCommand, Icons.Outlined.Add, DshMcpDraft())
     )
     // REA servers: local servers running the rea-mcp launcher (name → env)
     val reaServers = remember(servers) {
         servers.filter { it.transport == DSH_MCP_STDIO && ReaManager.isReaCommand(it.command) }.associate { it.name to it.env }
     }
-    if (showReaDialog) ai.antigem.ui.settings.ReaServerDialog(
-        agent = "DeepSeek Harness",
+    if (showReaDialog && loaded && !loading) ai.antigem.ui.settings.ReaServerDialog(
+        agent = L.common.deepseekHarness,
         existing = reaServers,
         takenNames = servers.map { it.name }.toSet(),
         canReplace = true,
@@ -306,12 +310,12 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
                 transport = DSH_MCP_STDIO, command = ReaManager.LAUNCHER, args = emptyList(), env = env, url = "", headers = emptyMap()
             )
             putServer(server, old?.name) { err ->
-                if (err == null) AppToastHelper.showToast("$name saved", ChatToastType.SUCCESS)
+                if (err == null) AppToastHelper.showToast(L.settings.agents.saved(name), ChatToastType.SUCCESS)
                 else AppToastHelper.showToast(L.codex.mcp.couldNotSaveMessage(err), ChatToastType.ERROR)
             }
         },
-        onOpenRea = { showReaDialog = false; onOpenRea() },
-        onOpenGroups = { showReaDialog = false; onOpenReaGroups() }
+        onOpenRea = onOpenRea,
+        onOpenGroups = onOpenReaGroups
     )
     if (choosePlugin) ai.antigem.ui.settings.WebViewExtensionMcpPicker(onDismiss = { choosePlugin = false }) { extension ->
         val m = ai.antigem.ui.browser.BrowserExtensionManager.instance
@@ -320,59 +324,47 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ClaudeCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(L.dsh.mcp.toolsDeepseekHarnessCanCall, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    ai.antigem.ui.settings.ToolTarget(ai.antigem.domain.model.AgentKind.DSH)
                     Text(
                         L.dsh.mcp.serversAddedHereAreMountedInto,
                         fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
                 }
-                if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = DshAccent)
+                if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                 else IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
             }
             Spacer(Modifier.height(10.dp))
-            Text(
-                L.common.quickPresets, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                modifier = Modifier.searchableSetting(
-                    SettingsSection.DSH_PAGE, L.common.quickPresets, keywords = "add mcp server browser terminal", page = "MCP"
-                )
-            )
-            Spacer(Modifier.height(6.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                presets.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { p ->
-                            val d = p.draft
-                            val name = d?.name.orEmpty()
-                            val added = if (p.rea) reaServers.isNotEmpty()
-                                else name.isNotBlank() && servers.any { it.name == name || (bridge.isDeveloperMcpName(name) && bridge.isDeveloperMcpName(it.name)) }
-                            ai.antigem.ui.settings.McpPresetTile(
-                                name = p.name, subtitle = p.subtitle, icon = p.icon, accent = p.accent,
-                                added = added, addedLabel = L.common.added,
-                                // REA can be added more than once (different tool groups)
-                                enabled = loaded && busy == null && (p.rea || !added),
-                                modifier = Modifier.weight(1f).fillMaxHeight()
-                            ) {
-                                when {
-                                    p.rea -> showReaDialog = true
-                                    d == null -> choosePlugin = true
-                                    else -> draft = d
-                                }
-                            }
-                        }
-                        if (row.size == 1) Spacer(Modifier.weight(1f))
+            ai.antigem.ui.settings.McpPresets(presets, servers.size, serverList, L.common.quickPresets,
+                Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.quickPresets,
+                    keywords = "add mcp server browser terminal custom local remote headers", page = "MCP")) { p ->
+                val d = p.draft
+                val name = d?.name.orEmpty()
+                val added = if (p.rea) reaServers.isNotEmpty()
+                    else name.isNotBlank() && servers.any { it.name == name || (bridge.isDeveloperMcpName(name) && bridge.isDeveloperMcpName(it.name)) }
+                ai.antigem.ui.settings.McpPresetCell(
+                    tag = p.tag,
+                    name = p.name, subtitle = p.subtitle, icon = p.icon,
+                    added = added, addedLabel = L.common.added,
+                    // REA can be added more than once (different tool groups)
+                    enabled = loaded && busy == null && (p.rea || !added),
+                ) {
+                    when {
+                        p.rea -> showReaDialog = true
+                        d == null -> choosePlugin = true
+                        else -> draft = d
                     }
                 }
             }
         }
 
         ClaudeCard {
-            Text(L.codex.mcp.serversCount(servers.size), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(L.codex.mcp.serversCount(servers.size), Modifier.bringIntoViewRequester(serverList), fontWeight = FontWeight.Bold, fontSize = 14.sp)
             if (restartPending) {
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Info, null, tint = AppColors.warning, modifier = Modifier.size(15.dp))
@@ -384,39 +376,24 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
                 }
             }
             loadError?.let { Text(it, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
-            if (loaded && servers.isEmpty()) {
+            if (loaded && !loading && loadError == null && servers.isEmpty()) {
                 Text(L.codex.mcp.noneYetAddOneFromThe, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 4.dp))
             }
             servers.forEachIndexed { i, srv ->
-                if (i > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                if (i > 0) ai.antigem.ui.settings.components.SettingsRule(0.dp)
                 val isLocal = srv.transport == DSH_MCP_STDIO
                 val where = if (isLocal) (listOf(srv.command) + srv.args).joinToString(" ") else srv.url
                 val deviceIdOutdated = !isLocal && McpDeviceId.needsUpdate(srv.url, srv.headers, deviceId)
-                val offColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Hub, null, tint = if (srv.disabled) offColor else DshAccent, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(srv.name, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (where.isNotBlank()) {
-                            Text(where, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = offColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Text(
-                            if (isLocal) L.codex.mcp.localCommand else L.codex.mcp.remoteHttp,
-                            fontSize = 11.sp, color = if (srv.disabled) offColor else DshAccent
-                        )
-                        if (srv.disabled) Text(L.dsh.mcp.offNoChatGetsItsTools, fontSize = 10.5.sp, color = offColor)
-                    }
-                    // off: the bridge keeps it in the list but does not mount it (`disabled`)
-                    if (busy == srv.name) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = DshAccent)
-                    else Switch(
-                        checked = !srv.disabled,
-                        onCheckedChange = { on -> setEnabled(srv, on) },
-                        enabled = busy == null,
-                        colors = SwitchDefaults.colors(checkedTrackColor = DshAccent),
-                        // TalkBack: which one this turns on or off
-                        modifier = Modifier.semantics { contentDescription = srv.name }
-                    )
+                ai.antigem.ui.settings.ConfiguredServer(
+                    srv.name, isLocal, !srv.disabled,
+                    when {
+                        srv.disabled -> L.dsh.mcp.offNoChatGetsItsTools
+                        deviceIdOutdated -> L.common.failed
+                        restartPending -> L.dsh.mcp.appliesWhenDeepseekHarnessRestartsIt
+                        else -> L.common.on
+                    }, MaterialTheme.colorScheme.onSurfaceVariant,
+                    where, null, busy == srv.name, busy == null && !loading, { on -> setEnabled(srv, on) }
+                ) {
                     TextButton(onClick = {
                         val existing = srv.toDraft()
                         draft = if (deviceIdOutdated) existing.copy(
@@ -431,12 +408,13 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
                 if (deviceIdOutdated) McpDeviceIdWarning(Modifier.padding(top = 4.dp))
             }
         }
+        ai.antigem.ui.settings.McpSetupLinks()
     }
 
     toRemove?.let { srv ->
         AlertDialog(
             onDismissRequest = { toRemove = null },
-            title = { Text("Remove ${srv.name}?", fontWeight = FontWeight.Bold) },
+            title = { Text(L.settings.agentSkills.removeName(srv.name), fontWeight = FontWeight.Bold) },
             text = { Text(L.dsh.mcp.deepseekHarnessChatsWillNoLonger) },
             confirmButton = {
                 TextButton(onClick = { toRemove = null; removeServer(srv) }) { Text(L.common.remove, color = MaterialTheme.colorScheme.error) }
@@ -464,7 +442,7 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
             putServer(server, if (saved.isNew) null else d.name) { err ->
                 if (err == null) {
                     draft = null
-                    AppToastHelper.showToast("${server.name} saved", ChatToastType.SUCCESS)
+                    AppToastHelper.showToast(L.settings.agents.saved(server.name), ChatToastType.SUCCESS)
                 }
                 done(err)
             }
@@ -488,8 +466,9 @@ private fun DshMcpServerDialog(
     val url = d.url.trim()
     val urlOk = url.startsWith("http://") || url.startsWith("https://")
     val ok = name.isNotEmpty() && !nameTaken && !nameBad && if (d.remote) urlOk else splitDshCommand(d.command).isNotEmpty()
+    val dismiss = ai.antigem.ui.settings.toolDismiss(d != initial, saving, onDismiss)
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         title = { Text(if (initial.isNew) L.codex.mcp.addAnMcpServer else L.codex.mcp.editName(initial.name), fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -525,7 +504,7 @@ private fun DshMcpServerDialog(
                     )
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
-                        d.env, { d = d.copy(env = it) }, label = { Text("Environment (one per line, NAME=value)") },
+                        d.env, { d = d.copy(env = it) }, label = { Text(L.settings.targets.environment) },
                         minLines = 2, modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
@@ -556,6 +535,6 @@ private fun DshMcpServerDialog(
                 enabled = ok && !saving
             ) { Text(if (saving) L.common.saving else L.common.save) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.cancel) } }
+        dismissButton = { TextButton(onClick = dismiss) { Text(L.common.cancel) } }
     )
 }

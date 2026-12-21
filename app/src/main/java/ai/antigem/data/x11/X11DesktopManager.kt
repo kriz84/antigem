@@ -146,6 +146,7 @@ object X11DesktopManager {
         /** The desktop runs in the Ubuntu chroot (the phone's runtime): no companion package, packages from Ubuntu. */
         val chroot: Boolean = false,
         val task: Task? = null,
+        val runId: Long = 0,
         val progress: String? = null,
         val log: List<String> = emptyList(),
         val logTask: Task? = null,
@@ -458,13 +459,13 @@ object X11DesktopManager {
         // A path (not a name) makes apt install the file and pull its dependency (xkeyboard-config) from x11-repo;
         // it also removes termux-x11-nightly, which it conflicts with
         val command = "$enableRepo && apt-get install -y $KEEP_CONFIGS '${deb.absolutePath}'; s=\$?; rm -f '${deb.absolutePath}'; exit \$s"
-        shellTask("Installing $name…", command, 1800)
+        shellTask(L.settings.terminal.installing(name), command, 1800)
     }
 
     // ---------------- step 3: a desktop ----------------
 
     /** Ubuntu's packages of each desktop (without recommends: they would pull a whole Xorg the chroot does not need). */
-    private fun ubuntuPackages(desktop: Desktop): String = when (desktop) {
+    internal fun ubuntuPackages(desktop: Desktop): String = when (desktop) {
         Desktop.XFCE -> "xfce4 xfce4-terminal xfce4-notifyd"
         Desktop.LXQT -> "lxqt-core openbox qterminal"
     } + " dbus-x11 xkb-data x11-utils adwaita-icon-theme fonts-dejavu-core"
@@ -791,8 +792,13 @@ object X11DesktopManager {
 
     private fun runTask(task: Task, block: suspend () -> Unit) {
         if (job?.isActive == true) return
+        if (task in setOf(Task.COMPANION, Task.DESKTOP, Task.BROWSER) && !_state.value.chroot &&
+            ai.antigem.data.local.TermuxSystemUpdate.state.value.running) {
+            report(L.settings.terminal.updateBusy, isError = true)
+            return
+        }
         job = scope.launch {
-            _state.update { it.copy(task = task, logTask = task, log = emptyList(), progress = null, message = null, isError = false) }
+            _state.update { it.copy(task = task, runId = it.runId + 1, logTask = task, log = emptyList(), progress = null, message = null, isError = false) }
             try {
                 block()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -817,20 +823,20 @@ object X11DesktopManager {
             report(if (ranOutOfSpace()) StorageSpace.outOfSpaceMessage()
                 else L.x11.desktopManager.failedExitExitcodeCheckTheLog(result.exitCode), isError = true)
         } else {
-            appendLog("✓ Done")
+            appendLog(L.common.done)
         }
     }
 
     /** [shellTask] in the Ubuntu chroot: [command] as root (apt) or as the chroot's user. */
     private suspend fun chrootTask(install: ChrootInstall, progress: String, command: String, asRoot: Boolean, timeoutSeconds: Long): Boolean {
         _state.update { it.copy(progress = progress) }
-        appendLog("$ $command   (in the Ubuntu chroot${if (asRoot) ", as root" else ""})")
+        appendLog(if (asRoot) L.settings.terminal.rootCommand(command) else L.settings.terminal.userCommand(command))
         val onLine: (String) -> Unit = { line -> if (line.isNotBlank()) appendLog(line) }
         val wrapped = "( $command ) < /dev/null 2>&1"
         val r = if (asRoot) ChrootSetup.asRoot(appContext, install, wrapped, timeoutMs = timeoutSeconds * 1000, onLine = onLine)
         else ChrootSetup.asUser(appContext, install, wrapped, timeoutMs = timeoutSeconds * 1000, onLine = onLine)
         if (!r.ok) report(if (ranOutOfSpace()) StorageSpace.outOfSpaceMessage() else L.x11.desktopManager.failedExitExitcodeCheckTheLog2(r.exitCode), isError = true)
-        else appendLog("✓ Done")
+        else appendLog(L.common.done)
         return r.ok
     }
 
@@ -887,7 +893,7 @@ object X11DesktopManager {
                         val pct = if (total > 0) (done * 100 / total).toInt() else -1
                         if (pct != lastPct) {
                             lastPct = pct
-                            onProgress(if (pct >= 0) "$pct%" else "${done / 1024} KB")
+                            onProgress(if (pct >= 0) L.settings.terminal.percent(pct) else L.settings.terminal.kb(done / 1024))
                         }
                     }
                 }

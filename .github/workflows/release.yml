@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+env:
+  ALPHA_APP_ID: ai.antialp
+  ALPHA_APP_NAME: Alpha
+
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
@@ -40,30 +44,41 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
-      # The release is the newer of version.json's stable release and its beta (scripts/release_version.py, the same
-      # rule as the Gradle build, which also checks the file). A beta is published as a pre-release that is not
-      # "Latest", so the repo's latest release (and the links to it) stay on the stable version.
+      # Gradle and release_version.py both select the highest version_code.
+      # Only stable releases can replace GitHub's Latest release.
       - name: Parse version.json
         id: version
         run: |
           VERSION_NAME=$(python3 scripts/release_version.py name)
           CHANNEL=$(python3 scripts/release_version.py channel)
           CHANGELOG=$(python3 scripts/release_version.py changelog)
-          if [ "$CHANNEL" = "beta" ]; then
+          if [ "$CHANNEL" = "alpha" ]; then
+            echo "app_id=$ALPHA_APP_ID" >> "$GITHUB_OUTPUT"
+            echo "app_name=$ALPHA_APP_NAME" >> "$GITHUB_OUTPUT"
+            CHANGELOG="> **Alpha is for testing only.** For everyday use, [download the latest stable AntiGem release](https://github.com/${GITHUB_REPOSITORY}/releases/latest).
+          >
+          > This preview can crash or lose data. It installs alongside AntiGem as **$ALPHA_APP_NAME** with a different package ID (\`$ALPHA_APP_ID\`). It keeps separate app data and receives only alpha updates.
+
+          $CHANGELOG"
+          elif [ "$CHANNEL" = "beta" ]; then
             CHANGELOG="Beta for testing: it installs over the stable app and keeps your data. Going back to the stable version means waiting for the next stable release (or uninstalling).
 
-          ${CHANGELOG}"
-            echo "prerelease=true" >> $GITHUB_OUTPUT
-            echo "make_latest=false" >> $GITHUB_OUTPUT
-          else
-            echo "prerelease=false" >> $GITHUB_OUTPUT
-            echo "make_latest=true" >> $GITHUB_OUTPUT
+          $CHANGELOG"
           fi
-          echo "tag=v${VERSION_NAME}" >> $GITHUB_OUTPUT
-          echo "name=v${VERSION_NAME}" >> $GITHUB_OUTPUT
-          echo "changelog<<EOF" >> $GITHUB_OUTPUT
-          echo "$CHANGELOG" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          {
+            if [ "$CHANNEL" = "stable" ]; then
+              echo "prerelease=false"
+              echo "make_latest=true"
+            else
+              echo "prerelease=true"
+              echo "make_latest=false"
+            fi
+            echo "tag=v$VERSION_NAME"
+            echo "name=v$VERSION_NAME"
+            echo "changelog<<EOF"
+            echo "$CHANGELOG"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       # The APKs download the Network Interceptor engine of netcap/release.json's version from its own release,
       # netcap-v<version>. This publishes it the first time (built here), or checks that netcap didn't change without
@@ -84,39 +99,27 @@ jobs:
           fi
           echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > app/release.jks
 
-      - name: Build Release APKs
+      - name: Build release APKs and save their R8 mappings
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          APP_ID: ${{ steps.version.outputs.app_id }}
+          APP_NAME: ${{ steps.version.outputs.app_name }}
         run: |
           chmod +x gradlew scripts/build_all_apks.sh
-          ./scripts/build_all_apks.sh --release
+          identity=()
+          if [[ -n "$APP_ID" ]]; then identity+=(--app-id "$APP_ID"); fi
+          if [[ -n "$APP_NAME" ]]; then identity+=(--app-name "$APP_NAME"); fi
 
-      # R8 mapping of the arm64 APK, to decode its crash stack traces (retrace). The x86_64 build below
-      # writes the same path, so copy it now.
-      - name: Save arm64 R8 mapping
-        env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: zip -j "output/AntiGem-${RELEASE_TAG}-mapping.zip" app/build/outputs/mapping/release/mapping.txt
+          # All three builds write the same mapping.txt. Save each before starting the next build.
+          mapping=app/build/outputs/mapping/release/mapping.txt
+          ./scripts/build_all_apks.sh --release "${identity[@]}"
+          zip -j "output/AntiGem-${RELEASE_TAG}-mapping.zip" "$mapping"
 
-      # AntiGem-v<version>-chroot.apk: the arm64 app with the Ubuntu chroot's Linux bridge (rooted phones). The normal
-      # APK above leaves that bridge out and installs this one over itself from its chroot page; the chroot app's
-      # updater downloads this file.
-      - name: Build chroot Release APK
-        run: ./scripts/build_all_apks.sh --release --chroot
+          ./scripts/build_all_apks.sh --release --chroot "${identity[@]}"
+          zip -j "output/AntiGem-${RELEASE_TAG}-chroot-mapping.zip" "$mapping"
 
-      - name: Save chroot R8 mapping
-        env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: zip -j "output/AntiGem-${RELEASE_TAG}-chroot-mapping.zip" app/build/outputs/mapping/release/mapping.txt
-
-      # AntiGem-v<version>-x86_64.apk, for x86_64 devices (emulators, Intel/AMD Chromebooks), with the chroot's Linux
-      # bridge too; the x86_64 app's updater downloads this one. Its bridge links through the Android NDK's clang,
-      # which the runner has (ANDROID_NDK_HOME).
-      - name: Build x86_64 Release APK
-        run: ./scripts/build_all_apks.sh --release --x86_64
-
-      - name: Save x86_64 R8 mapping
-        env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: zip -j "output/AntiGem-${RELEASE_TAG}-x86_64-mapping.zip" app/build/outputs/mapping/release/mapping.txt
+          ./scripts/build_all_apks.sh --release --x86_64 "${identity[@]}"
+          zip -j "output/AntiGem-${RELEASE_TAG}-x86_64-mapping.zip" "$mapping"
 
       - name: Remove Keystore
         if: always()

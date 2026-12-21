@@ -1,29 +1,28 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.*
+import ai.antigem.ui.components.bouncyVerticalScroll
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.Close
 import ai.antigem.data.clipboard.SafeClipboard
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -34,17 +33,14 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.adb.AdbConnectManager
 import ai.antigem.data.rea.ReaManager
 import ai.antigem.data.rea.ReaManager.Component
 import ai.antigem.theme.QuotaGreen
-import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.mergedIntoRow
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.search.SearchableSetting
 import ai.antigem.ui.settings.search.searchableSetting
@@ -52,29 +48,29 @@ import ai.antigem.ui.settings.search.searchableSetting
 /**
  * Settings → REA: sets up REA (reverse engineering for agents) in a proot-distro Ubuntu container, part by part,
  * and its tool groups. REA works with any agent: it is connected in each agent's own MCP settings with the REA
- * preset ([ReaServerDialog]); this page only says where and shows the plain command for other agents.
+ * preset ([ReaServerDialog]). Manual command examples remain available for other agents.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReaScreen(
     cardBg: Color,
     cardBorder: BorderStroke,
+    agentLinks: @Composable () -> Unit,
     onOpenGroups: () -> Unit,
+    onOpenTerminalSetup: () -> Unit,
     onOpenAdbConnect: () -> Unit,
     onOpenPlugins: () -> Unit,
     setupOnly: Boolean = false
 ) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
+    if (setupForeground()) LaunchedEffect(Unit) {
         ReaManager.init(context)
         AdbConnectManager.init(context)
-        AdbConnectManager.refresh(quiet = true)
-        ReaManager.refresh()
-        ReaManager.checkForUpdate()
+        ReaManager.refreshPage().join()
         // The terminal and other screens change things while the user is away; keep the page live
         while (true) {
             delay(2000)
-            if (!ReaManager.state.value.busy) ReaManager.refresh()
+            if (!ReaManager.state.value.busy) ReaManager.refreshPage().join()
         }
     }
     val state by ReaManager.state.collectAsState()
@@ -83,90 +79,167 @@ fun ReaScreen(
 
     // Installs take minutes: keep the screen on while one runs (the manager also holds a wake lock)
     val view = LocalView.current
-    DisposableEffect(busy) {
+    if (LocalSettingsPresented.current) DisposableEffect(busy) {
         view.keepScreenOn = busy
         onDispose { view.keepScreenOn = false }
     }
 
-    var confirm by remember { mutableStateOf<String?>(null) }
-
+    val scroll = rememberScrollState()
+    var confirm by remember(state.source, state.runtimePath, state.containerName, busy) { mutableStateOf<String?>(null) }
+    val terminal by ReaManager.terminal.collectAsState()
+    val terminalShown by ReaManager.terminalShown.collectAsState()
+    val session = terminal?.takeIf { state.terminalRun == state.runId &&
+        ai.antigem.data.rea.ReaSetupTerminal.matchesRuntime(it) }
+    if (LocalSettingsReady.current && busy) LaunchedEffect(state.runId) { scroll.scrollTo(0) }
     Column(
-        Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxSize().settingsScroll(scroll).padding(horizontal = 16.dp, vertical = SettingsGap),
+        verticalArrangement = Arrangement.spacedBy(SettingsGap)
     ) {
-        ReaIntroCard(state, cardBg, cardBorder)
-
-        state.message?.let { msg ->
-            Surface(shape = RoundedCornerShape(12.dp), color = (if (state.isError) MaterialTheme.colorScheme.error else QuotaGreen).copy(alpha = 0.1f)) {
-                Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(msg, fontSize = 12.5.sp, color = if (state.isError) MaterialTheme.colorScheme.error else QuotaGreen, modifier = Modifier.weight(1f))
-                    IconButton(onClick = ReaManager::clearMessage) { Icon(Icons.Default.Close, L.common.dismiss, Modifier.size(18.dp)) }
+        ai.antigem.ui.settings.search.searchDependency(!state.isError || busy || state.logTask != "files",
+            "settings.rea.setupFiles", L.settings.rea.setupFiles) { it == "settings.setup.retryFiles" }
+        ai.antigem.ui.settings.search.searchDependency(!state.isError || busy || state.logTask != "doctor",
+            "settings.rea.checkItWorks", L.settings.rea.checkItWorks) { it == "settings.setup.retryCheck" }
+        SetupOutput(
+            SettingsSection.REA.title, state.runId, busy, state.progress, state.log, state.message, state.isError,
+            ReaManager::clearMessage, state.stopping, ReaManager::stop,
+            state.batch.map { it.label }, state.batchIndex,
+            hidden = state.outputHidden, setHidden = { ReaManager.setOutputHidden(state.runId, it) },
+            recovery = {
+                when (state.logTask) {
+                    "files" -> TextButton(modifier = Modifier.searchableSetting(SettingsSection.REA, L.settings.setup.retryFiles),
+                        onClick = ReaManager::downloadSetupFiles) { Text(L.settings.setup.retryFiles) }
+                    "doctor" -> TextButton(modifier = Modifier.searchableSetting(SettingsSection.REA, L.settings.setup.retryCheck),
+                        enabled = state.filesReady, onClick = ReaManager::runDoctor) { Text(L.settings.setup.retryCheck) }
+                    else -> { if (state.batch.isNotEmpty()) Hint(L.settings.setup.diagnostic) }
                 }
-            }
-        }
+            },
+            showTerminal = if (session == null) null else ({ ReaManager.showTerminal(true) })
+        )
+        ReaIntroCard(state)
 
         if (!state.ready) {
-            Hint(L.common.checking)
+            SettingsStatus(SettingsState.Busy, L.common.checking)
             return@Column
         }
         if (!state.bootstrapInstalled) {
+            ai.antigem.ui.settings.search.missingSearchItem(true)
             InfoCard(L.settings.rea.installTheTerminalFirst, cardBg, cardBorder) {
                 Hint(L.settings.rea.reaInstallsIntoAntigemsTerminalInstall)
             }
+            SettingsRowGroup(listOf(SettingsRowItem(Icons.Outlined.Terminal, MaterialTheme.colorScheme.primary,
+                SettingsSection.TERMINAL.title, onClick = onOpenTerminalSetup)))
             return@Column
         }
 
+        val requestedRow = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row
         if (setupOnly) {
+            ai.antigem.ui.settings.search.searchDependency(!state.chroot, "common.install", L.common.install) {
+                it == "settings.setup.checkEnvironment"
+            }
+            if (state.chroot) {
+                SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.setup.checkEnvironment, keywords = "ubuntu root status") {
+                    SettingsCardRow {
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            Hint(if (state.statusKnown) L.settings.setup.checkHint else L.settings.setup.unknown)
+                            if (!state.filesReady && !state.statusKnown) Hint(L.settings.setup.downloadRequired)
+                            TextButton(enabled = !busy, onClick = ReaManager::checkEnvironment) {
+                                Text(L.settings.setup.checkEnvironment)
+                            }
+                        }
+                    }
+                }
+            }
+            ai.antigem.ui.settings.search.searchDependency(busy, "common.install", L.common.install) {
+                it in listOf("settings.setup.review", "common.selectAll", "common.clear")
+            }
             // Step 1: setup files, downloaded on demand (nothing of REA ships in the app)
             SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.rea.setupFiles, hint = L.settings.rea.reasSetupScriptsReaSetupSh, keywords = "download scripts update source") {
-                StepCard(
+                SetupStep(
                     1, L.settings.rea.setupFiles,
                     when {
                         state.filesUpdate != null -> L.common.update
-                        state.filesVersion != null -> "v${state.filesVersion}"
+                        state.filesVersion != null -> L.settings.shell.version(state.filesVersion)
                         else -> null
                     },
-                    cardBg, cardBorder,
-                    badgeColor = if (state.filesUpdate != null) Amber else QuotaGreen
+                    initiallyOpen = !state.filesReady && !state.busy,
+                    reveal = (state.isError && state.logTask == "files") || requestedRow in listOf("common.checkForUpdate", "settings.rea.getSetupFiles",
+                        "settings.rea.downloadAgain", "settings.shell.repoLabel")
                 ) {
                     Hint(L.settings.rea.reasSetupScriptsReaSetupSh)
-                    SourceRow(state.source, enabled = !busy)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.previousSource) Hint(L.settings.setup.sourceChanged)
+                    SetupFiles(state.source, ReaManager.DEFAULT_SOURCE, !busy && !state.checkingSource,
+                        L.settings.rea.aForkOfTheAntigemPlugins,
+                        Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.settings.shell.repoLabel)) {
+                        ReaManager.setSource(it)
+                        ReaManager.checkForUpdate()
+                    }
+                    ai.antigem.ui.settings.search.searchDependency(state.filesReady, "settings.rea.setupFiles",
+                        L.settings.rea.setupFiles) { it == "settings.rea.getSetupFiles" }
+                    ai.antigem.ui.settings.search.searchDependency(!state.filesReady || state.filesUpdate != null, "settings.rea.setupFiles",
+                        L.settings.rea.setupFiles) { it == "settings.rea.downloadAgain" }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         when {
-                            state.filesVersion == null -> Button(enabled = !busy, onClick = ReaManager::downloadSetupFiles) {
+                            state.filesVersion == null -> Button(modifier = Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.settings.rea.getSetupFiles), enabled = !busy, onClick = ReaManager::downloadSetupFiles) {
                                 Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.getSetupFiles)
                             }
                             state.filesUpdate != null -> Button(enabled = !busy, onClick = ReaManager::downloadSetupFiles) {
                                 Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.updateToVFilesupdate(state.filesUpdate))
                             }
-                            else -> OutlinedButton(enabled = !busy, onClick = ReaManager::downloadSetupFiles) { Text(L.settings.rea.downloadAgain) }
+                            else -> OutlinedButton(modifier = Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.settings.rea.downloadAgain), enabled = !busy, onClick = ReaManager::downloadSetupFiles) { Text(L.settings.rea.downloadAgain) }
                         }
-                        if (state.filesVersion != null && state.filesUpdate == null) {
-                            TextButton(enabled = !busy, onClick = ReaManager::checkForUpdate) { Text(L.common.checkForUpdate) }
+                        if (state.checkingSource) Hint(L.settings.setup.checkingSource)
+                        if (!state.checkingSource) {
+                            TextButton(modifier = Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.common.checkForUpdate), enabled = !busy, onClick = ReaManager::checkForUpdate) { Text(L.common.checkForUpdate) }
                         }
                     }
-                    ReaTaskOutput(state, "files")
                 }
             }
 
             // Step 2: the parts, installed one by one or several at once
             SearchableSetting(SettingsSection.ANDROID_DEV, L.common.install, keywords = "jadx apktool ubuntu components") {
-                Column {
-                    Hint(L.androiddev.tools.reaNote)
-                    InstallStep(state, cardBg, cardBorder)
-                }
+                Hint(L.androiddev.tools.reaNote)
+                InstallStep(state)
             }
-
             return@Column
         }
         Hint(L.droidspaces.packagePath)
 
-        // Step 3: which tools agents see
+        // Step 3: health check
+        SearchableSetting(SettingsSection.REA, L.settings.rea.checkItWorks, hint = L.settings.rea.runsReaDoctorInUbuntuIt, keywords = "doctor health test") {
+            SetupStep(3, L.settings.rea.checkItWorks, null, reveal = state.task == "doctor" || requestedRow == "settings.rea.runHealthCheck") {
+                Hint(L.settings.rea.runsReaDoctorInUbuntuIt)
+                OutlinedButton(modifier = Modifier.searchableSetting(SettingsSection.REA, L.settings.rea.runHealthCheck), enabled = !busy && state.usable && state.filesReady, onClick = ReaManager::runDoctor) {
+                    Icon(Icons.Outlined.HealthAndSafety, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.runHealthCheck)
+                }
+                if (!state.filesReady) Hint(L.settings.setup.installFiles)
+                DoctorResult(state.doctorAt, state.doctorPassed, state.doctorLog)
+                Text(L.settings.rea.tryInChat, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                listOf(
+                    L.settings.rea.useReaToFindTheApk,
+                    L.settings.rea.withReaIsComExampleApp,
+                    L.settings.rea.decompileTheMainactivityOfComExample
+                ).forEach { CopyLine(it) }
+            }
+        }
+
+        // Step 4: connecting it to an agent happens in that agent's MCP settings, the same way for every agent
+        SearchableSetting(SettingsSection.REA, L.settings.rea.connectReaToYourAgent, keywords = "mcp server claude codex") {
+            SetupStep(4, L.settings.rea.connectReaToYourAgent, null) {
+                ConnectGuide(state)
+            }
+        }
+
+        if (ai.antigem.data.preferences.AuthPreferences.currentRemoteMode) {
+            SettingsCardRow { SettingsGroupLabel(L.settings.rea.serverModeIsOnAgentsStart) }
+        }
+        agentLinks()
+
+        // Step 5: which tools agents see
         SearchableSetting(SettingsSection.REA, L.settings.rea.toolGroups, hint = L.settings.rea.reaHasOver200ToolsTool, keywords = "tools filter") {
-            StepCard(
-                3, L.settings.rea.toolGroups,
-                if (state.groups.isNotEmpty()) "${state.groups.size} groups" else null,
-                cardBg, cardBorder
+            SetupStep(
+                5, L.settings.rea.toolGroups,
+                if (state.groups.isNotEmpty()) L.settings.shell.groups(state.groups.size) else null,
+                reveal = state.task == "tools" || requestedRow == "settings.rea.refreshToolList"
             ) {
                 Hint(L.settings.rea.reaHasOver200ToolsTool)
                 if (state.groups.isNotEmpty()) {
@@ -178,51 +251,31 @@ fun ReaScreen(
                     Hint(L.settings.rea.theDefaultGroupsComeWithThe)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = state.groups.isNotEmpty() || state.filesReady, onClick = onOpenGroups) {
-                        Icon(Icons.Outlined.Category, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.editToolGroups)
-                    }
-                    OutlinedButton(enabled = !busy && state.usable, onClick = ReaManager::refreshTools) { Text(L.settings.rea.refreshToolList) }
+                    OutlinedButton(modifier = Modifier.searchableSetting(SettingsSection.REA, L.settings.rea.refreshToolList), enabled = !busy && state.usable && state.filesReady, onClick = ReaManager::refreshTools) { Text(L.settings.rea.refreshToolList) }
                 }
-                ReaTaskOutput(state, "tools")
             }
         }
 
-        // Step 4: connecting it to an agent happens in that agent's MCP settings, the same way for every agent
-        SearchableSetting(SettingsSection.REA, L.settings.rea.connectReaToYourAgent, keywords = "mcp server claude codex") {
-            StepCard(4, L.settings.rea.connectReaToYourAgent, null, cardBg, cardBorder) {
-                ConnectGuide(state)
-            }
-        }
+        SettingsRowGroup(listOf(SettingsRowItem(Icons.Outlined.Category, MaterialTheme.colorScheme.primary,
+            L.settings.rea.editToolGroups, onClick = onOpenGroups)))
 
-        // Step 5: health check
-        SearchableSetting(SettingsSection.REA, L.settings.rea.checkItWorks, hint = L.settings.rea.runsReaDoctorInUbuntuIt, keywords = "doctor health test") {
-            StepCard(5, L.settings.rea.checkItWorks, null, cardBg, cardBorder) {
-                Hint(L.settings.rea.runsReaDoctorInUbuntuIt)
-                OutlinedButton(enabled = !busy && state.usable, onClick = ReaManager::runDoctor) {
-                    Icon(Icons.Outlined.HealthAndSafety, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.runHealthCheck)
-                }
-                ReaTaskOutput(state, "doctor")
-                Text(L.settings.rea.tryInChat, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                listOf(
-                    L.settings.rea.useReaToFindTheApk,
-                    L.settings.rea.withReaIsComExampleApp,
-                    L.settings.rea.decompileTheMainactivityOfComExample
-                ).forEach { CopyLine(it) }
-            }
-        }
-
+        SettingsGroupLabel(L.settings.setup.manageOptional)
         SearchableSetting(SettingsSection.REA, L.settings.rea.reaSkillForAgentsOptional, hint = L.settings.rea.aSkillsOnlyPluginFromThe, keywords = "plugin skill install") {
-            SkillPluginCard(state, busy, cardBg, cardBorder, onOpenPlugins)
+            SkillPluginCard(state, busy, cardBg, cardBorder)
         }
+        SettingsRowGroup(listOf(SettingsRowItem(Icons.Outlined.Extension, MaterialTheme.colorScheme.primary,
+            L.common.plugins, onClick = onOpenPlugins)))
 
         // Optional: adb to this phone, for REA's device tools
         SearchableSetting(SettingsSection.REA, L.settings.rea.phoneAccessOptional, hint = L.settings.rea.reasPhoneToolsInstalledAppsPulling, keywords = "adb device") {
             InfoCard(L.settings.rea.phoneAccessOptional, cardBg, cardBorder, pill = if (adb.connectedDevice != null) L.settings.rea.connected to QuotaGreen else L.common.optional to MaterialTheme.colorScheme.primary) {
                 Hint(L.settings.rea.reasPhoneToolsInstalledAppsPulling)
                 val device = adb.connectedDevice
-                if (device != null) Mono("adb connected: ${device.serial}") else OutlinedButton(onClick = onOpenAdbConnect) { Text(L.common.setUpAdbConnect) }
+                if (device != null) Mono(L.settings.shell.device(device.serial))
             }
         }
+        SettingsRowGroup(listOf(SettingsRowItem(Icons.Outlined.PhonelinkSetup, MaterialTheme.colorScheme.primary,
+            SettingsSection.ADB_CONNECT.title, onClick = onOpenAdbConnect)))
 
         SearchableSetting(SettingsSection.REA, L.settings.rea.websitesOptional, hint = L.settings.rea.letAgentsAnalyzeWebsitesOpenIn, keywords = "browser web devtools") {
             WebsitesCard(state, cardBg, cardBorder)
@@ -235,7 +288,7 @@ fun ReaScreen(
         RemoveCard(state, busy, cardBg, cardBorder) { confirm = it }
     }
 
-    confirm?.let { what ->
+    if (LocalSettingsPresented.current) confirm?.let { what ->
         val (title, text, action) = when (what) {
             "uninstall" -> Triple(
                 L.settings.rea.removeRea,
@@ -259,31 +312,36 @@ fun ReaScreen(
         )
     }
 
-    // Installs and removals run in the setup terminal: it opens when one starts, "Show terminal" brings it back
-    val terminal by ReaManager.terminal.collectAsState()
-    val terminalShown by ReaManager.terminalShown.collectAsState()
-    terminal?.let { session ->
-        if (terminalShown) ReaTerminalDialog(session, state, onDismiss = { ReaManager.showTerminal(false) })
+    if (LocalSettingsReady.current && session != null && terminalShown) {
+        ReaTerminalDialog(session, state, onDismiss = { ReaManager.showTerminal(false) })
     }
 }
 
 @Composable
-private fun ReaIntroCard(state: ReaManager.State, cardBg: Color, cardBorder: BorderStroke) {
+private fun ReaIntroCard(state: ReaManager.State) {
     val context = LocalContext.current
-    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+    SettingsCardRow {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.BugReport, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                Icon(Icons.Outlined.BugReport, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(L.settings.rea.reverseEngineeringWithRea, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 when {
+                    !state.ready -> Unit
+                    !state.statusKnown -> Pill(L.settings.adbConnect.notChecked, MaterialTheme.colorScheme.primary)
                     state.usable && state.requiredDone -> Pill(L.common.ready, QuotaGreen)
                     state.installed.isNotEmpty() -> Pill(L.common.partlySetUp, Amber)
                     else -> Pill(L.settings.rea.notSetUp, MaterialTheme.colorScheme.primary)
                 }
             }
-            Hint(if (state.chroot) L.settings.rea.letAgentsTakeApartAndroidApps else L.settings.rea.letAgentsTakeApartAndroidApps2)
-            Hint(L.settings.rea.installOnlyThePartsYouNeed)
+            Hint(L.settings.setup.reaPurpose)
+            if (state.ready) {
+                Text(if (state.chroot) L.settings.setup.chroot else L.settings.setup.container,
+                    fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                Hint(L.settings.rea.fromSource(state.source))
+                if (state.source != ReaManager.DEFAULT_SOURCE) Hint(L.settings.setup.verifySource)
+            }
+            Hint(if (state.usable && state.requiredDone) L.settings.setup.reaReady else L.settings.rea.installOnlyThePartsYouNeed)
             TextButton(onClick = { openReaUrl(context, ReaManager.REA_HOMEPAGE) }, contentPadding = PaddingValues(0.dp)) {
                 Text(L.settings.rea.aboutReaGithubComMorlutoRea, fontSize = 12.5.sp)
             }
@@ -291,44 +349,15 @@ private fun ReaIntroCard(state: ReaManager.State, cardBg: Color, cardBorder: Bor
     }
 }
 
-@Composable
-private fun SourceRow(source: String, enabled: Boolean) {
-    var editing by remember { mutableStateOf(false) }
-    var text by remember(source) { mutableStateOf(source) }
-    var error by remember { mutableStateOf<String?>(null) }
-    if (!editing) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(L.settings.rea.fromSource(source), fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.weight(1f))
-            TextButton(enabled = enabled, onClick = { editing = true }) { Text(L.common.change, fontSize = 12.sp) }
-        }
-        return
-    }
-    OutlinedTextField(
-        value = text, onValueChange = { text = it; error = null }, singleLine = true,
-        label = { Text("owner/repo@branch") }, isError = error != null,
-        supportingText = { Text(error ?: L.settings.rea.aForkOfTheAntigemPlugins) },
-        modifier = Modifier.fillMaxWidth()
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = {
-            runCatching { ReaManager.setSource(text) }
-                .onSuccess { editing = false; ReaManager.checkForUpdate() }
-                .onFailure { error = it.message }
-        }) { Text(L.common.save) }
-        TextButton(onClick = { text = ReaManager.DEFAULT_SOURCE }) { Text(L.common.default) }
-        TextButton(onClick = { editing = false; text = source }) { Text(L.common.cancel) }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InstallStep(state: ReaManager.State, cardBg: Color, cardBorder: BorderStroke) {
+private fun InstallStep(state: ReaManager.State) {
     val busy = state.busy
     val installedCount = state.installed.size
     val total = Component.entries.size
     // What the user ticked; starts with what APK analysis needs plus the native tools
-    val selected = remember { mutableStateListOf<Component>() }
-    var initialized by remember { mutableStateOf(false) }
+    val selected = rememberSetupChoices<Component>()
+    var initialized by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.ready, state.installed) {
         if (!initialized && state.ready) {
             selected.clear()
@@ -340,30 +369,56 @@ private fun InstallStep(state: ReaManager.State, cardBg: Color, cardBorder: Bord
     }
     val plan = ReaManager.plan(selected.toList())
 
-    StepCard(
+    var review by remember(plan, state.source, state.filesVersion, state.runtimePath, state.containerName, busy) { mutableStateOf(false) }
+    if (review && LocalSettingsPresented.current) {
+        InstallReview(state.source, if (state.chroot) L.settings.setup.chroot else L.settings.setup.container,
+            plan.map { part ->
+                val line = L.settings.shell.versionStatus(part.label, part.size)
+                val reason = selected.firstOrNull { part in it.needs } ?: Component.REA.takeIf { part == Component.LAUNCHER && it in selected }
+                if (part in selected || reason == null) line else line + "\n" + L.settings.setup.autoAdded(reason.label)
+            }, !state.filesReady,
+            total = ai.antigem.data.local.StorageSpace.format(plan.sumOf { ai.antigem.data.local.StorageSpace.parseSize(it.size) }),
+            onCancel = { review = false },
+            onInstall = {
+                review = false
+                val current = ReaManager.state.value
+                if (!current.busy && current.source == state.source && current.runtimePath == state.runtimePath &&
+                    current.filesVersion == state.filesVersion && plan == ReaManager.plan(selected.toList())) ReaManager.installAll(plan)
+            })
+    }
+
+    SetupStep(
         2, L.common.install,
         when {
-            state.requiredDone -> "$installedCount of $total"
-            installedCount > 0 -> "$installedCount of $total"
+            state.requiredDone -> L.settings.shell.installedCount(installedCount, total)
+            installedCount > 0 -> L.settings.shell.installedCount(installedCount, total)
             else -> null
         },
-        cardBg, cardBorder,
-        badgeColor = if (state.requiredDone) QuotaGreen else Amber
+        initiallyOpen = !state.requiredDone,
+        reveal = (state.isError && state.batch.isNotEmpty()) || ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row in
+            listOf("settings.setup.parts", "common.selectAll", "common.clear", "settings.setup.review")
     ) {
         Hint(L.settings.rea.pickThePartsYouNeedAnd)
         val facts = listOfNotNull(
             state.containerName?.let { if (state.chroot) L.settings.rea.ubuntuChrootValue(it) else L.settings.rea.containerValue(it) },
-            state.nodeVersion?.let { "Node.js $it" },
-            state.reaVersion?.let { "REA $it" }
+            state.nodeVersion?.let { L.settings.shell.nodeVersion(it) },
+            state.reaVersion?.let { L.settings.shell.reaVersion(it) }
         )
         if (facts.isNotEmpty()) Mono(facts.joinToString("\n"))
 
-        Text(L.settings.rea.neededForApkAnalysis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Component.entries.filter { it.required }.forEach { c -> ComponentRow(c, state, c in selected, busy) { on -> if (on) selected.add(c) else selected.remove(c) } }
-        Text(L.common.optional, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-        Component.entries.filter { !it.required }.forEach { c -> ComponentRow(c, state, c in selected, busy) { on -> if (on) selected.add(c) else selected.remove(c) } }
+        var parts by rememberSaveable { mutableStateOf(false) }
+        TextButton(modifier = Modifier.searchableSetting(SettingsSection.REA, L.settings.setup.parts),
+            onClick = { parts = !parts }) {
+            Text(L.settings.setup.parts, Modifier.weight(1f))
+            Text(if (parts) L.common.hide else L.common.show)
+        }
+        if (parts) {
+            Text(L.settings.rea.neededForApkAnalysis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Component.entries.filter { it.required }.forEach { c -> ComponentRow(c, state, c in selected, busy) { on -> if (on) selected.add(c) else selected.remove(c) } }
+            Text(L.common.optional, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+            Component.entries.filter { !it.required }.forEach { c -> ComponentRow(c, state, c in selected, busy) { on -> if (on) selected.add(c) else selected.remove(c) } }
 
-        if (isInstallTask(state.task) || isInstallTask(state.logTask)) BatchProgress(state)
+        }
         if (!busy) {
             if (plan.isNotEmpty()) {
                 val extra = plan.filter { it !in selected }
@@ -373,21 +428,19 @@ private fun InstallStep(state: ReaManager.State, cardBg: Color, cardBorder: Bord
                 )
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Button(enabled = plan.isNotEmpty(), onClick = { ReaManager.installAll(plan) }) {
+                Button(modifier = Modifier.searchableSetting(SettingsSection.REA, L.settings.setup.review),
+                    enabled = plan.isNotEmpty() && (state.statusKnown || !state.filesReady), onClick = { review = true }) {
                     Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                    Text(if (plan.isEmpty()) L.settings.rea.nothingToInstall else "Install selected (${plan.size})")
+                    Text(L.settings.setup.review)
                 }
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.searchableSetting(SettingsSection.REA, L.common.selectAll), onClick = {
                     selected.clear(); selected.addAll(Component.entries.filter { it !in state.installed })
                 }) { Text(L.common.selectAll) }
-                TextButton(onClick = { selected.clear() }) { Text(L.common.clear) }
+                TextButton(modifier = Modifier.searchableSetting(SettingsSection.REA, L.common.clear), onClick = { selected.clear() }) { Text(L.common.clear) }
             }
+            if (plan.isEmpty()) Hint(L.settings.rea.nothingToInstall)
             if (!state.filesReady) Hint(L.settings.rea.theSetupFilesAreDownloadedFirst)
-        } else {
-            Hint(L.settings.rea.keepAntigemOpenTheScreenStays)
-            OutlinedButton(onClick = ReaManager::stop, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                Icon(Icons.Outlined.StopCircle, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.common.stop)
-            }
+            if (!state.statusKnown && state.filesReady) Hint(L.settings.setup.checkBeforeInstall)
         }
     }
 }
@@ -395,91 +448,24 @@ private fun InstallStep(state: ReaManager.State, cardBg: Color, cardBorder: Bord
 @Composable
 private fun ComponentRow(c: Component, state: ReaManager.State, checked: Boolean, busy: Boolean, onCheck: (Boolean) -> Unit) {
     val installed = c in state.installed
-    val running = state.installing == c
-    var expanded by remember { mutableStateOf(false) }
-    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (running) 0.08f else 0.03f)) {
-        Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 6.dp, vertical = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (installed) {
-                    Icon(Icons.Outlined.CheckCircle, L.common.installed, tint = QuotaGreen, modifier = Modifier.padding(12.dp).size(22.dp))
-                } else {
-                    Checkbox(checked = checked, enabled = !busy, onCheckedChange = onCheck)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(c.label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                    Text(
-                        if (state.chroot && c == Component.CONTAINER) L.settings.rea.thisPhonesRuntime else c.size + when {
-                            running -> " · installing…"
-                            installed -> " · installed"
-                            else -> ""
-                        },
-                        fontSize = 11.5.sp,
-                        color = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                    )
-                }
-                if (running) {
-                    CircularProgressIndicator(Modifier.padding(end = 12.dp).size(18.dp), strokeWidth = 2.dp)
-                } else if (!(state.chroot && c == Component.CONTAINER)) {
-                    // the Ubuntu chroot is the phone's runtime: nothing to install or reinstall here
-                    TextButton(enabled = !busy, onClick = { ReaManager.install(c) }) {
-                        Text(if (installed) (if (c == Component.REA) L.common.update else L.common.reinstall) else L.common.install, fontSize = 12.5.sp)
-                    }
-                }
+    val runtime = state.chroot && c == Component.CONTAINER
+    val plan = ReaManager.plan(listOf(c), reinstall = true)
+    val action = when {
+        !installed -> L.common.install
+        c == Component.REA -> L.common.update
+        else -> L.common.reinstall
+    }
+    SetupPart(c.label, c.description, if (runtime) L.settings.rea.thisPhonesRuntime else c.size,
+        installed, state.installing == c, !busy && (state.statusKnown || !state.filesReady), checked, onCheck,
+        action, plan.map { it.label }, state.source, state.chroot, state.filesReady,
+        install = if (runtime) null else ({
+            val current = ReaManager.state.value
+            if (!current.busy && current.source == state.source && current.runtimePath == state.runtimePath &&
+                current.filesVersion == state.filesVersion && plan == ReaManager.plan(listOf(c), reinstall = true)) {
+                ReaManager.install(c)
             }
-            if (expanded || running) {
-                Text(c.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
-                val missing = c.needs.filter { it !in state.installed }
-                if (missing.isNotEmpty() && !installed) {
-                    Text(L.settings.rea.alsoInstallsValue(missing.joinToString(", ") { it.label }), fontSize = 11.5.sp, color = Amber, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
-                }
-            }
-        }
-    }
-}
+        }))
 
-private fun isInstallTask(key: String?): Boolean = key == "batch" || Component.entries.any { it.step == key }
-
-@Composable
-private fun BatchProgress(state: ReaManager.State) {
-    if (isInstallTask(state.task)) {
-        val n = state.batch.size
-        if (n > 1) {
-            LinearProgressIndicator(
-                progress = { (state.batchIndex.toFloat() / n).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().clip(CircleShape)
-            )
-        }
-        LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
-        Hint(state.progress ?: state.log.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
-    }
-    if (isInstallTask(state.logTask)) TaskLog(state)
-}
-
-/** What a finished or running task printed: the setup terminal for installs and removals, else the log lines. */
-@Composable
-private fun TaskLog(state: ReaManager.State) {
-    val terminal by ReaManager.terminal.collectAsState()
-    if (terminal != null && (isInstallTask(state.logTask) || state.logTask in TERMINAL_TASKS)) {
-        OutlinedButton(onClick = { ReaManager.showTerminal(true) }) {
-            Icon(Icons.Outlined.Terminal, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.showTerminal)
-        }
-    } else if (state.log.isNotEmpty()) {
-        LogBox(state.log)
-    }
-}
-
-/** Tasks besides the installs that run in the setup terminal (ReaManager's inTerminal steps). */
-private val TERMINAL_TASKS = setOf("uninstall", "remove-container")
-
-/** Progress and the log of [task], shown in its own card while it runs and after it finishes. */
-@Composable
-private fun ReaTaskOutput(state: ReaManager.State, task: String) {
-    if (state.task == task) {
-        LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
-        Hint(state.progress ?: state.log.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
-        OutlinedButton(onClick = ReaManager::stop) { Text(L.common.stop) }
-    }
-    if (state.logTask == task) TaskLog(state)
 }
 
 /** Where REA is connected (each agent's own MCP settings), what the two ways of offering its tools cost, and the plain command. */
@@ -493,11 +479,11 @@ private fun ConnectGuide(state: ReaManager.State) {
     if (!state.usable) Hint(L.settings.rea.installReaAndTheMcpLauncher)
     Text(L.settings.rea.thePresetAsksHowTheAgent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Text(
-        L.settings.rea.onDemandRecommendedTheAgentGets(formatTokens(onDemand ?: 700)),
+        onDemand?.let { L.settings.rea.onDemandRecommendedTheAgentGets(formatTokens(it)) } ?: L.settings.rea.sizeUnknownUntilReaIsInstalled,
         fontSize = 12.sp
     )
     Text(
-        L.settings.rea.directlyEveryAllowedToolIsA((directDefault?.let { L.settings.rea.formattokensTokensForTheDefaultGroups(formatTokens(it)) } ?: L.settings.rea.n24kTokensForTheDefaultGroups), (directAll?.let { L.settings.rea.formattokensForAllOfRea(formatTokens(it)) } ?: L.settings.rea.n75kForAllOfRea)),
+        L.settings.rea.directlyEveryAllowedToolIsA((directDefault?.let { L.settings.rea.formattokensTokensForTheDefaultGroups(formatTokens(it)) } ?: L.settings.rea.sizeUnknownUntilReaIsInstalled), (directAll?.let { L.settings.rea.formattokensForAllOfRea(formatTokens(it)) } ?: "")),
         fontSize = 12.sp
     )
     Hint(L.settings.rea.itAlsoAsksWhichToolGroups)
@@ -512,22 +498,19 @@ private fun SkillPluginCard(
     state: ReaManager.State,
     busy: Boolean,
     cardBg: Color,
-    cardBorder: BorderStroke,
-    onOpenPlugins: () -> Unit
+    cardBorder: BorderStroke
 ) {
     InfoCard(
         L.settings.rea.reaSkillForAgentsOptional, cardBg, cardBorder,
-        pill = if (state.pluginInstalled) "v${state.pluginVersion ?: "?"}" to QuotaGreen else L.common.optional to MaterialTheme.colorScheme.primary
+        pill = if (state.pluginInstalled) L.settings.shell.version(state.pluginVersion ?: L.claude.settings.unknown) to QuotaGreen else L.common.optional to MaterialTheme.colorScheme.primary
     ) {
         Hint(L.settings.rea.aSkillsOnlyPluginFromThe)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = !busy, onClick = ReaManager::installSkillPlugin) {
                 Icon(Icons.Outlined.Extension, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                 Text(if (state.pluginInstalled) L.settings.rea.updateSkill else L.settings.rea.installSkill)
             }
-            TextButton(onClick = onOpenPlugins) { Text(L.common.plugins) }
         }
-        ReaTaskOutput(state, "plugin")
         if (state.pluginInstalled) {
             Hint(L.settings.rea.toGiveAnAgentTheSkill)
         }
@@ -555,15 +538,17 @@ private fun WebsitesCard(state: ReaManager.State, cardBg: Color, cardBorder: Bor
                 state.webEnabled, enabled = state.ready
             ) { ReaManager.setWebEnabled(it) }
         }
+        ai.antigem.ui.settings.search.searchDependency(!state.webEnabled, "settings.rea.websiteAnalysis",
+            L.settings.rea.websiteAnalysis) { it == "settings.setup.browserConnection" }
         if (!state.webEnabled) return@InfoCard
         if (!state.usable) Hint(L.settings.rea.installReaAndTheMcpLauncher)
         Hint(L.settings.rea.reaServersYouAlreadyAddedOnly)
 
-        SwitchRow(
-            L.settings.rea.browserConnectionPortPort(bridge.port),
-            L.settings.rea.opensEndpointSoReaCanReach,
-            bridge.reaOn
-        ) { ReaManager.setBrowserConnection(context, it) }
+        SearchableSetting(SettingsSection.REA, L.settings.setup.browserConnection, keywords = "browser port devtools") {
+            SettingsSwitch(L.settings.setup.browserConnection, bridge.reaOn, { ReaManager.setBrowserConnection(context, it) },
+                hint = L.settings.rea.opensEndpointSoReaCanReach)
+        }
+        Hint(L.settings.rea.browserConnectionPortPort(bridge.port))
         Surface(shape = RoundedCornerShape(10.dp), color = Amber.copy(alpha = 0.12f)) {
             Text(
                 L.settings.rea.whileThisIsOnAnyApp,
@@ -579,7 +564,7 @@ private fun WebsitesCard(state: ReaManager.State, cardBg: Color, cardBorder: Bor
         }
         Text(L.settings.rea.tryInChat, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         listOf(
-            "Open https://example.com in the browser, then analyze it with REA: structure, technologies, scripts and the APIs it calls, and give recommendations.",
+            L.settings.setup.websiteExample,
             L.settings.rea.withReaCheckTheOpenBrowser,
             L.settings.rea.useReaToFindWhichFrameworks
         ).forEach { CopyLine(it) }
@@ -603,7 +588,10 @@ private fun SwitchRow(title: String, text: String, checked: Boolean, enabled: Bo
 
 @Composable
 private fun ManualSetupCard(state: ReaManager.State, cardBg: Color, cardBorder: BorderStroke) {
-    var open by remember { mutableStateOf(false) }
+    val requested = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row
+    var open by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(requested == "settings.rea.setUpInTheTerminal")
+    }
     val repo = runCatching { ai.antigem.ui.browser.PluginRepositories.parse(state.source) }.getOrNull()
     val raw = "https://raw.githubusercontent.com/${repo?.slug ?: "antigem/antigem_plugins"}/${repo?.ref?.ifBlank { "main" } ?: "main"}/rea/skills/rea/scripts"
     // In the Ubuntu chroot the scripts run inside it, as root (AntiGem copies the files to /opt/antigem/share/antigem-rea)
@@ -628,7 +616,7 @@ private fun ManualSetupCard(state: ReaManager.State, cardBg: Color, cardBorder: 
             "${ReaManager.LAUNCHER}   REA_MODE=lazy  REA_GROUPS=all",
         L.settings.rea.n7RunReasToolsByHand to "rea-shell"
     )
-    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+    SettingsCardRow {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(L.settings.rea.setUpInTheTerminal, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -649,9 +637,13 @@ private fun ManualSetupCard(state: ReaManager.State, cardBg: Color, cardBorder: 
 
 @Composable
 private fun RemoveCard(state: ReaManager.State, busy: Boolean, cardBg: Color, cardBorder: BorderStroke, onConfirm: (String) -> Unit) {
-    if (state.installed.isEmpty()) return
-    var open by remember { mutableStateOf(false) }
-    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+    val requested = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row == "settings.rea.removeRea2"
+    if (state.installed.isEmpty()) {
+        ai.antigem.ui.settings.search.missingSearchItem(requested && state.ready)
+        return
+    }
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(requested) }
+    SettingsCardRow {
         Column(Modifier.searchableSetting(SettingsSection.REA, L.settings.rea.removeRea2, keywords = "uninstall delete container")
             .fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -659,9 +651,10 @@ private fun RemoveCard(state: ReaManager.State, busy: Boolean, cardBg: Color, ca
                 TextButton(onClick = { open = !open }) { Text(if (open) L.common.hide else L.common.show, fontSize = 12.5.sp) }
             }
             if (!open) return@Column
+            if (!state.filesReady) Hint(L.settings.setup.packageRequired)
             Hint(if (state.chroot) L.settings.rea.removeReaKeepsJavaAndNode
                 else L.settings.rea.removeReaKeepsTheUbuntuContainer)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(enabled = !busy && state.filesReady && (Component.REA in state.installed || Component.LAUNCHER in state.installed), onClick = { onConfirm("uninstall") }) { Text(L.settings.rea.removeRea2) }
                 // the chroot is the phone's runtime, not REA's container: never deleted from here
                 if (!state.chroot) OutlinedButton(
@@ -670,296 +663,8 @@ private fun RemoveCard(state: ReaManager.State, busy: Boolean, cardBg: Color, ca
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) { Text(L.settings.rea.deleteContainer) }
             }
-            ReaTaskOutput(state, "uninstall")
-            ReaTaskOutput(state, "remove-container")
         }
     }
-}
-
-/**
- * The REA preset of every agent's MCP settings (Antigravity, Claude Code, OpenCode, Codex): adds or updates an REA MCP server.
- * The user chooses how the agent sees REA's tools (on demand through four small gateway tools, or every tool
- * directly), which tools it may use (tool groups or all), and in on-demand mode which groups to offer directly as
- * well; each choice shows what it does and what it costs in context per request.
- *
- * Agent-neutral: [existing] are this agent's REA servers (name → env), [takenNames] all its server names. [onSave]
- * gets the name and env; the page saves a stdio server with the command [ReaManager.LAUNCHER] in its own format.
- * [canReplace]: the agent can update a server in place (otherwise an existing name must be removed first).
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ReaServerDialog(
-    agent: String,
-    existing: Map<String, Map<String, String>>,
-    takenNames: Set<String>,
-    canReplace: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (name: String, env: Map<String, String>) -> Unit,
-    onOpenRea: (() -> Unit)? = null,
-    onOpenGroups: (() -> Unit)? = null
-) {
-    val context = LocalContext.current
-    LaunchedEffect(Unit) {
-        ReaManager.init(context)
-        ReaManager.refresh()
-    }
-    val state by ReaManager.state.collectAsState()
-    // Opens on the agent's first REA server (to change it) or a free name for a new one
-    var name by remember { mutableStateOf(existing.keys.firstOrNull() ?: generateSequence(1) { it + 1 }.map { if (it == 1) "rea" else "rea-$it" }.first { it !in takenNames }) }
-    val current = existing[name]
-    var mode by remember { mutableStateOf(ReaManager.Mode.ON_DEMAND) }
-    var allTools by remember { mutableStateOf(false) }
-    val chosen = remember { mutableStateListOf<String>() }
-    val direct = remember { mutableStateListOf<String>() }
-    var fullSchemas by remember { mutableStateOf(false) }
-    // Load the settings of the REA server the name points at; a new name starts from the recommended settings
-    var loadedFor by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(name, state.ready, state.groups) {
-        if (!state.ready || loadedFor == name) return@LaunchedEffect
-        val env = existing[name]
-        if (env == null && loadedFor != null) return@LaunchedEffect // typing a new name keeps the choices made
-        chosen.clear(); direct.clear()
-        if (env != null) {
-            mode = ReaManager.modeOf(env)
-            val groups = ReaManager.groupsOf(env)
-            allTools = groups.isEmpty()
-            chosen.addAll(groups)
-            direct.addAll(ReaManager.directGroupsOf(env))
-            fullSchemas = ReaManager.fullOutputSchemas(env)
-        } else {
-            // New server: on demand costs the same whatever it allows, so allow every group that works without
-            // extra engines (the decompiler session needs Ghidra/IDA/Hopper/Kuna)
-            mode = ReaManager.Mode.ON_DEMAND
-            allTools = false
-            chosen.addAll(state.groups.map { it.id }.filter { it != "decompiler" })
-            fullSchemas = false
-        }
-        loadedFor = name
-    }
-    val initialGroups = current?.let { ReaManager.groupsOf(it) }
-    val nameError = when {
-        name.isBlank() -> L.settings.rea.enterAName
-        !Regex("[A-Za-z0-9_-]+").matches(name) -> L.settings.rea.lettersDigitsAndOnly
-        current == null && name in takenNames -> L.settings.rea.anotherServerHasThisName
-        current != null && !canReplace -> L.settings.rea.alreadyAddedToChangeItRemove
-        else -> null
-    }
-    val scope = if (allTools) listOf("all") else chosen.toList()
-    val directIds = direct.filter { allTools || it in chosen }
-    val usable = state.toolsFor(scope).size
-    val directCount = state.toolsFor(scope).intersect(if (directIds.isEmpty()) emptySet() else state.toolsFor(directIds)).size
-    val onDemandTokens = state.serverTokens(ReaManager.Mode.ON_DEMAND, scope, directIds, fullSchemas)
-    val directTokens = state.serverTokens(ReaManager.Mode.DIRECT, scope, emptyList(), fullSchemas)
-    val tokens = if (mode == ReaManager.Mode.ON_DEMAND) onDemandTokens else directTokens
-    fun tk(t: Int?) = t?.let { "≈${formatTokens(it)} tokens" } ?: L.settings.rea.sizeUnknownUntilReaIsInstalled
-    val dialogScroll = rememberScrollState()
-    val scrollScope = rememberCoroutineScope()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (current != null && canReplace) L.settings.rea.reaServerNameAgent(name, agent) else L.settings.rea.addReaToAgent(agent)) },
-        text = {
-            // The dialog has more than fits on a screen: a scrollbar, a fade at the bottom and a "More options
-            // below" button make that visible, so the choices further down are not missed
-            Column {
-            Box(Modifier.weight(1f, fill = false).scrollIndicator(dialogScroll, AlertDialogDefaults.containerColor)) {
-            Column(
-                Modifier.bouncyVerticalScroll(dialogScroll).padding(end = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (!state.usable) {
-                    Text(L.settings.rea.reaIsNotInstalledYetSet, fontSize = 12.5.sp, color = Amber)
-                    if (onOpenRea != null) OutlinedButton(onClick = onOpenRea) { Text(L.settings.rea.openReaSetup) }
-                }
-                if (ai.antigem.data.preferences.AuthPreferences.currentRemoteMode) {
-                    Text(
-                        L.settings.rea.serverModeIsOnAgentsStart,
-                        fontSize = 12.5.sp, color = Amber
-                    )
-                }
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it.trim() }, singleLine = true,
-                    label = { Text(L.settings.rea.serverName) }, isError = nameError != null,
-                    supportingText = {
-                        Text(nameError ?: if (current != null) L.settings.rea.changesTheExistingReaServerName(name) else if (existing.isNotEmpty()) L.settings.rea.aNewReaServerTypeAn(existing.keys.joinToString()) else L.settings.rea.aNewReaServer)
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text(L.settings.rea.howTheAgentSeesReasTools, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                ModeCard(
-                    selected = mode == ReaManager.Mode.ON_DEMAND,
-                    title = L.settings.rea.onDemand,
-                    badge = L.common.recommended,
-                    cost = tk(onDemandTokens),
-                    text = L.settings.rea.theAgentGets4SmallTools
-                ) { mode = ReaManager.Mode.ON_DEMAND }
-                ModeCard(
-                    selected = mode == ReaManager.Mode.DIRECT,
-                    title = L.settings.rea.directly,
-                    badge = null,
-                    cost = tk(directTokens),
-                    text = L.settings.rea.everyAllowedToolIsANormal
-                ) { mode = ReaManager.Mode.DIRECT }
-
-                Text(L.settings.rea.toolsTheAgentMayUse, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { allTools = false }) {
-                    RadioButton(selected = !allTools, onClick = { allTools = false }); Text(L.settings.rea.chosenToolGroups, fontSize = 13.sp)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { allTools = true }) {
-                    RadioButton(selected = allTools, onClick = { allTools = true }); Text("All REA tools (${state.allToolNames.size})", fontSize = 13.sp)
-                }
-                if (!allTools) {
-                    if (state.groups.isEmpty()) {
-                        Hint(L.settings.rea.noToolGroupsYetDownloadThe)
-                    } else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            state.groups.forEach { g ->
-                                FilterChip(
-                                    selected = g.id in chosen,
-                                    onClick = { if (g.id in chosen) chosen.remove(g.id) else chosen.add(g.id) },
-                                    label = {
-                                        val cost = if (mode == ReaManager.Mode.DIRECT) state.tokensFor(listOf(g.id))?.let { " · ${formatTokens(it)}" }.orEmpty() else ""
-                                        Text("${g.name} · ${g.tools.size}$cost", fontSize = 12.sp)
-                                    }
-                                )
-                            }
-                        }
-                        Hint(
-                            if (mode == ReaManager.Mode.ON_DEMAND) L.settings.rea.onDemandAllowingMoreGroupsCosts
-                            else L.settings.rea.directlyEachGroupAddsItsSize
-                        )
-                        val missing = initialGroups.orEmpty().filter { id -> state.groups.none { it.id == id } }
-                        if (missing.isNotEmpty()) Text(L.settings.rea.removedGroupsStillNamedHereJointostring(missing.joinToString()), fontSize = 11.5.sp, color = Amber)
-                        if (onOpenGroups != null) TextButton(onClick = onOpenGroups, contentPadding = PaddingValues(0.dp)) { Text(L.settings.rea.editToolGroups, fontSize = 12.5.sp) }
-                    }
-                }
-
-                if (mode == ReaManager.Mode.ON_DEMAND) {
-                    Text(L.settings.rea.alsoOfferDirectlyOptional, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Hint(L.settings.rea.forGroupsTheAgentUsesAll)
-                    val offerable = state.groups.filter { allTools || it.id in chosen }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        offerable.forEach { g ->
-                            FilterChip(
-                                selected = g.id in direct,
-                                onClick = { if (g.id in direct) direct.remove(g.id) else direct.add(g.id) },
-                                label = {
-                                    val cost = state.tokensFor(listOf(g.id))?.let { " +${formatTokens(it)}" }.orEmpty()
-                                    Text("${g.name}$cost", fontSize = 12.sp)
-                                }
-                            )
-                        }
-                    }
-                }
-
-                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(L.settings.rea.valueOfContextPerRequest(tk(tokens).replaceFirstChar { it.uppercase() }), fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                        Text(
-                            if (mode == ReaManager.Mode.ON_DEMAND) (if (directCount > 0) L.settings.rea.countToolsUsableDirectcountOffered(usable, directCount) else L.settings.rea.countToolsUsableAllThroughThe(usable))
-                            else L.settings.rea.usableToolsEachOneAnMcp(usable),
-                            fontSize = 12.sp
-                        )
-                        if (mode == ReaManager.Mode.ON_DEMAND && directTokens != null) {
-                            Text(L.settings.rea.directlyTheSameToolsWouldCost(tk(directTokens)), fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                        }
-                        if (tokens != null && tokens > 40_000) Text(L.settings.rea.thatIsALotAgentsGet, fontSize = 11.5.sp, color = Amber)
-                    }
-                }
-                Row(verticalAlignment = Alignment.Top, modifier = Modifier.clickable { fullSchemas = !fullSchemas }.semantics { role = Role.Checkbox; toggleableState = ToggleableState(fullSchemas) }) {
-                    Checkbox(checked = fullSchemas, onCheckedChange = { fullSchemas = it }, modifier = Modifier.mergedIntoRow())
-                    Column(Modifier.padding(top = 12.dp)) {
-                        Text(L.settings.rea.fullOutputSchemas, fontSize = 13.sp)
-                        Text(
-                            L.settings.rea.describesTheShapeOfEveryRea(ReaManager.FULL_SCHEMA_FACTOR),
-                            fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-                Hint(L.settings.rea.changesApplyWhenTheServerRestarts)
-            }
-            }
-            if (dialogScroll.canScrollForward) {
-                TextButton(
-                    onClick = { scrollScope.launch { dialogScroll.animateScrollTo(dialogScroll.maxValue) } },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                ) {
-                    Icon(Icons.Outlined.KeyboardDoubleArrowDown, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                    Text(L.settings.rea.moreOptionsBelow, fontSize = 12.5.sp)
-                }
-            }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = nameError == null && (allTools || chosen.isNotEmpty()),
-                onClick = {
-                    onSave(
-                        name,
-                        ReaManager.serverEnv(
-                            if (allTools) emptyList() else chosen.toList(), fullSchemas, mode,
-                            directGroups = if (mode == ReaManager.Mode.ON_DEMAND) directIds else emptyList(),
-                            base = current.orEmpty()
-                        )
-                    )
-                }
-            ) { Text(L.common.save) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.cancel) } }
-    )
-}
-
-/** One choice of how the agent sees the tools: a selectable card with what it does and what it costs. */
-@Composable
-private fun ModeCard(selected: Boolean, title: String, badge: String?, cost: String, text: String, onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f),
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
-    ) {
-        Row(Modifier.padding(end = 10.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.Top) {
-            RadioButton(selected = selected, onClick = onClick)
-            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                    badge?.let { Pill(it, QuotaGreen) }
-                }
-                Text(L.settings.rea.costPerRequest(cost), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
-                Text(text, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
-            }
-        }
-    }
-}
-
-/**
- * Compose has no scrollbar of its own: draws a thin thumb on the right of a scrolling area and fades its bottom edge
- * into [background] while there is more below, so it is clear the content continues.
- */
-internal fun Modifier.scrollIndicator(state: ScrollState, background: Color): Modifier = drawWithContent {
-    drawContent()
-    val max = state.maxValue
-    if (max <= 0 || max == Int.MAX_VALUE) return@drawWithContent
-    if (state.canScrollForward) {
-        val fade = 36.dp.toPx()
-        drawRect(
-            brush = Brush.verticalGradient(listOf(background.copy(alpha = 0f), background), startY = size.height - fade, endY = size.height),
-            topLeft = Offset(0f, size.height - fade),
-            size = Size(size.width, fade)
-        )
-    }
-    val track = size.height - 8.dp.toPx()
-    val thumbH = (track * size.height / (size.height + max)).coerceAtLeast(24.dp.toPx())
-    val thumbY = 4.dp.toPx() + (track - thumbH) * state.value / max
-    val thumbW = 4.dp.toPx()
-    drawRoundRect(
-        color = Color.Gray.copy(alpha = 0.55f),
-        topLeft = Offset(size.width - thumbW, thumbY),
-        size = Size(thumbW, thumbH),
-        cornerRadius = CornerRadius(thumbW / 2)
-    )
 }
 
 @Composable
@@ -970,10 +675,10 @@ private fun InfoCard(
     pill: Pair<String, Color>? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+    SettingsCardRow {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 pill?.let { Pill(it.first, it.second) }
             }
             content()
@@ -988,11 +693,11 @@ private fun CopyLine(text: String, mono: Boolean = false) {
         Box(Modifier.weight(1f)) {
             if (mono) Mono(text) else Text(text, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
         }
-        IconButton(onClick = { SafeClipboard.copy(context, "Text", text) }) { Icon(Icons.Outlined.ContentCopy, L.common.copy, Modifier.size(18.dp)) }
+        IconButton(onClick = { SafeClipboard.copy(context, L.common.copy, text) }) { Icon(Icons.Outlined.ContentCopy, L.common.copy, Modifier.size(18.dp)) }
     }
 }
 
-internal fun formatTokens(tokens: Int): String = if (tokens >= 1000) "${(tokens + 500) / 1000}k" else "$tokens"
+internal fun formatTokens(tokens: Int): String = if (tokens >= 1000) L.settings.shell.thousands((tokens + 500) / 1000) else "$tokens"
 
 private fun openReaUrl(context: android.content.Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

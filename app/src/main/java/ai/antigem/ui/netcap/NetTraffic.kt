@@ -1,5 +1,7 @@
 package ai.antigem.ui.netcap
 
+import ai.antigem.ui.components.AppDropdownMenu
+import ai.antigem.ui.components.AppModalBottomSheet
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -155,7 +157,7 @@ private fun GroupMenu() {
                 L.netcap.ui.viewAs, tint = AppColors.onBackground
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(L.netcap.ui.viewAs, color = AppColors.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             listOf(GroupMode.LIST to L.netcap.ui.viewList, GroupMode.HOST to L.netcap.ui.viewHosts, GroupMode.APP to L.netcap.ui.viewApps).forEach { (m, label) ->
                 DropdownMenuItem(text = { Text(label) }, trailingIcon = { if (ui.group == m) Icon(Icons.Outlined.Check, null) },
@@ -525,7 +527,7 @@ internal fun RowActionsSheet(r: NetRow, onDismiss: () -> Unit) {
     var note by remember { mutableStateOf(false) }
     var save by remember { mutableStateOf(false) }
     var toApis by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(r.title(), color = AppColors.onBackground, fontFamily = Mono, fontSize = 12.5.sp, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
@@ -697,7 +699,7 @@ internal fun NoteDialog(r: NetRow, onDismiss: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilterHelpSheet(onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
             Text(L.netcap.ui.filterHelp, color = AppColors.onBackground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))

@@ -11,7 +11,7 @@ target=$(mktemp -d "$parent/antigem-wiederhergestellt.XXXXXXXX")
 export GIT_ALLOW_PROTOCOL=file
 app_branch=$(awk '$1 == "antigem" {print $2}' Commits.txt)
 case "$app_branch" in
-    standalone|standalone-dev|antigem-canary) ;;
+    main|main-dev|standalone|standalone-dev|antigem-canary) ;;
     *) printf 'Unbekannter App-Zweig in Commits.txt\n' >&2; exit 1 ;;
 esac
 git clone --quiet -b "$app_branch" ./antigem.bundle "$target/antigem"

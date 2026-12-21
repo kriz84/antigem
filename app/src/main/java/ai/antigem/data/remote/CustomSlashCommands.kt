@@ -154,10 +154,10 @@ object CustomSlashCommands {
 
     /** Adds [command], or replaces the one named [previousName]. Throws with a readable message if invalid. */
     fun save(command: CustomSlashCommand, previousName: String? = null) {
-        require(NAME.matches(command.name)) { "Use 1–48 letters, numbers, underscores or hyphens, starting with a letter or number" }
-        require(!command.name.equals("plu", ignoreCase = true)) { "/plu is reserved for custom AntiGem plugins" }
-        require(commands.none { it.name.equals(command.name, ignoreCase = true) && !it.name.equals(previousName, ignoreCase = true) }) { "/${command.name} already exists" }
-        require(command.expansion.isNotBlank() || command.pluginId.isNotBlank()) { "Write what the command expands to, or attach a plugin" }
+        require(NAME.matches(command.name)) { ai.antigem.i18n.L.settings.alpha.badCommand }
+        require(!command.name.equals("plu", ignoreCase = true)) { ai.antigem.i18n.L.settings.alpha.reserved }
+        require(commands.none { it.name.equals(command.name, ignoreCase = true) && !it.name.equals(previousName, ignoreCase = true) }) { ai.antigem.i18n.L.settings.alpha.exists(command.name) }
+        require(command.expansion.isNotBlank() || command.pluginId.isNotBlank()) { ai.antigem.i18n.L.settings.alpha.emptyCommand }
         val index = commands.indexOfFirst { it.name.equals(previousName, ignoreCase = true) }
         if (index >= 0) commands[index] = command else commands.add(command)
         persist()

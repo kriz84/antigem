@@ -36,6 +36,8 @@ private object DshReinstallPrompt {
  */
 @Composable
 fun DshReinstallDialog(backend: DshChatBackend) {
+    if (!ai.antigem.ui.navigation.LocalBranchActive.current) return
+    val window = ai.antigem.ui.navigation.LocalWindowNavigation.current
     val status by backend.status.collectAsState()
     val job by backend.cliJob.collectAsState()
     val st = status ?: return
@@ -63,7 +65,7 @@ fun DshReinstallDialog(backend: DshChatBackend) {
             TextButton(onClick = {
                 DshReinstallPrompt.dismissed = true
                 backend.startCliJob("update")
-                openDshSettings(DshSettingsPage.SERVER)
+                window.dsh(DshSettingsPage.SERVER)
             }) { Text(L.dsh.reinstallDialog.reinstallNow) }
         },
         dismissButton = {

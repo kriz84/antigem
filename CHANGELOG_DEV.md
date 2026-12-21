@@ -1,9 +1,18 @@
 # AntiGem Dev
 
-Changes on `standalone` and `standalone-dev`, including the former Canary branch, grouped by upstream version.
+Changes on `main` and `main-dev`, including the earlier standalone and Canary branches, grouped by upstream version.
 See [CHANGELOG.md](CHANGELOG.md) for upstream changes.
 
 Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to regenerate this file.
+
+## 3.0.0-beta.1
+
+- Merge the original V3 main through 7c4e4b75 and our standalone-dev through d35e23be. Retain the V2 branches as recovery points and start main-dev from the integrated main.
+- Keep the V3 settings navigation and add Droidspaces to Where agents run. Manage local Ubuntu installations and guest workspaces from the terminal with separate session destinations, saved mounts, backups and quick commands.
+- Keep Linux packages and Android SDK, NDK, CMake and JDK version selection in Packages and tools. Retain the V3 runtime checks, setup file status, installation logs and test builds. Continue using the paired X11 installer in fork builds.
+- Route V3 project search, replacement and file sharing through the selected IDE workspace. Keep guest Git, editor navigation and build diagnostics alongside Device Link and the upstream bridge. Test guest replacement, retry, stale previews and project isolation through a private bridge session.
+- Use the V3 shared translation module and version selection. Refresh English and German language assets. Keep the fork package and bundled Termux helper aligned, including for manual Gitea builds.
+- Allow main and main-dev in the manual Gitea workflow and development backup and restore scripts. Install Android SDK 37.2 in CI and reserve the upstream alpha package ID.
 
 ## 2.0.9
 

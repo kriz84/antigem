@@ -44,7 +44,7 @@ data class ProviderChip(val key: String, val label: String, val count: Int, val 
 @Composable
 fun ProviderFilterRow(chips: List<ProviderChip>, selected: String, accent: Color, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     val listState = rememberLazyListState()
-    // a remembered provider far to the right is brought into view when the sheet opens (one chip before it stays visible)
+    // a remembered provider far to the right is brought into view when the menu opens (one chip before it stays visible)
     LaunchedEffect(Unit) {
         val i = chips.indexOfFirst { it.key == selected }
         if (i > 1) listState.scrollToItem(i - 1)
@@ -58,8 +58,8 @@ fun ProviderFilterRow(chips: List<ProviderChip>, selected: String, accent: Color
             val on = chip.key == selected
             Surface(
                 shape = RoundedCornerShape(50),
-                color = if (on) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, if (on) accent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)),
+                color = if (on) accent.copy(alpha = .14f) else MaterialTheme.colorScheme.onSurface.copy(alpha = .045f),
+                border = BorderStroke(.5.dp, if (on) accent.copy(alpha = .48f) else MaterialTheme.colorScheme.onSurface.copy(alpha = .09f)),
                 // TalkBack: "<provider>, 3 models, Tab, Selected"
                 modifier = Modifier.clip(RoundedCornerShape(50)).selectable(selected = on, role = Role.Tab) { onSelect(chip.key) }
             ) {

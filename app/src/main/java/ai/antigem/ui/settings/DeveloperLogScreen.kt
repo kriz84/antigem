@@ -2,11 +2,16 @@ package ai.antigem.ui.settings
 
 import ai.antigem.data.debug.Troubleshoot
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.components.*
+import ai.antigem.ui.settings.connections.*
+import ai.antigem.ui.settings.search.searchableSetting
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.saveable.rememberSaveable
 import ai.antigem.theme.AppColors
 import ai.antigem.theme.ClaudeTerracotta
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,11 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,7 +32,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +72,7 @@ private fun levelRank(c: Char): Int = when (c) {
  * share (with keys, e-mail and public IP addresses hidden).
  */
 @Composable
-internal fun DeveloperLogScreen(cardBg: Color, cardBorder: BorderStroke) {
+internal fun DeveloperLogScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // not snapshot state: [version] says when they changed
@@ -80,37 +80,47 @@ internal fun DeveloperLogScreen(cardBg: Color, cardBorder: BorderStroke) {
     val incoming = remember { ArrayList<LogLine>() }
     var version by remember { mutableIntStateOf(0) }
     var paused by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf("") }
-    var minLevel by remember { mutableStateOf('V') }
+    var filter by rememberSaveable { mutableStateOf("") }
+    var minLevel by rememberSaveable { mutableStateOf('V') }
     var error by remember { mutableStateOf<String?>(null) }
-    val process = remember { arrayOfNulls<Process>(1) }
-    // the page is closing: the reader's stream ends on purpose, not an error
-    val closing = remember { booleanArrayOf(false) }
-
-    // the reader: the last 500 lines, then every new one
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val p = ProcessBuilder("logcat", "-v", "threadtime", "-T", "500", "--pid", android.os.Process.myPid().toString())
-                    .redirectErrorStream(true).start()
-                process[0] = p
-                p.inputStream.bufferedReader().useLines { seq ->
-                    for (raw in seq) {
-                        val level = LEVEL_RE.find(raw)?.groupValues?.get(1)?.firstOrNull() ?: 'I'
-                        synchronized(incoming) {
-                            incoming.add(LogLine(raw, level))
-                            if (incoming.size > MAX_LINES) incoming.subList(0, incoming.size - MAX_LINES).clear()
+    var follow by remember { mutableStateOf(true) }
+    val foreground = setupForeground()
+    if (foreground) {
+        // A reader owns its process even if the page closes while logcat is starting.
+        val process = remember { java.util.concurrent.atomic.AtomicReference<Process?>() }
+        val closed = remember { java.util.concurrent.atomic.AtomicBoolean() }
+        DisposableEffect(Unit) {
+            onDispose {
+                closed.set(true)
+                process.getAndSet(null)?.destroy()
+            }
+        }
+        LaunchedEffect(Unit) {
+            error = null
+            val tail = if (lines.isEmpty()) "500" else "1"
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val reader = ProcessBuilder("logcat", "-v", "threadtime", "-T", tail,
+                        "--pid", android.os.Process.myPid().toString()).redirectErrorStream(true).start()
+                    process.set(reader)
+                    if (closed.get()) reader.destroy()
+                    reader.inputStream.bufferedReader().useLines { seq ->
+                        for (raw in seq) {
+                            if (closed.get()) break
+                            val level = LEVEL_RE.find(raw)?.groupValues?.get(1)?.firstOrNull() ?: 'I'
+                            synchronized(incoming) {
+                                incoming.add(LogLine(raw, level))
+                                if (incoming.size > MAX_LINES) incoming.subList(0, incoming.size - MAX_LINES).clear()
+                            }
                         }
                     }
-                }
-            }.onFailure { if (!closing[0]) error = it.message ?: it.toString() }
+                }.onFailure { if (!closed.get()) error = it.message ?: it.toString() }
+            }
         }
     }
-    // the page closed: the reader's logcat ends (and with it the loop above)
-    DisposableEffect(Unit) { onDispose { closing[0] = true; process[0]?.destroy() } }
     // new lines onto the screen a few times a second (held while paused)
-    LaunchedEffect(paused) {
-        while (!paused) {
+    if (foreground) LaunchedEffect(paused, follow) {
+        while (!paused && follow) {
             val batch = synchronized(incoming) { if (incoming.isEmpty()) null else ArrayList(incoming).also { incoming.clear() } }
             if (batch != null) {
                 lines.addAll(batch)
@@ -127,51 +137,57 @@ internal fun DeveloperLogScreen(cardBg: Color, cardBorder: BorderStroke) {
         lines.filter { levelRank(it.level) >= min && (q.isEmpty() || it.text.contains(q, ignoreCase = true)) }
     }
     val listState = rememberLazyListState()
-    // follows the end while it is there (scrolled up: stays put)
-    val atEnd by remember { derivedStateOf { !listState.canScrollForward } }
-    LaunchedEffect(shown) { if (atEnd && shown.isNotEmpty()) listState.scrollToItem(shown.lastIndex) }
-
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-            value = filter,
-            onValueChange = { filter = it },
-            label = { Text(L.settings.developer.logs.filter) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            LEVELS.forEach { lv ->
-                FilterChip(selected = minLevel == lv, onClick = { minLevel = lv }, label = { Text(lv.toString(), fontFamily = FontFamily.Monospace) })
-            }
-            TextButton(onClick = { paused = !paused }) { Text(if (paused) L.settings.developer.logs.resume else L.common.pause) }
-            TextButton(onClick = { lines.clear(); version++ }) { Text(L.common.clear) }
-            TextButton(onClick = { scope.launch { shareLog(context, shown.joinToString("\n") { it.text }) } }) { Text(L.common.share) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }.collect { (moving, below) ->
+            if (moving) follow = !below
         }
-        Text(
-            "${L.settings.developer.logs.lines(shown.size)} · ${L.settings.developer.logs.shareNote}",
-            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-        )
-        Card(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = cardBg),
-            border = cardBorder
-        ) {
-            when {
-                error != null -> Message(L.settings.developer.logs.failed(error))
-                shown.isEmpty() -> Message(if (lines.isEmpty()) L.settings.developer.logs.empty else L.settings.developer.logs.noMatch)
-                else -> SelectionContainer {
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        items(shown) { line ->
-                            Text(
-                                line.text,
-                                fontSize = 10.5.sp,
-                                lineHeight = 14.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = levelColor(line.level),
-                                modifier = Modifier.padding(vertical = 1.dp)
-                            )
+    }
+    LaunchedEffect(shown, follow) {
+        if (follow && !listState.isScrollInProgress && shown.isNotEmpty()) listState.scrollToItem(shown.lastIndex)
+    }
+    ConnectionColumn {
+        SettingsCardRow {
+            OutlinedTextField(filter, { filter = it }, label = { Text(L.settings.developer.logs.filter) }, singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(16.dp).searchableSetting(SettingsSection.DEV_LOGS, L.settings.developer.logs.filter))
+            ai.antigem.ui.settings.search.SearchableSetting(SettingsSection.DEV_LOGS, L.settings.systemPages.severity) {
+                SettingsChoice(L.settings.systemPages.severity, minLevel, LEVELS.map { it to it.toString() }) { minLevel = it }
+            }
+            SettingsRule()
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+                TextButton(onClick = { paused = !paused }, modifier = Modifier.searchableSetting(SettingsSection.DEV_LOGS,
+                    L.common.pause, keywords = "resume logcat")) { Text(if (paused) L.settings.developer.logs.resume else L.common.pause) }
+                TextButton(onClick = {
+                    synchronized(incoming) { incoming.clear() }
+                    lines.clear()
+                    version++
+                    follow = true
+                }, modifier = Modifier.searchableSetting(SettingsSection.DEV_LOGS, L.common.clear)) { Text(L.common.clear) }
+                TextButton(enabled = shown.isNotEmpty(), onClick = {
+                    scope.launch {
+                        runCatching { shareLog(context, shown.joinToString("\n") { it.text }) }.onFailure {
+                            android.widget.Toast.makeText(context, it.message, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }, modifier = Modifier.searchableSetting(SettingsSection.DEV_LOGS, L.common.share,
+                    hint = L.settings.developer.logs.shareNote)) { Text(L.common.share) }
+            }
+            Text(L.settings.developer.logs.shareNote + " " + L.settings.systemPages.logWarning,
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+        }
+        ConnectionCard {
+            Text(L.settings.developer.logs.lines(shown.size))
+            TextButton(onClick = { follow = true; scope.launch { if (shown.isNotEmpty()) listState.scrollToItem(shown.lastIndex) } },
+                modifier = Modifier.searchableSetting(SettingsSection.DEV_LOGS, L.settings.setup.latest)) { Text(L.settings.setup.latest) }
+            Box(Modifier.fillMaxWidth().height(360.dp)) {
+                when {
+                    error != null -> Message(L.settings.developer.logs.failed(error))
+                    shown.isEmpty() -> Message(if (lines.isEmpty()) L.settings.developer.logs.empty else L.settings.developer.logs.noMatch)
+                    else -> SelectionContainer {
+                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                            items(shown) { line ->
+                                Text(line.text, fontSize = 12.sp, lineHeight = 16.sp,
+                                    fontFamily = FontFamily.Monospace, color = levelColor(line.level))
+                            }
                         }
                     }
                 }

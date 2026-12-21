@@ -224,7 +224,7 @@ object BridgeInfo {
         return compareVersions(bridge, appVersion)
     }
 
-    /** Compares versions like "2.0.4" and "2.0.4-beta.2" number by number; a beta comes before its release. */
+    /** Compare the base version, then the stage (alpha < beta < rc < final), then the stage number. */
     fun compareVersions(a: String, b: String): Int {
         fun numbers(v: String) = v.split('.').map { part -> part.filter(Char::isDigit).toIntOrNull() ?: 0 }
         fun compare(x: List<Int>, y: List<Int>): Int {
@@ -239,9 +239,13 @@ object BridgeInfo {
         compare(numbers(aMain), numbers(bMain)).let { if (it != 0) return it }
         return when {
             aPre == bPre -> 0
-            aPre.isEmpty() -> 1 // a is the release, b a beta of it
+            aPre.isEmpty() -> 1
             bPre.isEmpty() -> -1
-            else -> compare(numbers(aPre), numbers(bPre))
+            else -> {
+                // Alphabetical order covers alpha, beta and rc, and gives other stages a consistent order.
+                val stage = aPre.takeWhile { it.isLetter() }.compareTo(bPre.takeWhile { it.isLetter() }, ignoreCase = true)
+                if (stage != 0) stage.compareTo(0) else compare(numbers(aPre), numbers(bPre))
+            }
         }
     }
 

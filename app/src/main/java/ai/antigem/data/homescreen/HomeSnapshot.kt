@@ -180,7 +180,7 @@ object HomeSnapshot {
         // the theme changed: the widgets take the new colors
         scope.launch {
             combine(
-                snapshotFlow { Triple(ai.antigem.theme.ThemeManager.lightId, ai.antigem.theme.ThemeManager.darkId, ai.antigem.theme.ThemeManager.customThemes) },
+                snapshotFlow { ai.antigem.theme.ThemeManager.all() },
                 vm.themeMode
             ) { a, b -> a to b }
                 .distinctUntilChanged()

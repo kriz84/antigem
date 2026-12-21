@@ -1,6 +1,8 @@
 # AntiGem und Termux IDE Wine – Stand für die weitere Entwicklung
 
-Stand 18.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `standalone-dev`, Freigabe auf `standalone`. Die bisherige Canary-Arbeit einschließlich der [Gast-IDE](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden) ist in beiden App-Zweigen enthalten. Die Nachbarprojekte behalten ihre eigenen Entwicklungszweige.
+Stand 21.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `main-dev`, Freigabe auf `main`. Die bisherige Canary-Arbeit einschließlich der [Gast-IDE](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden) ist in beiden App-Zweigen enthalten. Die Nachbarprojekte behalten ihre eigenen Entwicklungszweige.
+
+- [Umstieg auf V3 und neue Branches](antigem-v3-migration.md)
 
 - [Canary auf 2.0.9 Final und die v3-Alpha](antigem-2.0.9-und-v3.md) mit Branch-Vergleich, Hinweisen zur gemeinsamen Ubuntu-Installation und Kandidaten für spätere Übernahmen.
 - [Arbeitsstand sichern](antigem-sichern.md) und die Entwicklung nach einer Unterbrechung fortsetzen.

@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -64,7 +65,7 @@ internal object FeedWindow {
     /** The window of chat [convKey], starting where it was left (or where its kept tail starts, see [startAt]). */
     fun stateFor(convKey: String): FeedWindowState {
         val last = saved[convKey]
-        return FeedWindowState(convKey, chosen = last != null, topId = last as? String)
+        return FeedWindowState(convKey, chosen = last != null, topId = last as? String, save = ::remember)
     }
 
     internal fun remember(convKey: String, topId: String?) {
@@ -116,7 +117,12 @@ internal object FeedWindow {
 
 /** One chat's row window (see [FeedWindow]); made per chat by the screen. */
 @Stable
-internal class FeedWindowState(val convKey: String, private var chosen: Boolean, topId: String?) {
+internal class FeedWindowState(
+    val convKey: String,
+    private var chosen: Boolean = false,
+    topId: String? = null,
+    private val save: (String, String?) -> Unit = { _, _ -> },
+) {
     /** Rows start at this message; null = the whole chat. */
     var topId: String? = topId
         private set
@@ -136,12 +142,12 @@ internal class FeedWindowState(val convKey: String, private var chosen: Boolean,
         @Suppress("UNUSED_EXPRESSION") version
         if (messages.isEmpty()) return topId
         val top = topId
-        if (!chosen || (top != null && messages.none { it.id == top })) {
+        if (!chosen || (top != null && messages.indexOfLast { it.id == top } < 0)) {
             // first rows of this chat, or the message they started at is gone (rewind, compaction, a reload): the newest part
             chosen = true
             val start = FeedWindow.startIndex(messages, messages.size, FeedWindow.START_MESSAGES)
             topId = if (start == 0) null else messages[start].id
-            FeedWindow.remember(convKey, topId)
+            save(convKey, topId)
         }
         return topId
     }
@@ -160,6 +166,14 @@ internal class FeedWindowState(val convKey: String, private var chosen: Boolean,
     /** The agent was not asked for older messages: the chat holds too much already ([FeedWindow.tooMuchLoaded]). */
     var olderStopped by mutableStateOf(false)
 
+    fun requestOlder(messages: List<ChatMessage>, state: LazyListState, request: () -> Unit) {
+        olderStopped = FeedWindow.tooMuchLoaded(messages)
+        if (!olderStopped) {
+            keepInPlace(state)
+            request()
+        }
+    }
+
     /** Moves the start [FeedWindow.MORE_MESSAGES] messages up (the list came near its top). */
     fun loadEarlier(messages: List<ChatMessage>, listState: LazyListState) {
         val top = topId ?: return
@@ -168,7 +182,7 @@ internal class FeedWindowState(val convKey: String, private var chosen: Boolean,
         val start = if (index == 0) 0 else FeedWindow.startIndex(messages, index, FeedWindow.MORE_MESSAGES)
         keepInPlace(listState)
         topId = if (start == 0) null else messages[start].id
-        FeedWindow.remember(convKey, topId)
+        save(convKey, topId)
         version++
     }
 
@@ -182,7 +196,7 @@ internal class FeedWindowState(val convKey: String, private var chosen: Boolean,
         // the rows on screen now, wherever the list is near its top (an older page can put hundreds of rows above them,
         // and the list itself keeps its place by key only within about a hundred rows); messages' rows only: never the
         // loader, never a divider (a day's divider moves up with older rows of the same day)
-        val under = visible.filter { it.key != ChatFeedItem.OlderLoader.key && (it.key as? String)?.startsWith("divider_") != true }
+        val under = visible.filter { it.key != OLDER_LOADER_KEY && it.key != BOTTOM_ANCHOR_KEY && (it.key as? String)?.startsWith("divider_") != true }
             .take(FeedWindow.ANCHOR_ROWS)
         if (under.isNotEmpty()) anchor = Anchor(under.map { it.key to it.offset }, under.first().index)
     }
@@ -201,7 +215,7 @@ internal class FeedWindowState(val convKey: String, private var chosen: Boolean,
         topId = messages[start].id
         anchor = null
         olderStopped = false
-        FeedWindow.remember(convKey, topId)
+        save(convKey, topId)
         version++
         return true
     }
@@ -212,13 +226,13 @@ internal class FeedWindowState(val convKey: String, private var chosen: Boolean,
     }
 
     /** Index and scroll offset that put the row under the loader back where it was, once the new rows exist. */
-    fun anchorFor(rows: List<ChatFeedItem>): Pair<Int, Int>? {
+    fun anchorFor(rows: List<FeedRow>): Pair<Int, Int>? {
         val a = anchor ?: return null
         val firstKey = a.rows.first().first
         val firstIndex = rows.indexOfFirst { it.key == firstKey }
         if (firstIndex == a.firstIndex) {
             // the older rows were not built yet (they come with a later list)
-            if (rows.firstOrNull() === ChatFeedItem.OlderLoader) return null
+            if (rows.firstOrNull()?.key == OLDER_LOADER_KEY) return null
             // nothing came above them (nothing older was left): nothing to put back
             anchor = null
             return null
@@ -237,12 +251,9 @@ internal class FeedWindowState(val convKey: String, private var chosen: Boolean,
     }
 }
 
-/**
- * The loader row at the top of a chat whose older messages have no rows yet (seen only on a fast fling to the top).
- * [stopped]: no more are loaded, the chat holds too much already (it says so instead).
- */
+/** Same boundary key for loading, a failed read, and the memory limit. */
 @Composable
-internal fun FeedOlderLoaderRow(stopped: Boolean = false) {
+internal fun FeedOlderLoaderRow(stopped: Boolean = false, onRetry: (() -> Unit)? = null) {
     if (stopped) {
         Text(
             L.chat.feedWindow.tooMuchLoaded,
@@ -251,6 +262,12 @@ internal fun FeedOlderLoaderRow(stopped: Boolean = false) {
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
         )
+        return
+    }
+    if (onRetry != null) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            TextButton(onClick = onRetry) { Text(L.common.retry) }
+        }
         return
     }
     Row(

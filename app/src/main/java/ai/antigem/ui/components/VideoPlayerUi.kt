@@ -204,7 +204,7 @@ fun ChatVideoPlayer(source: String, caption: String, modifier: Modifier = Modifi
     val title = caption.ifBlank { c.name }
     val inFullscreen = FullscreenVideo.current?.controller === c
 
-    Column(modifier = modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = modifier.fillMaxWidth().blockMargin(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
                 .heightIn(max = 420.dp)
@@ -240,8 +240,8 @@ fun ChatVideoPlayer(source: String, caption: String, modifier: Modifier = Modifi
             Text(
                 text = caption,
                 fontSize = 11.5.sp,
-                fontStyle = FontStyle.Italic,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                fontStyle = if (messageInk() == null) FontStyle.Italic else FontStyle.Normal,
+                color = messageInk()?.secondary ?: MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 textAlign = TextAlign.Center
             )
         }
@@ -280,7 +280,7 @@ private fun VideoSurface(c: VideoPlayerController, slot: VideoSlot, modifier: Mo
             }
         },
         update = { it.keepScreenOn = c.isPlaying },
-        modifier = modifier
+        modifier = modifier.nativeChatContent()
     )
 }
 
@@ -452,7 +452,7 @@ private fun VideoOverlay(
                 val menu: @Composable () -> Unit = {
                     Box {
                         ControlIcon(Icons.Filled.MoreVert, L.common.more) { menuOpen = true; poke() }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
                                 text = { Text(L.components.videoPlayerUi.playbackSpeedSpeedlabel(speedLabel(c.speed))) },
                                 leadingIcon = { Icon(Icons.Filled.Speed, null) },
@@ -484,7 +484,7 @@ private fun VideoOverlay(
                                 onClick = { menuOpen = false; c.openElsewhere() }
                             )
                         }
-                        DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
+                        AppDropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
                             PLAYBACK_SPEEDS.forEach { s ->
                                 DropdownMenuItem(
                                     text = { Text(speedLabel(s), fontWeight = if (s == c.speed) FontWeight.Bold else FontWeight.Normal) },

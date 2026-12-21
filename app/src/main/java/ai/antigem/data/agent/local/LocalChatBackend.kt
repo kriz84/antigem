@@ -3,6 +3,8 @@ package ai.antigem.data.agent.local
 import android.app.Application
 import android.util.Log
 import ai.antigem.data.agent.queue.QueueDelivery
+import ai.antigem.data.agent.queue.PendingMessage
+import ai.antigem.data.agent.queue.QueueTurn
 import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.localllm.LocalLlmBridgeClient
@@ -70,6 +72,8 @@ class LocalChatBackend(
     override val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
     private val _isStreaming = MutableStateFlow(false)
     override val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
+    private val _queueTurn = MutableStateFlow<QueueTurn?>(null)
+    override val queueTurn: StateFlow<QueueTurn?> = _queueTurn.asStateFlow()
     private val _isLoadingConversation = MutableStateFlow(false)
     override val isLoadingConversation: StateFlow<Boolean> = _isLoadingConversation.asStateFlow()
     private val _conversationError = MutableStateFlow<String?>(null)
@@ -185,13 +189,13 @@ class LocalChatBackend(
 
     // ------------------------------------------------------------------ chats
 
-    override fun startNewChat() {
-        val id = NEW_PREFIX + UUID.randomUUID()
+    override fun startNewChat(draft: Conversation?) {
+        val id = draft?.id ?: NEW_PREFIX + UUID.randomUUID()
         chat = null
         openId = id
-        _selectedModelId.value = prefs.model.value.takeIf { p -> _availableModels.value.any { it.id == p } }
+        _selectedModelId.value = draft?.modelId?.takeIf { it.isNotBlank() } ?: prefs.model.value.takeIf { p -> _availableModels.value.any { it.id == p } }
             ?: _availableModels.value.firstOrNull()?.id ?: _selectedModelId.value
-        store.currentConversation.value = Conversation(id = id, title = "New Chat", modelId = _selectedModelId.value, sessionId = id, agent = AgentKind.LOCAL)
+        store.currentConversation.value = draft ?: Conversation(id = id, title = "New Chat", modelId = _selectedModelId.value, sessionId = id, agent = AgentKind.LOCAL)
         syncStreaming()
         _isLoadingConversation.value = false
         _messages.value = emptyList()
@@ -385,6 +389,22 @@ class LocalChatBackend(
         onRestored(text)
     }
 
+    override suspend fun interruptForQueue(turn: QueueTurn, message: PendingMessage): Boolean {
+        if (openId != turn.chat || store.currentConversation.value?.id != turn.chat ||
+            _queueTurn.value != turn || streamingId != turn.chat) return false
+        if (message.attachments.any { !it.isImage } ||
+            (message.attachments.isNotEmpty() && selectedModel()?.images != true)) return false
+        val job = turnJob ?: return false
+        // Cancellation during image preparation or model loading can precede the native call.
+        // Keep this tied to the same job so a later generation can never be cancelled here.
+        while (job.isActive && _queueTurn.value == turn && openId == turn.chat) {
+            LocalLlmEngine.cancel()
+            kotlinx.coroutines.withTimeoutOrNull(250) { job.join() }
+        }
+        job.join()
+        return openId == turn.chat && streamingId == null
+    }
+
     override fun stopStreaming() {
         LocalLlmEngine.cancel()
     }
@@ -410,6 +430,7 @@ class LocalChatBackend(
     }
 
     private fun runTurn(start0: LocalChat, images: List<ai.antigem.domain.model.ChatAttachment> = emptyList(), delivery: QueueDelivery? = null) {
+        val previousChat = chat
         var start = start0
         chat = start
         openId = start.id
@@ -419,6 +440,7 @@ class LocalChatBackend(
         streamingId = start.id
         syncStreaming()
         live = ChatMessage(id = UUID.randomUUID().toString(), conversationId = start.id, role = MessageRole.ASSISTANT, content = "", isStreaming = true)
+        _queueTurn.value = QueueTurn(start.id, requireNotNull(live).id)
         emit()
         turnJob = backendScope.launch(Dispatchers.IO) {
             turnLock.withLock {
@@ -426,6 +448,10 @@ class LocalChatBackend(
                     if (images.isNotEmpty()) {
                         // the images go with the user message: copies the chat keeps (shown again, sent again after a rebuild)
                         val paths = images.mapNotNull { a -> imageBytes(a)?.let { chats.saveImage(it) } }
+                        if (delivery != null && paths.size != images.size) {
+                            if (openId == start.id) chat = previousChat
+                            throw java.io.IOException(L.queue.storageError)
+                        }
                         val last = start.messages.last()
                         start = start.copy(messages = start.messages.dropLast(1) + last.copy(images = paths))
                         chat = start
@@ -441,6 +467,7 @@ class LocalChatBackend(
                     store.onTurnEnded(kind, start.id, true, false)
                 } finally {
                     live = null
+                    _queueTurn.value = null
                     streamingId = null
                     syncStreaming()
                     _notice.value = null

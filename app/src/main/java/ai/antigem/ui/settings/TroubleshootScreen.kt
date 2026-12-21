@@ -80,6 +80,7 @@ import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.theme.AppColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -90,7 +91,7 @@ import java.util.Locale
  * page is closed.
  */
 @Composable
-internal fun TroubleshootScreen(cardBg: Color, cardBorder: BorderStroke, onNavigate: (SettingsSection) -> Unit) {
+internal fun TroubleshootScreen(onNavigate: (SettingsSection) -> Unit) {
     val T = L.settings.troubleshoot
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -101,28 +102,30 @@ internal fun TroubleshootScreen(cardBg: Color, cardBorder: BorderStroke, onNavig
     var pending by remember { mutableStateOf<Troubleshoot.Finding?>(null) }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
 
-    LaunchedEffect(runKey) {
+    var canceled by remember { mutableStateOf(false) }
+    var waiting by remember { mutableStateOf(false) }
+    var lastRun by remember { mutableIntStateOf(-1) }
+    if (setupForeground() && !canceled && lastRun != runKey) LaunchedEffect(runKey) {
         running = true
+        if (waiting) {
+            step = T.waitingForServer
+            delay(9_000)
+            waiting = false
+        }
         step = ""
-        val r = runCatching { Troubleshoot.run(context) { step = it } }.getOrNull()
+        val owner = this
+        val r = runCatching { Troubleshoot.run(context) { if (owner.isActive) step = it } }.getOrNull()
+        if (!isActive) return@LaunchedEffect
+        result = r
         if (r != null) {
-            result = r
             // areas with a problem open by themselves
-            r.sections.forEachIndexed { i, s ->
-                val key = "s$i:${s.title}"
+            r.sections.forEach { s ->
+                val key = "section:${s.kind}:${s.title}"
                 if (key !in expanded) expanded[key] = s.level == Level.BAD || s.level == Level.WARN
             }
         }
         running = false
-    }
-
-    fun rerunLater(ms: Long) {
-        scope.launch {
-            running = true
-            step = T.waitingForServer
-            delay(ms)
-            runKey++
-        }
+        lastRun = runKey
     }
 
     pending?.let { finding ->
@@ -143,21 +146,27 @@ internal fun TroubleshootScreen(cardBg: Color, cardBorder: BorderStroke, onNavig
                         LocalServerManager.restartServer(context.applicationContext)
                         Toast.makeText(context, T.restarting, Toast.LENGTH_SHORT).show()
                     }
-                    rerunLater(9_000)
+                    canceled = false
+                    waiting = true
+                    runKey++
                 }) { Text(if (stop) T.stopAndRestart else T.restartServer) }
             },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(L.common.cancel) } }
         )
     }
 
-    LazyColumn(
+    ai.antigem.ui.settings.search.SearchList(
+        keyFor = { if (it.row == "settings.troubleshoot.logs") "logs-title" else "header" },
+        complete = !running,
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "header") {
-            HeaderCard(result, running, step, cardBg, cardBorder,
-                onRun = { runKey++ },
+            HeaderCard(result, running, step,
+                onRun = { canceled = false; runKey++ },
+                onCancel = { canceled = true; running = false; waiting = false },
+                canceled = canceled,
                 onShare = { r -> runCatching { Troubleshoot.share(context, r) }.onFailure {
                     Toast.makeText(context, it.message ?: it.javaClass.simpleName, Toast.LENGTH_LONG).show()
                 } })
@@ -165,7 +174,7 @@ internal fun TroubleshootScreen(cardBg: Color, cardBorder: BorderStroke, onNavig
         val r = result
         if (r != null) {
             item(key = "findings") {
-                FindingsCard(r.findings, cardBg, cardBorder) { f ->
+                FindingsCard(r.findings.sortedBy { it.action == null }) { f ->
                     when (f.action) {
                         Troubleshoot.Action.RESTART_SERVER, Troubleshoot.Action.STOP_AGY_PROCESSES -> pending = f
                         Troubleshoot.Action.OPEN_SERVERS -> onNavigate(SettingsSection.SERVERS)
@@ -175,9 +184,12 @@ internal fun TroubleshootScreen(cardBg: Color, cardBorder: BorderStroke, onNavig
                     }
                 }
             }
-            itemsIndexed(r.sections, key = { i, s -> "s$i:${s.title}" }) { i, s ->
-                val key = "s$i:${s.title}"
-                SectionCard(s, expanded[key] == true, cardBg, cardBorder) { expanded[key] = expanded[key] != true }
+            val order = listOf(Troubleshoot.Kind.SETUP, Troubleshoot.Kind.INTERNET, Troubleshoot.Kind.NETWORK,
+                Troubleshoot.Kind.BRIDGE, Troubleshoot.Kind.PROCESSES)
+            itemsIndexed(r.sections.sortedBy { order.indexOf(it.kind).takeIf { index -> index >= 0 } ?: order.size },
+                key = { _, s -> "section:${s.kind}:${s.title}" }) { _, s ->
+                val key = "section:${s.kind}:${s.title}"
+                SectionCard(s, expanded[key] == true) { expanded[key] = expanded[key] != true }
             }
             item(key = "logs-title") {
                 Text(T.logs, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -188,7 +200,7 @@ internal fun TroubleshootScreen(cardBg: Color, cardBorder: BorderStroke, onNavig
             val logs = r.logs.ifEmpty { listOf(Troubleshoot.Log("runner", T.logServerRunner, emptyList())) }
             itemsIndexed(logs, key = { _, l -> "log:${l.id}" }) { _, log ->
                 val key = "log:${log.id}"
-                LogCard(log, expanded[key] == true, cardBg, cardBorder) { expanded[key] = expanded[key] != true }
+                LogCard(log, expanded[key] == true) { expanded[key] = expanded[key] != true }
             }
         }
     }
@@ -223,9 +235,8 @@ private fun kindIcon(kind: Troubleshoot.Kind): ImageVector = when (kind) {
 }
 
 @Composable
-private fun TsCard(cardBg: Color, cardBorder: BorderStroke, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Box(Modifier.fillMaxWidth().clip(shape).background(cardBg).border(cardBorder, shape)) { content() }
+private fun TsCard(content: @Composable () -> Unit) {
+    ai.antigem.ui.settings.components.SettingsCardRow { content() }
 }
 
 @Composable
@@ -233,9 +244,9 @@ private fun HeaderCard(
     result: Troubleshoot.Result?,
     running: Boolean,
     step: String,
-    cardBg: Color,
-    cardBorder: BorderStroke,
     onRun: () -> Unit,
+    onCancel: () -> Unit,
+    canceled: Boolean,
     onShare: (Troubleshoot.Result) -> Unit
 ) {
     val T = L.settings.troubleshoot
@@ -247,11 +258,11 @@ private fun HeaderCard(
         warn > 0 -> Level.WARN
         else -> Level.OK
     }
-    TsCard(cardBg, cardBorder) {
+    TsCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(levelColor(worst).copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                    if (running) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp, color = AppColors.info)
+                Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                    if (running) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp, color = MaterialTheme.colorScheme.primary)
                     else Icon(levelIcon(worst ?: Level.INFO), null, tint = levelColor(worst), modifier = Modifier.size(24.dp))
                 }
                 Spacer(Modifier.width(12.dp))
@@ -259,6 +270,8 @@ private fun HeaderCard(
                     Text(
                         when {
                             running -> T.checking
+                            canceled -> L.settings.systemPages.stopped
+                            result == null -> L.settings.systemPages.checkFailed
                             worst == Level.OK -> T.noProblems
                             else -> T.summary(bad.toString(), warn.toString())
                         },
@@ -280,12 +293,14 @@ private fun HeaderCard(
                 ) {
                     Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(T.runAgain, fontSize = 13.sp)
                 }
+                if (running) TextButton(onClick = onCancel,
+                    modifier = Modifier.searchableSetting(SettingsSection.TROUBLESHOOT, L.common.cancel)) { Text(L.common.cancel) }
                 // Share only (no copy): the clipboard cuts long text without telling anyone; the file keeps all of it
                 Button(onClick = { result?.let(onShare) }, enabled = result != null && !running,
                     modifier = Modifier.searchableSetting(
                         SettingsSection.TROUBLESHOOT, L.settings.troubleshoot.share, hint = L.settings.troubleshoot.privacyNote, keywords = "report send diagnostics"
                     ).weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.info)) {
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
                     Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(T.share, fontSize = 13.sp)
                 }
             }
@@ -295,9 +310,9 @@ private fun HeaderCard(
 }
 
 @Composable
-private fun FindingsCard(findings: List<Troubleshoot.Finding>, cardBg: Color, cardBorder: BorderStroke, onAction: (Troubleshoot.Finding) -> Unit) {
+private fun FindingsCard(findings: List<Troubleshoot.Finding>, onAction: (Troubleshoot.Finding) -> Unit) {
     val T = L.settings.troubleshoot
-    TsCard(cardBg, cardBorder) {
+    TsCard {
         Column(Modifier.padding(vertical = 6.dp)) {
             Text(T.findings, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -313,7 +328,7 @@ private fun FindingsCard(findings: List<Troubleshoot.Finding>, cardBg: Color, ca
                         if (f.fix.isNotBlank()) Text(T.whatToDo(f.fix), fontSize = 12.5.sp, color = levelColor(f.level).copy(alpha = 0.95f), lineHeight = 17.sp)
                         f.action?.let { a ->
                             TextButton(onClick = { onAction(f) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
-                                Text(actionLabel(a), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AppColors.info)
+                                Text(actionLabel(a), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -337,17 +352,15 @@ private fun actionLabel(a: Troubleshoot.Action): String {
 }
 
 @Composable
-private fun SectionCard(section: Troubleshoot.Section, open: Boolean, cardBg: Color, cardBorder: BorderStroke, onToggle: () -> Unit) {
+private fun SectionCard(section: Troubleshoot.Section, open: Boolean, onToggle: () -> Unit) {
     val onSurface = MaterialTheme.colorScheme.onSurface
-    TsCard(cardBg, cardBorder) {
+    TsCard {
         Column {
             Row(
                 Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(levelColor(section.level).copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
-                    Icon(kindIcon(section.kind), null, tint = levelColor(section.level), modifier = Modifier.size(18.dp))
-                }
+                Icon(kindIcon(section.kind), null, tint = levelColor(section.level), modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(section.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = onSurface, modifier = Modifier.weight(1f))
                 section.level?.let { Box(Modifier.size(8.dp).clip(CircleShape).background(levelColor(it))); Spacer(Modifier.width(6.dp)) }
@@ -395,26 +408,26 @@ private fun MonoBox(text: String, maxHeight: Int) {
 }
 
 @Composable
-private fun LogCard(log: Troubleshoot.Log, open: Boolean, cardBg: Color, cardBorder: BorderStroke, onToggle: () -> Unit) {
+private fun LogCard(log: Troubleshoot.Log, open: Boolean, onToggle: () -> Unit) {
     val T = L.settings.troubleshoot
     val onSurface = MaterialTheme.colorScheme.onSurface
     val live = log.id == "runner"
     var lines by remember(log) { mutableStateOf(log.lines) }
     // the server log follows the Server Runner terminal while it is open on screen
-    if (live && open) LaunchedEffect(Unit) {
+    if (live && open && setupForeground()) LaunchedEffect(Unit) {
         while (true) {
             lines = Troubleshoot.serverRunnerLog()
             delay(2_000)
         }
     }
-    TsCard(cardBg, cardBorder) {
+    TsCard {
         Column {
             Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Outlined.Article, null, tint = AppColors.accentIndigo, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(log.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = onSurface)
-                    Text(if (live && open) T.liveLines(lines.size.toString()) else T.lineCount(lines.size.toString()),
+                    Text(if (live && open && LocalSettingsReady.current) T.liveLines(lines.size.toString()) else T.lineCount(lines.size.toString()),
                         fontSize = 11.5.sp, color = onSurface.copy(alpha = 0.55f))
                 }
                 Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, tint = onSurface.copy(alpha = 0.45f))

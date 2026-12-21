@@ -1,5 +1,7 @@
 package ai.antigem.ui.miniapps
 
+import ai.antigem.redirectToAlphaPreview
+import ai.antigem.ui.components.AppDropdownMenu
 import android.os.Bundle
 import ai.antigem.SafeComponentActivity
 import ai.antigem.ui.components.registerFilePickerLauncher
@@ -100,6 +102,7 @@ class MiniAppsActivity : SafeComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (redirectToAlphaPreview()) return
         enableEdgeToEdge()
         if (savedInstanceState == null) intent?.getStringExtra(EXTRA_KEY)?.let { openKey = it }
         if (savedInstanceState == null && ai.antigem.BuildConfig.DEBUG) intent?.getStringExtra(EXTRA_STORE_CATALOG)?.let {
@@ -163,7 +166,7 @@ private fun MiniAppsScreen(activity: MiniAppsActivity, onBack: () -> Unit) {
                     }) { Icon(Icons.Outlined.Code, L.miniapps.activity.developerMode, tint = if (devMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
                     Box {
                         IconButton(onClick = { installMenu = true }) { Icon(Icons.Outlined.InstallMobile, L.miniapps.activity.installOrUpdateAnAppAgapp) }
-                        androidx.compose.material3.DropdownMenu(expanded = installMenu, onDismissRequest = { installMenu = false }) {
+                        AppDropdownMenu(expanded = installMenu, onDismissRequest = { installMenu = false }) {
                             androidx.compose.material3.DropdownMenuItem(text = { Text(L.miniapps.activity.installFromAFile) }, onClick = {
                                 installMenu = false
                                 activity.pickFile { uri -> if (uri != null) installing = InstallSource.FromUri(uri) }

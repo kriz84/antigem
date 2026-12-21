@@ -1,6 +1,7 @@
 package ai.antigem.data.rea
 
 import android.content.Context
+import kotlinx.coroutines.ensureActive
 import android.os.PowerManager
 import android.system.Os
 import android.system.OsConstants
@@ -8,6 +9,7 @@ import android.util.Log
 import ai.antigem.BuildConfig
 import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.data.local.StorageSpace
+import ai.antigem.data.local.UbuntuSetup
 import ai.antigem.data.local.TermuxRelocation
 import ai.antigem.data.local.chroot.ChrootInstall
 import ai.antigem.data.local.chroot.ChrootSetup
@@ -153,6 +155,16 @@ object ReaManager {
         val containerName: String? = null,
         /** What is running (a [Component] step, "files", "batch", "doctor", "tools", "plugin", "uninstall", "remove-container"). */
         val task: String? = null,
+        val runId: Long = 0,
+        val outputHidden: Boolean = false,
+        val runtimePath: String? = null,
+        val statusKnown: Boolean = true,
+        val checkingSource: Boolean = false,
+        val previousSource: Boolean = false,
+        val stopping: Boolean = false,
+        val doctorAt: Long? = null,
+        val doctorPassed: Boolean = false,
+        val terminalRun: Long? = null,
         /** The component being installed right now (also during a batch). */
         val installing: Component? = null,
         val batch: List<Component> = emptyList(),
@@ -232,7 +244,9 @@ object ReaManager {
     val state: StateFlow<State> = _state.asStateFlow()
 
     private lateinit var appContext: Context
-    private var job: Job? = null
+    @Volatile private var job: Job? = null
+    @Volatile private var runInstall: ChrootInstall? = null
+    @Volatile private var stopJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     private val http by lazy {
@@ -259,6 +273,10 @@ object ReaManager {
         _state.update { it.copy(source = prefs.getString("source", null) ?: DEFAULT_SOURCE, webEnabled = prefs.getBoolean(WEB_PREF, false)) }
     }
 
+    fun setOutputHidden(run: Long, hidden: Boolean) = _state.update {
+        if (it.runId == run) it.copy(outputHidden = hidden) else it
+    }
+
     fun clearMessage() = _state.update { it.copy(message = null, isError = false) }
 
     private fun report(message: String, isError: Boolean = false) = _state.update { it.copy(message = message, isError = isError) }
@@ -271,6 +289,15 @@ object ReaManager {
      */
     fun refresh(force: Boolean = false) = scope.launch { refreshNow(force) }
 
+    /** No su, copying or server operations from a passive Settings visit. */
+    fun refreshPage() = scope.launch { if (!_state.value.busy) refreshNow(passive = true) }
+
+    fun checkEnvironment() = runTask("status") {
+        _state.update { it.copy(progress = L.common.checking) }
+        refreshNow(force = true)
+        if (!_state.value.statusKnown) report(L.settings.setup.unknown, isError = true)
+    }
+
     private const val CHROOT_STATUS_MS = 15_000L
     @Volatile private var chrootStatus: Map<String, String>? = null
     @Volatile private var chrootStatusFor: String? = null
@@ -282,7 +309,7 @@ object ReaManager {
         if (!force && fresh) return chrootStatus
         var status = ChrootSetup.status(appContext, install, CHROOT_SHARE, "rea-setup.sh")
         // the setup files were downloaded but never copied into this chroot (e.g. it became the runtime later)
-        if (status == null && File(shareDir, "rea-setup.sh").exists() && copyFilesToChroot(install)) {
+        if (status == null && prefs.getString("files_source", _state.value.source) == _state.value.source && File(shareDir, "rea-setup.sh").exists() && copyFilesToChroot(install)) {
             status = ChrootSetup.status(appContext, install, CHROOT_SHARE, "rea-setup.sh")
         }
         chrootStatus = status
@@ -291,11 +318,11 @@ object ReaManager {
         return status
     }
 
-    private suspend fun refreshNow(force: Boolean = false) {
+    private suspend fun refreshNow(force: Boolean = false, passive: Boolean = false) {
         val ctx = appContext
         val chroot = ChrootSetup.install()
         if (chroot != null) {
-            refreshChroot(chroot, force)
+            refreshChroot(chroot, force, passive)
             return
         }
         val root = rootfs()
@@ -335,7 +362,11 @@ object ReaManager {
                 ready = true,
                 bootstrapInstalled = LocalEnvironmentManager.isInstalled(ctx),
                 chroot = false,
-                filesVersion = filesVersion,
+                runtimePath = null,
+                doctorAt = it.doctorAt.takeIf { _ -> it.runtimePath == null },
+                statusKnown = true,
+                filesVersion = filesVersion.takeIf { _ -> prefs.getString("files_source", it.source) == it.source },
+                previousSource = filesVersion != null && prefs.getString("files_source", it.source) != it.source,
                 filesUpdate = it.filesUpdate?.takeIf { v -> v != filesVersion },
                 installed = installed,
                 reaVersion = reaVersion,
@@ -358,8 +389,10 @@ object ReaManager {
     }
 
     /** [refreshNow] for the Ubuntu chroot: what is installed from the setup script, the rest from the app's own files. */
-    private suspend fun refreshChroot(install: ChrootInstall, force: Boolean) {
-        val status = chrootStatus(install, force).orEmpty()
+    private suspend fun refreshChroot(install: ChrootInstall, force: Boolean, passive: Boolean) {
+        val snapshot = if (passive) chrootStatus.takeIf { chrootStatusFor == install.path }
+            else chrootStatus(install, force)
+        val status = snapshot.orEmpty()
         val installed = buildSet {
             // the chroot is the container
             add(Component.CONTAINER)
@@ -380,7 +413,11 @@ object ReaManager {
                 ready = true,
                 bootstrapInstalled = true,
                 chroot = true,
-                filesVersion = filesVersion,
+                runtimePath = install.path,
+                doctorAt = it.doctorAt.takeIf { _ -> it.runtimePath == install.path },
+                statusKnown = snapshot != null,
+                filesVersion = filesVersion.takeIf { _ -> prefs.getString("files_source", it.source) == it.source },
+                previousSource = filesVersion != null && prefs.getString("files_source", it.source) != it.source,
                 filesUpdate = it.filesUpdate?.takeIf { v -> v != filesVersion },
                 installed = installed,
                 reaVersion = status["rea_version"]?.ifBlank { null },
@@ -451,12 +488,16 @@ object ReaManager {
     // ---------------- setup files (downloaded, never bundled) ----------------
 
     /** The source as owner/repo@branch: what the user set, else [DEFAULT_SOURCE]. */
-    fun setSource(source: String) {
+    @Synchronized fun setSource(source: String) {
+        check(job?.isCompleted != false) { L.rea.manager.somethingIsAlreadyRunningWaitFor }
         val value = source.trim().ifBlank { DEFAULT_SOURCE }
         val parsed = PluginRepositories.parse(value)
         val label = if (parsed.ref.isBlank()) "${parsed.slug}@main" else parsed.label
-        prefs.edit().putString("source", label).apply()
-        _state.update { it.copy(source = label, filesUpdate = null) }
+        if (label == _state.value.source) return
+        // Legacy manifests have no origin. Remember the previous source before switching.
+        val origin = prefs.getString("files_source", _state.value.source)
+        prefs.edit().putString("source", label).putString("files_source", origin).apply()
+        _state.update { it.copy(source = label, filesUpdate = null, filesVersion = null, previousSource = true, doctorAt = null) }
     }
 
     private fun rawUrl(file: String): String {
@@ -477,25 +518,34 @@ object ReaManager {
         val version = index.optString("version").ifBlank { throw IllegalStateException(L.rea.manager.filesJsonHasNoVersion) }
         val files = index.optJSONArray("files") ?: throw IllegalStateException(L.rea.manager.filesJsonListsNoFiles)
         shareDir.mkdirs()
+        // Partial replacements must not validate against a previous manifest.
+        prefs.edit().putString("files_source", "").apply()
+        _state.update { it.copy(filesVersion = null, doctorAt = null) }
         for (i in 0 until files.length()) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val name = files.getString(i)
-            require(Regex("[A-Za-z0-9._-]+").matches(name)) { "Bad file name in files.json: $name" }
+            require(name !in setOf(".", "..") && Regex("[A-Za-z0-9._-]+").matches(name)) { L.settings.setup.badFile }
             _state.update { it.copy(progress = L.rea.manager.downloadingNameIndexTotal(name, i + 1, files.length())) }
             val target = File(shareDir, name)
             val partial = File(shareDir, "$name.part")
             partial.writeText(httpGet(rawUrl(name)))
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             if (!partial.renameTo(target)) { partial.copyTo(target, overwrite = true); partial.delete() }
             if (!name.endsWith(".json")) runCatching { Os.chmod(target.absolutePath, 493) }
             appendLog("✓ $name")
         }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
         File(shareDir, "files.json").writeText(index.toString(1))
         relocateSetupFiles()
         appendLog(L.rea.manager.setupFilesVersionInAbsolutepath(version, shareDir.absolutePath))
-        ChrootSetup.install()?.let { install ->
+        UbuntuSetup.checkTarget(runInstall?.path)
+        runInstall?.let { install ->
             if (!filesSupportChroot()) throw IllegalStateException(chrootFilesError())
             if (!copyFilesToChroot(install)) throw IllegalStateException(L.rea.manager.couldNotCopyTheSetupFiles)
             appendLog(L.rea.manager.copiedIntoTheUbuntuChrootChroot(CHROOT_SHARE))
         }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        prefs.edit().putString("files_source", _state.value.source).apply()
         _state.update { it.copy(filesUpdate = null) }
         // A changed filter or launcher only reaches agents through the launcher step
         if (Component.LAUNCHER in _state.value.installed) {
@@ -505,14 +555,26 @@ object ReaManager {
 
     /** Checks the source for newer setup files (shown as an update on the page). */
     fun checkForUpdate() = scope.launch {
-        runCatching { JSONObject(httpGet(rawUrl("files.json"))).optString("version") }
+        val requested = _state.value.source
+        if (_state.value.checkingSource) return@launch
+        _state.update { it.copy(checkingSource = true) }
+        runCatching {
+            JSONObject(httpGet(rawUrl("files.json"))).optString("version").also { require(it.isNotBlank()) }
+        }
             .onSuccess { remote ->
                 val local = _state.value.filesVersion
                 // only a newer version is an update (a repository behind the downloaded files is no downgrade offer)
                 val newer = remote.isNotBlank() && (local == null || (ai.antigem.ui.browser.PluginVersions.compare(remote, local) ?: 0) > 0)
-                _state.update { it.copy(filesUpdate = remote.takeIf { newer }) }
+                _state.update {
+                    if (it.source != requested || it.busy) it
+                    else it.copy(filesUpdate = remote.takeIf { newer },
+                        message = if (newer) L.settings.shell.version(remote) else L.settings.setup.upToDate, isError = false)
+                }
             }
-            .onFailure { Log.w(TAG, "update check failed: ${it.message}") }
+            .onFailure {
+                if (_state.value.source == requested && !_state.value.busy) report(L.settings.setup.sourceError, isError = true)
+            }
+        _state.update { it.copy(checkingSource = false) }
     }
 
     // ---------------- install ----------------
@@ -548,9 +610,15 @@ object ReaManager {
                 report(it, isError = true)
                 return@runTask
             }
-            if (!_state.value.filesReady) fetchSetupFiles()
+            UbuntuSetup.checkTarget(runInstall?.path)
+            if (!_state.value.filesReady) {
+                fetchSetupFiles()
+                if (_state.value.isError) return@runTask
+            }
             _state.update { it.copy(batch = components, batchIndex = 0) }
             for ((i, c) in components.withIndex()) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                UbuntuSetup.checkTarget(runInstall?.path)
                 _state.update { it.copy(installing = c, batchIndex = i) }
                 val label = if (components.size > 1) L.rea.manager.stepValueOfComponentscountLabel(i + 1, components.size, c.label) else c.label
                 if (!shellTask("$label…", c.step, 3600, inTerminal = true)) return@runTask
@@ -561,22 +629,26 @@ object ReaManager {
     }
 
     /** Stops the running step: kills the setup script and everything it started (apt, proot, downloads). */
-    fun stop() {
-        val chroot = ChrootSetup.install()
-        if (chroot != null) {
-            scope.launch { ChrootSetup.stopScript(appContext, chroot, CHROOT_SHARE) }
-        } else {
-            val pid = runCatching { pidFile.readText().trim().toInt() }.getOrNull()
-            if (pid != null) scope.launch { killTree(pid) }
+    @Synchronized fun stop() {
+        if (!_state.value.busy || _state.value.stopping) return
+        _state.update { it.copy(stopping = true) }
+        val chroot = runInstall
+        if (_state.value.task !in setOf("plugin", "status")) {
+            if (chroot != null) {
+                stopJob = scope.launch { ChrootSetup.stopScript(appContext, chroot, CHROOT_SHARE) }
+            } else {
+                val pid = runCatching { pidFile.readText().trim().toInt() }.getOrNull()
+                if (pid != null) stopJob = scope.launch { killTree(pid) }
+            }
         }
         job?.cancel()
-        report(L.rea.manager.stoppedRunTheStepAgainTo, isError = true)
+        report(L.settings.setup.stopResult, isError = true)
     }
 
     fun runDoctor() = runTask("doctor") {
-        _state.update { it.copy(doctorLog = emptyList()) }
-        shellTask(L.rea.manager.runningReaDoctor, "doctor", 300)
-        _state.update { it.copy(doctorLog = it.log) }
+        _state.update { it.copy(doctorAt = null) }
+        val passed = shellTask(L.rea.manager.runningReaDoctor, "doctor", 300)
+        _state.update { it.copy(doctorAt = System.currentTimeMillis(), doctorPassed = passed, doctorLog = it.log) }
     }
 
     fun refreshTools() = runTask("tools") {
@@ -865,18 +937,28 @@ object ReaManager {
 
     // ---------------- helpers ----------------
 
-    private fun runTask(task: String, block: suspend () -> Unit) {
-        if (job?.isActive == true) {
-            report(L.rea.manager.somethingIsAlreadyRunningWaitFor, isError = true)
+    @Synchronized private fun runTask(task: String, block: suspend () -> Unit) {
+        if (job?.isCompleted == false) return
+        val target = ChrootSetup.install()
+        if (_state.value.ready && _state.value.runtimePath != target?.path) {
+            report(L.settings.setup.runtimeChanged, isError = true)
+            refreshPage()
             return
         }
-        job = scope.launch {
+        runInstall = target
+        stopJob = null
+        job = UbuntuSetup.launchOnce(scope, { report(L.settings.setup.runOther, isError = true) }) {
             _state.update {
-                it.copy(task = task, logTask = task, log = emptyList(), progress = null, message = null, isError = false,
+                it.copy(task = task, runId = it.runId + 1, outputHidden = false, stopping = false, logTask = task, log = emptyList(), progress = null, message = null, isError = false,
                     installing = null, batch = emptyList(), batchIndex = 0)
             }
             acquireWakeLock()
             try {
+                UbuntuSetup.checkTarget(target?.path)
+                if (task in setOf("doctor", "tools", "uninstall", "remove-container", "clean-cache", "uninstall-flutter") ||
+                    task.startsWith("test-")) {
+                    check(!_state.value.previousSource) { L.settings.setup.sourceChanged }
+                }
                 block()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -888,8 +970,17 @@ object ReaManager {
                 releaseWakeLock()
                 pidFile.delete()
                 // also after Stop (the job is cancelled; reading the chroot's status still has to happen)
-                withContext(NonCancellable) { runCatching { refreshNow(force = true) } }
-                _state.update { it.copy(task = null, progress = null, installing = null) }
+                withContext(NonCancellable) {
+                    stopJob?.join()
+                    if (task != "status") runCatching {
+                        refreshNow(force = true, passive = task == "plugin" || target?.path != ChrootSetup.install()?.path)
+                    }
+                }
+                _state.update {
+                    it.copy(task = null, stopping = false, progress = null, installing = null,
+                        message = if (it.stopping) L.settings.setup.stopResult else it.message,
+                        isError = it.stopping || it.isError)
+                }
             }
         }
     }
@@ -912,7 +1003,8 @@ object ReaManager {
         val script = File(shareDir, "rea-setup.sh")
         if (!script.exists()) throw IllegalStateException(L.rea.manager.theSetupFilesAreMissingTap)
         if (inTerminal) return terminalTask(progress, step, timeoutSeconds)
-        ChrootSetup.install()?.let { return chrootTask(it, progress, step, timeoutSeconds) }
+        UbuntuSetup.checkTarget(runInstall?.path)
+        runInstall?.let { return chrootTask(it, progress, step, timeoutSeconds) }
         relocateSetupFiles()
         _state.update { it.copy(progress = progress) }
         appendLog("$ bash rea-setup.sh $step")
@@ -976,7 +1068,8 @@ object ReaManager {
      * afterwards, as in [chrootTask].
      */
     private suspend fun terminalTask(progress: String, step: String, timeoutSeconds: Long): Boolean {
-        val chroot = ChrootSetup.install()
+        UbuntuSetup.checkTarget(runInstall?.path)
+        val chroot = runInstall
         if (chroot != null) {
             if (!filesSupportChroot()) throw IllegalStateException(chrootFilesError())
             if (!copyFilesToChroot(chroot)) throw IllegalStateException(L.rea.manager.couldNotCopyTheSetupFiles2)
@@ -985,12 +1078,13 @@ object ReaManager {
         }
         _state.update { it.copy(progress = progress) }
         appendLog("$ bash rea-setup.sh $step")
+        val session = ReaSetupTerminal.ensure(appContext, chroot, shareDir, CHROOT_SHARE)
+        _state.update { it.copy(terminalRun = it.runId) }
         val run = currentCoroutineContext()[Job]
         if (run != null && terminalOpenedFor !== run) {
             terminalOpenedFor = run
             _terminalShown.value = true
         }
-        val session = ReaSetupTerminal.ensure(appContext, chroot, shareDir, CHROOT_SHARE)
         val failure = when (val end = ReaSetupTerminal.run(session, step, timeoutSeconds * 1000)) {
             is ReaSetupTerminal.End.Exit -> if (end.code == 0) null else {
                 val lines = ReaSetupTerminal.recentLines(session)

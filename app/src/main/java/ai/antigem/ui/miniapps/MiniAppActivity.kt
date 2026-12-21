@@ -500,14 +500,17 @@ open class MiniAppActivity : SafeComponentActivity(), MiniAppHost {
 
     @Composable
     private fun Screen() {
-        val scheme = ThemeManager.schemeOf(ThemeManager.themeFor(isDark))
-        // theme edits (Settings → Themes, theme_mcp) reach the open app live
-        LaunchedEffect(ThemeManager.lightId, ThemeManager.darkId, ThemeManager.customThemes) {
-            backgroundColor = themeColor("background"); applySystemBars(); page.pushTheme()
-        }
+        // Mini apps own their system bars, but use the same saved palette as chat even on cold launch.
+        val dark = ai.antigem.theme.savedDarkMode()
+        val appearance = ThemeManager.appearance
+        val day = ai.antigem.theme.baseScheme(appearance, false, false)
+        val night = ai.antigem.theme.baseScheme(appearance, true, false)
+        ThemeManager.publish(day.theme, night.theme, dark)
+        val scheme = if (dark) night.material else day.material
+        LaunchedEffect(scheme) { onThemeChanged(dark) }
         ai.antigem.i18n.ProvideAppLanguageDirection {
         MaterialTheme(colorScheme = scheme, typography = ai.antigem.theme.Typography) {
-            Box(Modifier.fillMaxSize().background(Color(backgroundColor))) {
+            Box(Modifier.fillMaxSize().background(scheme.background)) {
                 AndroidView(factory = { page.webView.also { (it.parent as? ViewGroup)?.removeView(it) } }, modifier = Modifier.fillMaxSize())
 
                 AnimatedVisibility(visible = splash && !isPushed, exit = fadeOut()) { Splash() }

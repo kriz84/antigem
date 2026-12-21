@@ -137,9 +137,9 @@ fun AgyAccountsCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-        modifier = modifier.searchableSetting(SettingsSection.AGY_CLI, L.agents.agyAccountsUi.savedAccounts, keywords = "google switch multiple").fillMaxWidth()
+        shape = RoundedCornerShape(16.dp),
+        color = ai.antigem.ui.settings.components.settingsCardColor(),
+        modifier = modifier.searchableSetting(SettingsSection.AGY_ACCOUNTS, L.agents.agyAccountsUi.savedAccounts, keywords = "google switch multiple").fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -34,7 +34,10 @@ internal object ReaSetupTerminal {
     val session: StateFlow<LocalPtySession?> = _session.asStateFlow()
 
     /** Where the shell of [_session] runs: "termux" or the chroot's path. */
-    private var runtime: String? = null
+    @Volatile private var runtime: String? = null
+
+    fun matchesRuntime(session: LocalPtySession): Boolean =
+        session === _session.value && runtime == (ChrootSetup.install()?.path ?: "termux")
 
     private val STEP_END = Regex("""\[rea-step ([0-9a-f]{12}) (\d+)\]""")
     private val READY = Regex("""\[rea-ready ([0-9a-f]{12})\]""")
@@ -92,7 +95,10 @@ internal object ReaSetupTerminal {
     /** Types `rea_step` for [step] into [session] and waits for its exit code (at most [timeoutMs]). */
     suspend fun run(session: LocalPtySession, step: String, timeoutMs: Long): End {
         val id = newId()
-        withContext(Dispatchers.Main) { session.write("rea_step $id $step\n") }
+        withContext(Dispatchers.Main) {
+            check(matchesRuntime(session)) { L.settings.setup.runtimeChanged }
+            session.write("rea_step $id $step\n")
+        }
         val until = SystemClock.elapsedRealtime() + timeoutMs
         while (true) {
             STEP_END.findAll(tail(session)).lastOrNull { it.groupValues[1] == id }?.let { return End.Exit(it.groupValues[2].toInt()) }

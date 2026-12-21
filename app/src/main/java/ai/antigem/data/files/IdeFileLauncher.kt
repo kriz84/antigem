@@ -58,9 +58,17 @@ object IdeFileLauncher {
      * [size]: what the caller knows (-1 when nothing); the bridge's own stat wins. [textual]: what the file's content
      * says, when already known; otherwise the bridge's look at the first bytes, then the extension, decide.
      * Nothing bigger than the limits is ever downloaded, and a non-text file is not downloaded before the user agrees.
+     * [refreshOpenTab] syncs a clean tab to disk before navigating to a project search result. Drafts are preserved.
      */
-    suspend fun open(path: String, name: String, size: Long, force: Boolean = false, textual: Boolean? = null,
-                     workspace: ai.antigem.data.daemon.IdeWorkspace = IdeDaemonManager): Outcome {
+    suspend fun open(
+        path: String,
+        name: String,
+        size: Long,
+        force: Boolean = false,
+        textual: Boolean? = null,
+        refreshOpenTab: Boolean = false,
+        workspace: ai.antigem.data.daemon.IdeWorkspace = IdeDaemonManager
+    ): Outcome {
         val kind = FileKinds.of(name)
         val stat = workspace.files.stat(path).getOrNull()?.takeIf { !it.isDir }
         val isText = when (stat?.category) {
@@ -86,6 +94,7 @@ object IdeFileLauncher {
             is FileReadOutcome.Ok -> {
                 if (r.result.category != "text" && !force) return Outcome.NeedsConfirm(r.result.mimeType)
                 workspace.openOrSelectTab(path, name, r.result.content)
+                if (refreshOpenTab) workspace.updateTabFromDisk(path, r.result.content)
                 stat?.let { workspace.setDiskStamp(path, it.size, it.modTime) }
                 Outcome.Opened
             }

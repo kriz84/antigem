@@ -1,6 +1,7 @@
 package ai.antigem.ui.components
 
 import ai.antigem.data.clipboard.SafeClipboard
+import ai.antigem.theme.ChatType
 import ai.antigem.ui.components.feedselect.isInFeedSelection
 import ai.antigem.ui.components.feedselect.rememberFeedText
 import android.content.Context
@@ -13,6 +14,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -21,16 +27,12 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,12 +48,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,15 +61,16 @@ import android.net.Uri
 import android.content.Intent
 import java.io.File
 import ai.antigem.data.remote.HubMediaResolver
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.MessageRole
-import ai.antigem.theme.AppColors
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.theme.GeminiBlue
 import androidx.compose.material.icons.rounded.HeadsetMic
 import kotlinx.coroutines.delay
-import java.text.NumberFormat
 import java.util.Locale
 import ai.antigem.i18n.L
 
@@ -98,13 +97,14 @@ fun MessageBubble(
     showStats: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val copyText = ai.antigem.ui.components.rememberChatCopy()
     val context = LocalContext.current
 
     if (message.role == MessageRole.SUMMARY) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(horizontal = 20.dp, vertical = 6.dp)
         ) {
             if (message.isStreaming) {
                 LiveSummarizingCard(
@@ -123,25 +123,27 @@ fun MessageBubble(
     }
 
     val isUser = message.role == MessageRole.USER
+    val inChat = ai.antigem.theme.LocalChatType.current != null
     var showUserActions by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                start = 16.dp,
-                end = 16.dp,
+                start = if (inChat) 20.dp else 16.dp,
+                end = if (inChat) 20.dp else 16.dp,
                 top = if (isUser) 20.dp else 4.dp,
-                bottom = if (isUser) 6.dp else 10.dp
+                bottom = if (isUser || inChat) 6.dp else 10.dp
             ),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
     ) {
         val hasActiveRunningTool = message.toolCalls.any { it.status == "RUNNING" || it.status == "PENDING_APPROVAL" || it.status == "AWAITING_CHOICE" }
 
         // Thinking block (for assistant responses)
-        if (!isUser && !message.thoughtText.isNullOrEmpty()) {
+        val thoughtText = message.thoughtText
+        if (!isUser && !thoughtText.isNullOrEmpty()) {
             ThinkingAccordion(
-                thoughtText = message.thoughtText,
+                thoughtText = thoughtText,
                 durationMs = message.thoughtDurationMs,
                 isStreaming = message.isStreaming && !hasActiveRunningTool
             )
@@ -149,8 +151,9 @@ fun MessageBubble(
         }
 
         // Context Compaction / Summary Banner (if this turn contains a summary)
-        if (!message.contextSummary.isNullOrBlank() && message.contextSummary != "null") {
-            ContextSummaryCheckpointBanner(summaryText = message.contextSummary)
+        val summary = message.contextSummary
+        if (!summary.isNullOrBlank() && summary != "null") {
+            ContextSummaryCheckpointBanner(summaryText = summary)
         }
 
         // Message Content Bubble
@@ -159,15 +162,15 @@ fun MessageBubble(
                 Box(
                     modifier = Modifier
                         .widthIn(max = 320.dp)
-                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 5.dp))
+                        .background(ai.antigem.theme.AppColors.userBubble)
                         // TalkBack: the actions under the bubble are also in its actions menu (no need to open the row).
                         // A heading: TalkBack's heading navigation jumps prompt to prompt in a long chat (the reply follows each)
                         .semantics {
                             heading()
                             customActions = buildList {
                                 add(CustomAccessibilityAction(L.common.copy) {
-                                    if (SafeClipboard.copy(context, "Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
+                                    if (copyText("Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
                                     true
                                 })
                                 add(CustomAccessibilityAction(L.components.messageBubble.editPrompt) { onEdit(message); true })
@@ -185,8 +188,7 @@ fun MessageBubble(
                     val userText: @Composable () -> Unit = {
                         Text(
                             text = message.content,
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp,
+                            style = ChatType.user,
                             color = MaterialTheme.colorScheme.onSurface,
                             onTextLayout = { userFeed?.onTextLayout?.invoke(it) },
                             modifier = userFeed?.modifier ?: Modifier
@@ -209,7 +211,7 @@ fun MessageBubble(
                         // Copy Prompt
                         IconButton(
                             onClick = {
-                                if (SafeClipboard.copy(context, "Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
+                                if (copyText("Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
                                 showUserActions = false
                             },
                             modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
@@ -302,38 +304,38 @@ fun MessageBubble(
 
                 // Token Telemetry and Action Icons (Copy, Retry, Raw Payload, Artifacts)
                 if (!message.isStreaming && message.content.isNotEmpty()) {
+                    val copyReply = rememberAssistantReplyCopy(message.content)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 6.dp)
                     ) {
                         // Token & Cache Telemetry Badge (Displayed just above action icons)
-                        if (showStats && message.tokenUsage != null) {
+                        val usage = message.tokenUsage
+                        if (showStats && usage != null) {
                             val payloadToShow = message.rawContent ?: message.rawPayload
                             TokenUsageTelemetryPill(
-                                usage = message.tokenUsage,
-                                onViewPayload = if (!payloadToShow.isNullOrBlank()) {
-                                    { onViewRawPayload?.invoke(payloadToShow) }
+                                messageId = message.id, usage = usage, modelId = message.modelId,
+                                onViewPayload = if (!payloadToShow.isNullOrBlank() && onViewRawPayload != null) {
+                                    { onViewRawPayload(payloadToShow) }
                                 } else null
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                         }
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.Start,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(
-                                onClick = {
-                                    if (SafeClipboard.copy(context, "Copied Response", MemoryBlocks.strip(message.content))) Toast.makeText(context, L.components.messageBubble.copiedResponse, Toast.LENGTH_SHORT).show()
-                                },
+                                onClick = copyReply,
                                 modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.ContentCopy,
                                     contentDescription = L.components.messageBubble.copyMessage,
-                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -411,10 +413,13 @@ fun UserMessageBubble(
     checkpoint: ai.antigem.data.checkpoint.CheckpointSummary? = null,
     /** Opens "go back to before this message" (files and/or chat). */
     onRestoreCheckpoint: ((ChatMessage) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    editing: Boolean = false,
+    canRetry: Boolean = false
 ) {
+    val copyText = ai.antigem.ui.components.rememberChatCopy()
     val context = LocalContext.current
-    var showUserActions by remember { mutableStateOf(false) }
+    var showUserActions by remember(message.id) { mutableStateOf(false) }
     var previewImageUrl by remember { mutableStateOf<String?>(null) }
     // the prompt as it was sent, hidden parts included (for debugging)
     var showFullPrompt by remember { mutableStateOf(false) }
@@ -437,11 +442,12 @@ fun UserMessageBubble(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.End
     ) {
-        if (!message.contextSummary.isNullOrBlank() && message.contextSummary != "null") {
-            ContextSummaryCheckpointBanner(summaryText = message.contextSummary)
+        val summary = message.contextSummary
+        if (!summary.isNullOrBlank() && summary != "null") {
+            ContextSummaryCheckpointBanner(summaryText = summary)
         }
 
         // After "Show less" on a message taller than the screen, the list would otherwise be left
@@ -455,22 +461,26 @@ fun UserMessageBubble(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .widthIn(max = 330.dp)
-                .bringIntoViewRequester(bubbleBringIntoView)
-                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+        val displayContent = message.content
+        val hasText = remember(displayContent, message.attachments) {
+            displayContent.isNotBlank() && !(message.attachments.any { it.isAudio } &&
+                displayContent.trim() in setOf("Voice note", "Voice message"))
+        }
+        val bubble = RoundedCornerShape(22.dp, 22.dp, 4.dp, 22.dp)
+        val maxWidth = if (LocalConfiguration.current.screenWidthDp >= 600) 520.dp else 316.dp
+        // Tap opens actions. Long press is exclusively owned by FeedSelectionLayer.
+        val actions = Modifier
                 // TalkBack: the actions under the bubble are also in its actions menu (no need to open the row).
                 // A heading: TalkBack's heading navigation jumps prompt to prompt in a long chat (the reply follows each)
                 .semantics {
                     heading()
                     customActions = buildList {
                         add(CustomAccessibilityAction(L.common.copy) {
-                            if (SafeClipboard.copy(context, "Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
+                            if (copyText("Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
                             true
                         })
                         add(CustomAccessibilityAction(L.components.messageBubble.viewFullPrompt) { showFullPrompt = true; true })
+                        if (canRetry) add(CustomAccessibilityAction(L.components.messageBubble.retryPrompt) { onRetry(message); true })
                         if (canEdit) add(CustomAccessibilityAction(L.components.messageBubble.undoAndEditPrompt) { onEdit(message); true })
                         if (checkpoint != null && onRestoreCheckpoint != null) {
                             add(CustomAccessibilityAction(L.components.messageBubble.restoreToBeforeThisMessage) { onRestoreCheckpoint(message); true })
@@ -482,152 +492,180 @@ fun UserMessageBubble(
                     }
                 }
                 .clickable(onClickLabel = if (showUserActions) L.components.a11y.hideMessageActions else L.components.a11y.showMessageActions) { showUserActions = !showUserActions }
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+        Column(
+            modifier = Modifier.widthIn(max = maxWidth).bringIntoViewRequester(bubbleBringIntoView)
+                .then(if (editing && !hasText && !message.viaVoice)
+                    Modifier.border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 1. Audio attachments player
-                val audioAtts = remember(message.attachments) { message.attachments.filter { it.isAudio } }
-                for (att in audioAtts) {
-                    ChatAudioPlayer(attachment = att)
-                }
+            // 1. Audio attachments player
+            val audioAtts = remember(message.attachments) { message.attachments.filter { it.isAudio } }
+            for (att in audioAtts) {
+                ChatAudioPlayer(attachment = att)
+            }
 
-                // 2. Image attachments preview
-                val imageAtts = remember(message.attachments) {
-                    message.attachments.filter {
-                        // an image sent only by path (too big to shrink, TIFF, …) is a file card that opens it
-                        !(it.reference && it.base64.isNullOrBlank()) && (
-                            it.isImage || it.name.endsWith(".jpg", true) || it.name.endsWith(".png", true) ||
-                                it.name.endsWith(".jpeg", true) || it.name.endsWith(".webp", true) ||
-                                it.name.endsWith(".gif", true) || it.mimeType?.startsWith("image/") == true
-                        )
-                    }
-                }
-                if (imageAtts.isNotEmpty()) {
-                    UserMessageImagesGrid(
-                        attachments = imageAtts,
-                        onImageClick = { previewImageUrl = it }
+            // 2. Image attachments preview
+            val imageAtts = remember(message.attachments) {
+                message.attachments.filter {
+                    // an image sent only by path (too big to shrink, TIFF, …) is a file card that opens it
+                    !(it.reference && it.base64.isNullOrBlank()) && (
+                        it.isImage || it.name.endsWith(".jpg", true) || it.name.endsWith(".png", true) ||
+                            it.name.endsWith(".jpeg", true) || it.name.endsWith(".webp", true) ||
+                            it.name.endsWith(".gif", true) || it.mimeType?.startsWith("image/") == true
                     )
                 }
+            }
+            if (imageAtts.isNotEmpty()) {
+                UserMessageImagesGrid(
+                    attachments = imageAtts,
+                    onImageClick = { previewImageUrl = it }
+                )
+            }
 
-                // 3. Document / other attachments
-                val docAtts = remember(message.attachments, imageAtts) {
-                    message.attachments.filter { !it.isAudio && !imageAtts.contains(it) }
+            // 3. Document / other attachments
+            val docAtts = remember(message.attachments, imageAtts) {
+                message.attachments.filter { !it.isAudio && !imageAtts.contains(it) }
+            }
+            if (docAtts.isNotEmpty()) {
+                for (doc in docAtts) {
+                    UserMessageDocumentItem(attachment = doc)
                 }
-                if (docAtts.isNotEmpty()) {
-                    for (doc in docAtts) {
-                        UserMessageDocumentItem(attachment = doc)
-                    }
-                }
+            }
 
-                // a request said in an Antigravity voice call (the bubble shows what was said, not the call's prompt)
-                if (message.viaVoice) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.HeadsetMic,
-                            contentDescription = null,
-                            tint = GeminiBlue,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(L.common.voice, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = GeminiBlue)
-                    }
-                }
-
-                // 4. Text content (if not just placeholder "Voice note")
-                val displayContent = remember(message.content) { formatUserDisplayContent(message.content) }
-                val lineCount = remember(displayContent) { displayContent.lines().size }
-                // Keyed on the message so an edited/resent prompt always starts collapsed
-                var isTextExpanded by remember(message.id, displayContent) { mutableStateOf(false) }
-                // Measured, not guessed: wrapped lines count too, and short text never gets the toggle. Read in the same
-                // layout pass that measures the text (see the Layout below): the bubble has its final height in its first
-                // frame (a toggle added a frame later made the chat jump when it opened or a long prompt came into view)
-                val textOverflows = remember(message.id, displayContent) { booleanArrayOf(false) }
-
-                // Slash commands that expanded (plugins, custom commands) stand out from the typed text
-                val styledContent = remember(displayContent) {
-                    val ranges = ai.antigem.data.remote.PromptExpansion.commandRanges(displayContent)
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        append(displayContent)
-                        ranges.forEach {
-                            addStyle(
-                                androidx.compose.ui.text.SpanStyle(
-                                    color = ClaudeTerracotta,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                it.first, it.last + 1
+            if (hasText || message.viaVoice) {
+                Column(
+                    modifier = Modifier.clip(bubble).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .then(if (editing) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, bubble) else Modifier)
+                        .then(actions)
+                        .padding(horizontal = 16.dp, vertical = 10.5.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // a request said in an Antigravity voice call (the bubble shows what was said, not the call's prompt)
+                    if (message.viaVoice) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.HeadsetMic,
+                                contentDescription = null,
+                                tint = GeminiBlue,
+                                modifier = Modifier.size(13.dp)
                             )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(L.common.voice, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = GeminiBlue)
                         }
                     }
-                }
-                if (displayContent.isNotBlank() && !(audioAtts.isNotEmpty() && (displayContent == "Voice note" || displayContent == "Voice message"))) {
-                    // the text, and under it the Show more / Show less toggle, placed only when the text is cut (known
-                    // while the text is measured, so both come in the same frame)
-                    androidx.compose.ui.layout.Layout(content = {
-                        val userFeed = rememberFeedText(0L)
-                        val userText: @Composable () -> Unit = {
-                            Text(
-                                text = styledContent,
-                                fontSize = 15.sp,
-                                lineHeight = 22.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = if (isTextExpanded) Int.MAX_VALUE else 6,
-                                overflow = TextOverflow.Ellipsis,
-                                onTextLayout = {
-                                    userFeed?.onTextLayout?.invoke(it)
-                                    if (!isTextExpanded) textOverflows[0] = it.hasVisualOverflow
-                                },
-                                modifier = userFeed?.modifier ?: Modifier
-                            )
-                        }
-                        Box { if (isInFeedSelection()) userText() else SelectionContainer { userText() } }
-                        Column {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    // TalkBack: "Expanded" / "Collapsed"
-                                    .semantics { stateDescription = if (isTextExpanded) L.components.a11y.expanded else L.components.a11y.collapsed }
-                                    .clickable(role = Role.Button) {
-                                        if (isTextExpanded) collapseRequests++
-                                        isTextExpanded = !isTextExpanded
+
+                    // 4. Text content (if not just placeholder "Voice note")
+                    val lineCount = remember(displayContent) { displayContent.lines().size }
+                    // Keyed on the message so an edited/resent prompt always starts collapsed
+                    var isTextExpanded by remember(message.id, displayContent) { mutableStateOf(false) }
+                    // Measured, not guessed: wrapped lines count too, and short text never gets the toggle. Read in the same
+                    // layout pass that measures the text (see the Layout below): the bubble has its final height in its first
+                    // frame (a toggle added a frame later made the chat jump when it opened or a long prompt came into view)
+                    val textOverflows = remember(message.id, displayContent) { booleanArrayOf(false) }
+
+                    // Slash commands that expanded (plugins, custom commands) stand out from the typed text
+                    val linkColor = MaterialTheme.colorScheme.primary
+                    val styledContent = remember(displayContent, linkColor, ClaudeTerracotta) {
+                        val ranges = ai.antigem.data.remote.PromptExpansion.commandRanges(displayContent)
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            append(displayContent)
+                            if ("://" in displayContent) {
+                                val matcher = android.util.Patterns.WEB_URL.matcher(displayContent)
+                                while (matcher.find()) {
+                                    val url = matcher.group()
+                                    if (url.startsWith("https://", true) || url.startsWith("http://", true)) {
+                                        addLink(androidx.compose.ui.text.LinkAnnotation.Url(url), matcher.start(), matcher.end())
+                                        addStyle(androidx.compose.ui.text.SpanStyle(color = linkColor), matcher.start(), matcher.end())
                                     }
-                                    .padding(vertical = 2.dp, horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val toggleText = if (isTextExpanded) L.components.messageBubble.showLess else L.components.messageBubble.showMoreLinecountLines(lineCount)
-                                Text(
-                                    text = toggleText,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = ClaudeTerracotta,
-                                    // read without the ▲ / ▼ ("black down-pointing triangle")
-                                    modifier = Modifier.clearAndSetSemantics { contentDescription = toggleText.replace("▲", "").replace("▼", "").trim() }
+                                }
+                            }
+                            ranges.forEach {
+                                addStyle(
+                                    androidx.compose.ui.text.SpanStyle(
+                                        color = ClaudeTerracotta,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    it.first, it.last + 1
                                 )
                             }
                         }
-                    }) { measurables, constraints ->
-                        // the text first: measuring it reports whether it is cut (onTextLayout, above)
-                        // (each child as in the Column this was: no minimum size of its own)
-                        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-                        val text = measurables[0].measure(loose)
-                        val toggle = if (isTextExpanded || textOverflows[0]) measurables[1].measure(loose) else null
-                        val width = maxOf(text.width, toggle?.width ?: 0).coerceIn(constraints.minWidth, constraints.maxWidth)
-                        val height = (text.height + (toggle?.height ?: 0)).coerceIn(constraints.minHeight, constraints.maxHeight)
-                        layout(width, height) {
-                            text.placeRelative(0, 0)
-                            toggle?.placeRelative(0, text.height)
+                    }
+                    if (hasText) {
+                        // the text, and under it the Show more / Show less toggle, placed only when the text is cut (known
+                        // while the text is measured, so both come in the same frame)
+                        androidx.compose.ui.layout.Layout(content = {
+                            val userFeed = rememberFeedText(0L)
+                            val userText: @Composable () -> Unit = {
+                                Text(
+                                    text = styledContent,
+                                    style = ChatType.user,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = if (isTextExpanded) Int.MAX_VALUE else 6,
+                                    overflow = TextOverflow.Ellipsis,
+                                    onTextLayout = {
+                                        userFeed?.onTextLayout?.invoke(it)
+                                        if (!isTextExpanded) textOverflows[0] = it.hasVisualOverflow
+                                    },
+                                    modifier = userFeed?.modifier ?: Modifier
+                                )
+                            }
+                            Box { if (isInFeedSelection()) userText() else SelectionContainer { userText() } }
+                            Column {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        // TalkBack: "Expanded" / "Collapsed"
+                                        .semantics { stateDescription = if (isTextExpanded) L.components.a11y.expanded else L.components.a11y.collapsed }
+                                        .clickable(role = Role.Button) {
+                                            if (isTextExpanded) collapseRequests++
+                                            isTextExpanded = !isTextExpanded
+                                        }
+                                        .padding(vertical = 2.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val toggleText = if (isTextExpanded) L.components.messageBubble.showLess else L.components.messageBubble.showMoreLinecountLines(lineCount)
+                                    Text(
+                                        text = toggleText,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = ClaudeTerracotta,
+                                        // read without the ▲ / ▼ ("black down-pointing triangle")
+                                        modifier = Modifier.clearAndSetSemantics { contentDescription = toggleText.replace("▲", "").replace("▼", "").trim() }
+                                    )
+                                }
+                            }
+                        }) { measurables, constraints ->
+                            // the text first: measuring it reports whether it is cut (onTextLayout, above)
+                            // (each child as in the Column this was: no minimum size of its own)
+                            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+                            val text = measurables[0].measure(loose)
+                            val toggle = if (isTextExpanded || textOverflows[0]) measurables[1].measure(loose) else null
+                            val width = maxOf(text.width, toggle?.width ?: 0).coerceIn(constraints.minWidth, constraints.maxWidth)
+                            val height = (text.height + (toggle?.height ?: 0)).coerceIn(constraints.minHeight, constraints.maxHeight)
+                            layout(width, height) {
+                                text.placeRelative(0, 0)
+                                toggle?.placeRelative(0, text.height)
+                            }
                         }
                     }
+                    // what the voice said while handing the request to the agent
+                    if (message.viaVoice && !message.voiceLine.isNullOrBlank()) {
+                        Text(
+                            text = "“${message.voiceLine}…”",
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp,
+                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                        )
+                    }
                 }
-                // what the voice said while handing the request to the agent
-                if (message.viaVoice && !message.voiceLine.isNullOrBlank()) {
-                    Text(
-                        text = "“${message.voiceLine}…”",
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.sp,
-                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                    )
+            } else {
+                Box(Modifier.clip(CircleShape).then(actions).a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.MoreHoriz, L.components.a11y.showMessageActions,
+                        Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -648,7 +686,7 @@ fun UserMessageBubble(
                     tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
                     modifier = Modifier.size(12.dp)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(2.dp))
                 Text(
                     text = L.components.messageBubble.restorePoint,
                     fontSize = 11.sp,
@@ -660,32 +698,32 @@ fun UserMessageBubble(
         // Action icons shown on tap/press below sent user message
         AnimatedVisibility(
             visible = showUserActions,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
+            enter = ActionEnter,
+            exit = ActionExit
         ) {
             Row(
-                modifier = Modifier.padding(top = 4.dp, end = 2.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp, end = 2.dp),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Copy Prompt
                 IconButton(
                     onClick = {
-                        if (SafeClipboard.copy(context, "Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
+                        if (copyText("Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
                         showUserActions = false
                     },
                     modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
+                        imageVector = ChatActionIcons.Copy,
                         contentDescription = L.common.copy,
                         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
                 // The full prompt as sent, hidden parts included
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(2.dp))
                 IconButton(
                     onClick = {
                         showFullPrompt = true
@@ -717,8 +755,19 @@ fun UserMessageBubble(
                     )
                 }
 
+                if (canRetry) {
+                    Spacer(Modifier.width(2.dp))
+                    IconButton(
+                        onClick = { showUserActions = false; onRetry(message) },
+                        modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
+                    ) {
+                        Icon(ChatActionIcons.Refresh, L.components.messageBubble.retryPrompt,
+                            Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
                 // Edit Prompt
-                if (canEdit) Spacer(modifier = Modifier.width(4.dp))
+                if (canEdit) Spacer(modifier = Modifier.width(2.dp))
                 if (canEdit) IconButton(
                     onClick = {
                         onEdit(message)
@@ -727,16 +776,16 @@ fun UserMessageBubble(
                     modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Edit,
+                        imageVector = ChatActionIcons.Edit,
                         contentDescription = L.components.messageBubble.undoAndEditPrompt,
                         tint = ClaudeTerracotta,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
                 // Go back to the project checkpoint saved before this message
                 if (checkpoint != null && onRestoreCheckpoint != null) {
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
                     IconButton(
                         onClick = {
                             onRestoreCheckpoint(message)
@@ -755,7 +804,7 @@ fun UserMessageBubble(
 
                 val payloadToShow = message.rawContent ?: message.rawPayload
                 if (isDevModeEnabled && !payloadToShow.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
                     IconButton(
                         onClick = {
                             onViewRawPayload?.invoke(payloadToShow)
@@ -776,6 +825,35 @@ fun UserMessageBubble(
     }
 }
 
+private val ActionEnter = fadeIn(tween(160)) + expandVertically(tween(160), expandFrom = Alignment.Top)
+private val ActionExit = fadeOut(tween(120)) + shrinkVertically(tween(120), shrinkTowards = Alignment.Top)
+
+// Copy clicks start on the UI thread. The latest reply copy owns the clipboard write.
+private var pendingAssistantCopy: Job? = null
+
+@Composable
+private fun rememberAssistantReplyCopy(content: String, onCopied: () -> Unit = {}): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val copyText = rememberChatCopy()
+    return {
+        pendingAssistantCopy?.cancel()
+        pendingAssistantCopy = scope.launch {
+            val reply = withContext(Dispatchers.Default) {
+                assistantReplyMarkdown(content, SafeClipboard.MAX_CHARS)
+            }
+            val text = reply.text
+            if (text == null) {
+                SafeClipboard.checkSize(context, reply.length)
+                return@launch
+            }
+            if (text.isBlank() || !copyText("Copied Response", text)) return@launch
+            onCopied()
+            Toast.makeText(context, L.components.messageBubble.copiedResponse, Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
 @Composable
 fun AssistantMessageFooter(
     message: ChatMessage,
@@ -786,55 +864,45 @@ fun AssistantMessageFooter(
     artifactsCount: Int = 0,
     /** false in a read-only chat: no "regenerate". */
     canRetry: Boolean = true,
-    /** The token, cache and time stats above the actions (Settings → Appearance). */
+    /** The token, cache and time stats alongside the actions (Settings → Appearance). */
     showStats: Boolean = true,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    visible: Boolean = true
 ) {
-    val context = LocalContext.current
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp)
-    ) {
-        // Token & Cache Telemetry Badge (Displayed just above action icons)
-        if (showStats && message.tokenUsage != null) {
-            val payloadToShow = message.rawContent ?: message.rawPayload
-            TokenUsageTelemetryPill(
-                usage = message.tokenUsage,
-                onViewPayload = if (!payloadToShow.isNullOrBlank()) {
-                    { onViewRawPayload?.invoke(payloadToShow) }
-                } else null
-            )
-            Spacer(modifier = Modifier.height(4.dp))
+    var copied by remember(message.id) { mutableStateOf(false) }
+    val copyReply = rememberAssistantReplyCopy(message.content) { copied = true }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1_400)
+            copied = false
         }
-
+    }
+    AnimatedVisibility(
+        visible = visible && !message.isStreaming && message.content.isNotBlank(),
+        enter = ActionEnter, exit = ActionExit, modifier = modifier
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Start,
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 6.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
-                onClick = {
-                    if (SafeClipboard.copy(context, "Copied Response", MemoryBlocks.strip(message.content))) Toast.makeText(context, L.components.messageBubble.copiedResponse, Toast.LENGTH_SHORT).show()
-                },
+                onClick = copyReply,
                 modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.ContentCopy,
-                    contentDescription = L.components.messageBubble.copyMessage,
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                    modifier = Modifier.size(15.dp)
+                    imageVector = if (copied) ChatActionIcons.Check else ChatActionIcons.Copy,
+                    contentDescription = if (copied) L.common.copied else L.components.messageBubble.copyMessage,
+                    tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
                 )
             }
-
-            Spacer(modifier = Modifier.width(4.dp))
 
             MessageReadAloudControls(
                 messageId = message.id,
                 content = message.content
             )
-
-            if (canRetry) Spacer(modifier = Modifier.width(4.dp))
 
             // a mistaken tap must not replace the reply: ask first
             var confirmRetry by remember { mutableStateOf(false) }
@@ -843,7 +911,7 @@ fun AssistantMessageFooter(
                 modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Refresh,
+                    imageVector = ChatActionIcons.Refresh,
                     contentDescription = L.components.messageBubble.regenerateResponse,
                     tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
                     modifier = Modifier.size(16.dp)
@@ -861,8 +929,10 @@ fun AssistantMessageFooter(
                     },
                     confirmButton = {
                         TextButton(onClick = {
-                            confirmRetry = false
-                            onRetry(message)
+                            if (confirmRetry) {
+                                confirmRetry = false
+                                onRetry(message)
+                            }
                         }) { Text(L.components.messageBubble.regenerate, color = ClaudeTerracotta, fontWeight = FontWeight.Bold) }
                     },
                     dismissButton = { TextButton(onClick = { confirmRetry = false }) { Text(L.common.cancel) } }
@@ -871,7 +941,6 @@ fun AssistantMessageFooter(
 
             val payloadToShow = message.rawContent ?: message.rawPayload
             if (!payloadToShow.isNullOrBlank()) {
-                Spacer(modifier = Modifier.width(4.dp))
                 IconButton(
                     onClick = { onViewRawPayload?.invoke(payloadToShow) },
                     modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
@@ -886,7 +955,6 @@ fun AssistantMessageFooter(
             }
 
             if (onShowArtifacts != null && artifactsCount > 0) {
-                Spacer(modifier = Modifier.width(4.dp))
                 IconButton(
                     onClick = onShowArtifacts,
                     modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
@@ -898,6 +966,16 @@ fun AssistantMessageFooter(
                         modifier = Modifier.size(16.dp)
                     )
                 }
+            }
+            val usage = message.tokenUsage
+            if (showStats && usage != null) {
+                TokenUsageTelemetryPill(
+                    messageId = message.id, usage = usage, modelId = message.modelId,
+                    compact = true,
+                    onViewPayload = if (!payloadToShow.isNullOrBlank() && onViewRawPayload != null) {
+                        { onViewRawPayload(payloadToShow) }
+                    } else null
+                )
             }
         }
     }
@@ -983,235 +1061,29 @@ fun formatDuration(durationMs: Long): String {
     }
 }
 
-private fun formatCompactTokens(count: Int): String {
-    return when {
-        count >= 1_000_000 -> String.format(Locale.US, "%.1fM", count / 1_000_000f).replace(".0M", "M")
-        count >= 1_000 -> String.format(Locale.US, "%.1fk", count / 1_000f).replace(".0k", "k")
-        else -> count.toString()
-    }
-}
-
-@Composable
-fun TokenUsageTelemetryPill(
-    usage: ai.antigem.domain.model.TokenUsage,
-    onViewPayload: (() -> Unit)? = null
-) {
-    val cachePct = if (usage.promptTokens > 0 && usage.cachedTokens > 0) {
-        ((usage.cachedTokens.toDouble() / (usage.promptTokens + usage.cachedTokens)) * 100).toInt().coerceIn(0, 100)
-    } else 0
-
-    val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val metadataColor = AppColors.textSecondary
-    val valueColor = lerp(colors.onSurface, metadataColor, 0.55f)
-    val inputColor = lerp(valueColor, AppColors.info, 0.48f)
-    val outputColor = lerp(valueColor, AppColors.success, 0.48f)
-    val cacheColor = lerp(valueColor, AppColors.warning, 0.55f)
-    val costColor = lerp(valueColor, AppColors.accentTeal, 0.50f)
-    val modelColor = lerp(valueColor, AppColors.accentAlt, 0.48f)
-    // tap: the reply's full usage and model (the raw payload, when there is one, opens from there)
-    var showDetails by remember { mutableStateOf(false) }
-    val showCost by ai.antigem.data.preferences.ReplyCostSetting.show.collectAsState()
-
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = colors.surfaceVariant.copy(alpha = if (isDark) 0.35f else 0.55f),
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(onClickLabel = L.common.details, role = Role.Button) { showDetails = true }
-    ) {
-        // one line, always: the model name gives way (…) before anything wraps
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 7.dp, vertical = 3.dp)
-                // TalkBack: announce the exact counts and what they measure.
-                .clearAndSetSemantics {
-                    contentDescription = buildList {
-                        add(L.components.a11y.tokenUsage(usage.promptTokens, usage.outputTokens))
-                        if (usage.cachedTokens > 0) add("${L.components.tokenUsageDetails.cacheRead} ${usage.cachedTokens} ($cachePct%)")
-                        if (usage.durationMs > 0) add("${L.components.tokenUsageDetails.time} ${formatDuration(usage.durationMs)}")
-                        usage.model?.takeIf { it.isNotBlank() }?.let { add("${L.components.tokenUsageDetails.model} ${shortModelName(it)}") }
-                        if (usage.isEstimated) add(L.components.tokenUsageDetails.tokenCountsAreEstimates)
-                    }.joinToString(", ")
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            TokenUsageMetric(
-                value = formatCompactTokens(usage.promptTokens),
-                icon = Icons.Outlined.ArrowDownward,
-                iconTint = lerp(metadataColor, AppColors.info, 0.75f),
-                color = inputColor
-            )
-            TokenUsageMetric(
-                value = formatCompactTokens(usage.outputTokens),
-                icon = Icons.Outlined.ArrowUpward,
-                iconTint = lerp(metadataColor, AppColors.success, 0.75f),
-                color = outputColor
-            )
-            if (usage.cachedTokens > 0) {
-                val cacheCount = remember(usage.cachedTokens) {
-                    NumberFormat.getIntegerInstance(Locale.US).format(usage.cachedTokens)
-                }
-                TokenUsageMetric(
-                    value = "$cacheCount ($cachePct%)",
-                    icon = Icons.Outlined.Storage,
-                    iconTint = lerp(metadataColor, AppColors.warning, 0.80f),
-                    color = cacheColor,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            if (usage.durationMs > 0) {
-                TokenUsageMetric(
-                    value = formatDuration(usage.durationMs),
-                    icon = Icons.Outlined.Schedule,
-                    iconTint = metadataColor,
-                    color = metadataColor,
-                    fontWeight = FontWeight.Normal
-                )
-            }
-            // what the reply cost, when the agent reports it (OpenCode, Claude) and Settings → Appearance turns it on
-            // (off by default: the details sheet shows it either way)
-            if (showCost) usage.costUsd?.takeIf { it > 0 }?.let { cost ->
-                Text(
-                    text = formatCost(cost),
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = costColor,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            usage.model?.takeIf { it.isNotBlank() }?.let { model ->
-                Text(
-                    text = shortModelName(model),
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = modelColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-            }
-            if (usage.isEstimated) {
-                Text(
-                    text = "(est.)",
-                    fontSize = 9.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = metadataColor.copy(alpha = 0.7f),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
-    }
-    if (showDetails) {
-        TokenUsageDetailsSheet(usage, onViewPayload) { showDetails = false }
-    }
-}
-
-@Composable
-private fun TokenUsageMetric(
-    value: String,
-    icon: ImageVector,
-    iconTint: Color,
-    color: Color,
-    fontWeight: FontWeight = FontWeight.SemiBold
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(11.dp), tint = iconTint)
-        Text(
-            text = value,
-            fontSize = 10.5.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = fontWeight,
-            color = color,
-            maxLines = 1,
-            softWrap = false
-        )
-    }
-}
-
 @Composable
 fun ContextSummaryCheckpointBanner(
     summaryText: String,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            // TalkBack: "Expanded" / "Collapsed"
-            .semantics { stateDescription = if (expanded) L.components.a11y.expanded else L.components.a11y.collapsed }
-            .clickable(
-                role = Role.Button,
-                onClickLabel = if (expanded) L.common.hide else L.common.show
-            ) { expanded = !expanded },
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(1.dp, ClaudeTerracotta.copy(alpha = 0.35f))
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = L.components.messageBubble.contextCompactedHistorySummarized,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ClaudeTerracotta,
-                    // read without the 🧠 ("brain")
-                    modifier = Modifier.weight(1f).clearAndSetSemantics {
-                        contentDescription = L.components.messageBubble.contextCompactedHistorySummarized.replace("🧠", "").trim()
-                    }
-                )
-                Text(
-                    text = if (expanded) "Hide ▲" else L.components.messageBubble.showDetails,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    // read without the ▲ / ▼
-                    modifier = Modifier.clearAndSetSemantics {
-                        contentDescription = if (expanded) L.common.hide else L.components.messageBubble.showDetails.replace("▼", "").trim()
-                    }
-                )
-            }
-
-            if (expanded) {
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
-                Spacer(modifier = Modifier.height(8.dp))
-                SelectionContainer {
-                    Text(
-                        text = summaryText,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                    )
-                }
-            }
-        }
-    }
+    ActiveContextSummaryCard(
+        summaryText = summaryText,
+        onEditSummary = null,
+        onDeleteSummary = null,
+        modifier = modifier.padding(bottom = 8.dp)
+    )
 }
 
-private fun formatUserDisplayContent(content: String): String {
-    return content.trim()
-}
+private fun formatUserDisplayContent(content: String): String = content.trim()
 
 /** Where a picture attachment is read from: its local copy, its bridge address, or its path. */
 internal fun attachmentRawUri(attachment: ai.antigem.domain.model.ChatAttachment, includeData: Boolean = true): String {
     val path = attachment.path
+    val localUri = attachment.localUri
+    val url = attachment.url
     return when {
-        !attachment.localUri.isNullOrBlank() -> attachment.localUri
-        !attachment.url.isNullOrBlank() -> ai.antigem.data.preferences.AuthPreferences.rebaseBridgeUrl(attachment.url)
+        !localUri.isNullOrBlank() -> localUri
+        !url.isNullOrBlank() -> ai.antigem.data.preferences.AuthPreferences.rebaseBridgeUrl(url)
         path.startsWith("data:image/") || path.startsWith("http://") || path.startsWith("https://") || path.startsWith("content://") -> path
         path.startsWith("file://") -> path
         path.isNotBlank() -> "file://$path"
@@ -1233,6 +1105,8 @@ internal fun UserMessageImageItem(
     imageModifier: Modifier = Modifier.fillMaxSize(),
     sizePx: Int? = null,
     onFailed: (() -> Unit)? = null,
+    singlePromptImage: Boolean = false,
+    promptGrid: Boolean = false,
     onImageClick: ((String) -> Unit)?
 ) {
     val context = LocalContext.current
@@ -1242,9 +1116,16 @@ internal fun UserMessageImageItem(
     val memKey = remember(coilData) { if (coilData?.startsWith("data:") == true) "" else HubMediaResolver.normalizeKey(coilData.orEmpty()) }
     val load = if (onFailed != null) remember(attachment) { ImageLoadState() } else null
 
+    var ratio by androidx.compose.runtime.saveable.rememberSaveable(attachment.id) { mutableFloatStateOf(1f) }
+    val cardWidth = minOf(if (ratio > 1.15f) 204.dp else 176.dp, 216.dp * ratio)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .then(if (singlePromptImage) Modifier.width(cardWidth).aspectRatio(ratio) else Modifier)
+            .clip(RoundedCornerShape(when {
+                singlePromptImage -> 16.dp
+                promptGrid -> 14.dp
+                else -> 10.dp
+            }))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             .then(if (onImageClick == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = L.components.a11y.viewImage) {
                 coilData?.let(onImageClick)
@@ -1258,7 +1139,12 @@ internal fun UserMessageImageItem(
                     .apply { sizePx?.let { size(it) } }
                     .crossfade(false)
                     .listener(
-                        onSuccess = { _, _ -> android.util.Log.d("ANTI_MEDIA", "AsyncImage: Loaded successfully for ${attachment.name}") },
+                        onSuccess = { _, result ->
+                            if (singlePromptImage) {
+                                val image = result.drawable
+                                ratio = (image.intrinsicWidth.toFloat() / image.intrinsicHeight.coerceAtLeast(1)).coerceIn(.54f, 1.85f)
+                            }
+                        },
                         onError = { _, res ->
                             android.util.Log.e("ANTI_MEDIA", "AsyncImage: Failed for ${attachment.name}: ${res.throwable.message}")
                             load?.failedOn?.value = coilData
@@ -1301,23 +1187,21 @@ private fun UserMessageImagesGrid(
         UserMessageImageItem(
             attachment = attachments.first(),
             sizePx = 720,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(180.dp),
+            singlePromptImage = true,
             onImageClick = onImageClick
         )
     } else if (attachments.size == 2) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.width(242.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             for (att in attachments) {
                 UserMessageImageItem(
                     attachment = att,
-                    sizePx = 480,
+                    sizePx = 480, promptGrid = true,
                     modifier = Modifier
                         .weight(1f)
-                        .height(130.dp),
+                        .height(148.dp),
                     onImageClick = onImageClick
                 )
             }
@@ -1325,7 +1209,7 @@ private fun UserMessageImagesGrid(
     } else {
         // 3 or more images: chunked in rows of 2
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.width(202.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             val chunks = attachments.chunked(2)
@@ -1337,10 +1221,10 @@ private fun UserMessageImagesGrid(
                     for (att in row) {
                         UserMessageImageItem(
                             attachment = att,
-                            sizePx = 480,
+                            sizePx = 480, promptGrid = true,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(110.dp),
+                                .height(124.dp),
                             onImageClick = onImageClick
                         )
                     }
@@ -1409,17 +1293,18 @@ private fun UserMessageDocumentItem(
                     }
                     return@clickable
                 }
+                val localUri = attachment.localUri
                 if (isText) {
                     val targetPath = when {
                         attachment.path.isNotBlank() -> attachment.path
-                        !attachment.localUri.isNullOrBlank() -> attachment.localUri
+                        !localUri.isNullOrBlank() -> localUri
                         else -> attachment.name
                     }
                     fileLinkHandler.onOpenFile(targetPath)
                 } else {
                     try {
                         val uri = when {
-                            !attachment.localUri.isNullOrBlank() -> Uri.parse(attachment.localUri)
+                            !localUri.isNullOrBlank() -> Uri.parse(localUri)
                             attachment.path.isNotBlank() && File(attachment.path).exists() -> {
                                 val file = File(attachment.path)
                                 androidx.core.content.FileProvider.getUriForFile(
@@ -1496,25 +1381,4 @@ internal fun countContextBlocks(sent: String): Int {
         at = sent.indexOf(tag, at + tag.length)
     }
     return n
-}
-
-internal fun formatCost(cost: Double): String {
-    val decimals = when {
-        !(cost > 0) || cost >= 0.01 -> 2
-        cost >= 0.0001 -> 4
-        else -> (kotlin.math.ceil(-kotlin.math.log10(cost)).toInt() + 1).coerceIn(6, 12)
-    }
-    return "$" + String.format(java.util.Locale.US, "%.${decimals}f", cost)
-}
-
-/**
- * A cost with all its digits, for the details sheet: "$0.010135" where the footer says "$0.01". Six decimals (more for
- * a tiny one), the zeros at the end taken off down to two.
- */
-internal fun formatCostFull(cost: Double): String {
-    if (!(cost > 0)) return "$0.00"
-    val decimals = (kotlin.math.ceil(-kotlin.math.log10(cost)).toInt() + 1).coerceIn(6, 12)
-    val text = String.format(java.util.Locale.US, "%.${decimals}f", cost).trimEnd('0')
-    val shown = text.length - text.indexOf('.') - 1
-    return "$" + text + "0".repeat((2 - shown).coerceAtLeast(0))
 }

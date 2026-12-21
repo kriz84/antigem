@@ -32,20 +32,24 @@ internal fun AppQueueCard(manager: MessageQueueManager, view: QueueView, enabled
     var menu by remember(key) { mutableStateOf(false) }
     var clear by remember(key) { mutableStateOf(false) }
     var edit by remember(key) { mutableStateOf<PendingMessage?>(null) }
+    var confirmSend by remember(key) { mutableStateOf<Pair<String, QueueTurn>?>(null) }
     var drag by remember(key) { mutableStateOf<String?>(null) }
     val paused = q.paused != null
     val accent = if (paused) AppColors.warning else MaterialTheme.colorScheme.primary
     val count = q.items.size
     val talkBack = rememberTalkBackOn()
     val button = Modifier.a11yMinTouchTarget(talkBack).size(36.dp)
-    DisposableEffect(manager, key, edit, clear, drag, menu) {
-        manager.editing(edit?.id ?: drag ?: if (clear || menu) "options" else null)
+    LaunchedEffect(view.turn) {
+        if (view.turn != null && confirmSend?.second != view.turn) confirmSend = null
+    }
+    DisposableEffect(manager, key, edit, clear, drag, menu, confirmSend) {
+        manager.editing(edit?.id ?: confirmSend?.first ?: drag ?: if (clear || menu) "options" else null)
         onDispose { manager.editing(null) }
     }
     Surface(
-        Modifier.fillMaxWidth().padding(bottom = 6.dp),
-        shape = RoundedCornerShape(18.dp), color = AppColors.card,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.24f))
+        Modifier.fillMaxWidth().padding(top = 6.dp),
+        shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(.5.dp, accent.copy(alpha = .32f))
     ) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -74,7 +78,7 @@ internal fun AppQueueCard(manager: MessageQueueManager, view: QueueView, enabled
                     IconButton({ menu = true }, button) {
                         Icon(Icons.Rounded.MoreVert, L.queue.options, Modifier.size(18.dp))
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text(L.queue.clear) },
                             onClick = { menu = false; clear = true }, leadingIcon = { Icon(Icons.Rounded.Delete, null) })
                     }
@@ -89,6 +93,8 @@ internal fun AppQueueCard(manager: MessageQueueManager, view: QueueView, enabled
                 q.paused == QueuePause.ERROR -> L.queue.failed
                 paused && view.automatic -> L.queue.paused
                 !view.available -> L.queue.offline
+                view.steerTurn != null && q.items.any { canSteerMessage(it.text) } -> L.queue.steerHint
+                !view.canSend && view.canSendNow -> L.queue.forceHint
                 !view.canSend -> L.queue.waiting
                 !view.automatic -> L.queue.ready
                 q.awaitingTurn -> L.queue.held
@@ -96,60 +102,82 @@ internal fun AppQueueCard(manager: MessageQueueManager, view: QueueView, enabled
             }
             Text(status, Modifier.padding(start = 6.dp, bottom = 5.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 color = if (paused) accent else AppColors.textSecondary, fontSize = 12.sp, lineHeight = 15.sp)
-            if (!collapsed) LazyColumn(Modifier.heightIn(max = 168.dp)) {
-                itemsIndexed(q.items, key = { _, item -> item.id }) { index, item ->
-                    val sending = item.id == q.sending
-                    val label = item.text.take(180).replace('\n', ' ').trim()
-                    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (count > 1 && q.sending == null) {
-                            Icon(Icons.Rounded.DragIndicator, L.queue.drag,
-                                Modifier.width(30.dp).height(46.dp).pointerInput(item.id) {
-                                    var distance = 0f
-                                    val step = 46.dp.toPx()
-                                    detectVerticalDragGestures(
-                                        onDragStart = { drag = item.id; distance = 0f },
-                                        onDragCancel = { drag = null }, onDragEnd = { drag = null }
-                                    ) { change, dy ->
-                                        change.consume()
-                                        distance += dy
-                                        if (kotlin.math.abs(distance) >= step * 0.75f) {
-                                            val direction = if (distance > 0) 1 else -1
-                                            manager.move(key, item.id, direction)
-                                            distance -= direction * step
+            androidx.compose.animation.AnimatedVisibility(!collapsed, enter = queueEnter(), exit = queueExit()) {
+                LazyColumn(Modifier.heightIn(max = 148.dp)) {
+                    itemsIndexed(q.items, key = { _, item -> item.id }) { index, item ->
+                        val sending = item.id == q.sending
+                        val label = item.text.take(180).replace('\n', ' ').trim()
+                        val steer = view.steerTurn.takeIf { canSteerMessage(item.text) }
+                        Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (count > 1 && q.sending == null) {
+                                Icon(Icons.Rounded.DragIndicator, L.queue.drag,
+                                    Modifier.width(30.dp).height(46.dp).pointerInput(item.id) {
+                                        var distance = 0f
+                                        val step = 46.dp.toPx()
+                                        detectVerticalDragGestures(
+                                            onDragStart = { drag = item.id; distance = 0f },
+                                            onDragCancel = { drag = null }, onDragEnd = { drag = null }
+                                        ) { change, dy ->
+                                            change.consume()
+                                            distance += dy
+                                            if (kotlin.math.abs(distance) >= step * 0.75f) {
+                                                val direction = if (distance > 0) 1 else -1
+                                                manager.move(key, item.id, direction)
+                                                distance -= direction * step
+                                            }
                                         }
-                                    }
-                                }.semantics {
-                                    customActions = buildList {
-                                        if (index > 0) add(CustomAccessibilityAction(L.queue.moveUp) { manager.move(key, item.id, -1); true })
-                                        if (index < count - 1) add(CustomAccessibilityAction(L.queue.moveDown) { manager.move(key, item.id, 1); true })
-                                    }
-                                }.padding(4.dp), tint = if (drag == item.id) accent else AppColors.textSecondary)
-                        }
-                        Column(Modifier.weight(1f).clickable(enabled = !sending, onClickLabel = L.queue.edit) { edit = item }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)) {
-                            if (label.isNotBlank()) Text(label, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2,
-                                overflow = TextOverflow.Ellipsis, color = if (drag == item.id) accent else AppColors.onBackground)
-                            if (item.attachments.isNotEmpty()) Text(
-                                L.components.queuedMessagesCard.attachmentsCount(item.attachments.size),
-                                fontSize = 12.sp, color = AppColors.textSecondary)
-                        }
-                        if (sending) CircularProgressIndicator(Modifier.padding(10.dp).size(16.dp), strokeWidth = 2.dp)
-                        else {
-                            IconButton({ edit = item }, button) {
-                                Icon(Icons.Rounded.Edit, L.queue.edit, Modifier.size(16.dp), tint = AppColors.textSecondary)
+                                    }.semantics {
+                                        customActions = buildList {
+                                            if (index > 0) add(CustomAccessibilityAction(L.queue.moveUp) { manager.move(key, item.id, -1); true })
+                                            if (index < count - 1) add(CustomAccessibilityAction(L.queue.moveDown) { manager.move(key, item.id, 1); true })
+                                        }
+                                    }.padding(4.dp), tint = if (drag == item.id) accent else AppColors.textSecondary)
                             }
-                            IconButton({ manager.send(key, item.id) }, button, enabled = view.canSend) {
-                                Icon(Icons.Rounded.ArrowUpward, L.components.queuedMessagesCard.sendNowValue(label.take(60)), Modifier.size(19.dp))
+                            Column(Modifier.weight(1f).clickable(enabled = !sending, onClickLabel = L.queue.edit) { edit = item }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)) {
+                                if (label.isNotBlank()) Text(label, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis, color = if (drag == item.id) accent else AppColors.onBackground)
+                                if (item.attachments.isNotEmpty()) Text(
+                                    L.components.queuedMessagesCard.attachmentsCount(item.attachments.size),
+                                    fontSize = 12.sp, color = AppColors.textSecondary)
                             }
-                            IconButton({ manager.remove(key, item.id) }, button) {
-                                Icon(Icons.Rounded.Close, L.components.queuedMessagesCard.deleteValue(label.take(60)),
-                                    Modifier.size(17.dp), tint = AppColors.textSecondary)
+                            if (sending) CircularProgressIndicator(Modifier.padding(10.dp).size(16.dp), strokeWidth = 2.dp)
+                            else {
+                                IconButton({ edit = item }, button) {
+                                    Icon(Icons.Rounded.Edit, L.queue.edit, Modifier.size(16.dp), tint = AppColors.textSecondary)
+                                }
+                                IconButton({
+                                    when {
+                                        steer != null -> manager.send(key, item.id, steerTurn = steer)
+                                        view.canSend -> manager.send(key, item.id)
+                                        else -> view.turn?.let { confirmSend = item.id to it }
+                                    }
+                                }, button, enabled = view.canSendNow || steer != null) {
+                                    val description = if (steer != null) L.queue.steerNow(label.take(60))
+                                        else L.components.queuedMessagesCard.sendNowValue(label.take(60))
+                                    Icon(Icons.Rounded.ArrowUpward, description, Modifier.size(19.dp))
+                                }
+                                IconButton({ manager.remove(key, item.id) }, button) {
+                                    Icon(Icons.Rounded.Close, L.components.queuedMessagesCard.deleteValue(label.take(60)),
+                                        Modifier.size(17.dp), tint = AppColors.textSecondary)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+    confirmSend?.let { (id, turn) ->
+        StopGenerationDialog(
+            sendQueued = true,
+            onDismiss = { confirmSend = null },
+            onConfirm = {
+                confirmSend = null
+                manager.editing(null)
+                manager.send(key, id, confirmedTurn = turn)
+            }
+        )
     }
     if (clear) AlertDialog(
         onDismissRequest = { clear = false }, title = { Text(L.queue.clear) }, text = { Text(L.queue.confirmClear) },

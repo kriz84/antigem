@@ -13,7 +13,6 @@ import ai.antigem.ui.settings.chroot.ChrootSection
 import ai.antigem.ui.settings.chroot.ChrootTag
 import ai.antigem.ui.settings.search.SearchableSetting
 import ai.antigem.ui.settings.search.searchableSetting
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -24,7 +23,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +32,7 @@ import kotlinx.coroutines.CancellationException
 
 /** A running container is not necessarily the agent or IDE destination. */
 @Composable
-internal fun DroidspacesRuntimeCard(cardBg: Color, border: BorderStroke, refresh: Int,
+internal fun DroidspacesRuntimeCard(refresh: Int,
                                    manage: (String?) -> Unit, create: () -> Unit) {
     val context = LocalContext.current
     val t = L.droidspaces
@@ -59,7 +57,7 @@ internal fun DroidspacesRuntimeCard(cardBg: Color, border: BorderStroke, refresh
 
     SearchableSetting(SettingsSection.SERVERS, L.droidspaces.title,
         hint = L.droidspaces.cardHint, keywords = "Droidspaces Ubuntu Debian systemd terminal sudo password rootfs.json repositories") {
-        ChrootSection(t.newTab, t.cardHint, Icons.Outlined.Dns, AppColors.info, cardBg, border) {
+        ChrootSection(t.newTab, t.cardHint, Icons.Outlined.Dns, AppColors.info) {
             when {
                 !inspect -> Unit
                 problem == Droidspaces.Problem.MISSING -> ChrootNote(t.missing)

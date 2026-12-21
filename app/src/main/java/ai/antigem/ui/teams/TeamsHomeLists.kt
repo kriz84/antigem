@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import ai.antigem.theme.ChatType
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,50 +38,69 @@ import ai.antigem.i18n.L
 
 /** People: each team as a section (tap its name → the team page), then members in no team. */
 @Composable
-fun PeopleByTeam(vm: ChatViewModel, members: List<Member>, version: Long, onMember: (String) -> Unit, onNewMember: () -> Unit, onTeam: (String) -> Unit) {
+internal fun PeopleByTeam(
+    vm: ChatViewModel, members: List<Member>, version: Long, onMember: (String) -> Unit,
+    onNewMember: () -> Unit, onTeam: (String) -> Unit, bars: PaddingValues, notices: @Composable () -> Unit
+) {
     val teams by TeamCore.teams.collectAsState()
-    if (members.isEmpty()) {
-        Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.padding(top = 80.dp))
-            Text(L.teams.homeLists.noMembersYet, style = MaterialTheme.typography.titleMedium)
-            Text(L.teams.homeLists.membersAreAiColleaguesEachHas,
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-            TextButton(onClick = onNewMember, modifier = Modifier.padding(top = 8.dp)) { Text(L.teams.homeLists.createYourFirstMember) }
-        }
-        return
-    }
     val inTeams = teams.flatMap { it.members }.toSet()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-        teams.forEach { t ->
-            item(key = "t" + t.id) {
-                Row(Modifier.fillMaxWidth().clickable { onTeam(t.id) }.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(t.name.uppercase(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        if (t.purpose.isNotBlank()) Text(t.purpose, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    val chat = remember(t.id, version) { TeamCore.chats().firstOrNull { it.kind == ChatKind.TEAM && it.teamId == t.id } }
-                    val unread = remember(chat, version) { chat?.let { TeamCore.unread(it) } ?: 0 }
-                    Text(L.teams.homeLists.teamChat, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    if (unread > 0) UnreadDot()
+    TeamsList(bars, notices) {
+        if (members.isEmpty()) {
+            item("empty") {
+                TeamsEmpty(L.teams.homeLists.noMembersYet) {
+                    Text(L.teams.homeLists.membersAreAiColleaguesEachHas, textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = onNewMember) { Text(L.teams.homeLists.createYourFirstMember) }
                 }
             }
-            items(members.filter { it.id in t.members }, key = { "m" + t.id + it.id }) { m -> PersonRow(vm, m, version, if (m.id == t.lead) L.teams.homeLists.lead else null) { onMember(m.id) } }
+            return@TeamsList
+        }
+        teams.forEach { team ->
+            val people = members.filter { it.id in team.members }
+            item(key = "team:${team.id}") {
+                val chat = remember(team.id, version) {
+                    TeamCore.chats().firstOrNull { it.kind == ChatKind.TEAM && it.teamId == team.id }
+                }
+                val unread = remember(chat, version) { chat?.let { TeamCore.unread(it) } ?: 0 }
+                TeamsRow(last = people.isEmpty()) {
+                    Row(Modifier.fillMaxWidth().clickable { onTeam(team.id) }.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(team.name, style = ChatType.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (team.purpose.isNotBlank()) Text(team.purpose, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(L.teams.homeLists.teamChat, style = ChatType.section, color = MaterialTheme.colorScheme.primary)
+                        if (unread > 0) UnreadDot()
+                    }
+                }
+            }
+            itemsIndexed(people, key = { _, m -> "member:${team.id}:${m.id}" }) { index, member ->
+                TeamsRow(first = false, last = index == people.lastIndex) {
+                    PersonRow(vm, member, version, L.teams.homeLists.lead.takeIf { member.id == team.lead }) {
+                        onMember(member.id)
+                    }
+                }
+            }
         }
         val rest = members.filter { it.id !in inTeams }
-        if (rest.isNotEmpty()) {
-            if (teams.isNotEmpty()) item(key = "rest") {
-                Text(L.teams.homeLists.notInATeam, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
+        if (rest.isNotEmpty() && teams.isNotEmpty()) item("rest") { SectionLabel(L.teams.homeLists.notInATeam) }
+        itemsIndexed(rest, key = { _, m -> "rest:${m.id}" }) { index, member ->
+            TeamsRow(first = index == 0, last = index == rest.lastIndex) {
+                PersonRow(vm, member, version, null) { onMember(member.id) }
             }
-            items(rest, key = { "r" + it.id }) { m -> PersonRow(vm, m, version, null) { onMember(m.id) } }
         }
     }
 }
 
 @Composable
-private fun PersonRow(vm: ChatViewModel, m: Member, version: Long, badge: String?, onClick: () -> Unit) {
+private fun SectionLabel(label: String) {
+    Text(label, style = ChatType.section, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 6.dp))
+}
+
+@Composable
+internal fun PersonRow(vm: ChatViewModel, m: Member, version: Long, badge: String?, onClick: () -> Unit) {
     val h = remember(m, version) { MemberHealth.check(vm, m) }
     val working = remember(m.id, version) { TeamCore.isWorking(m.id) }
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -89,7 +108,8 @@ private fun PersonRow(vm: ChatViewModel, m: Member, version: Long, badge: String
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(m.name + (badge?.let { " · $it" } ?: ""), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(m.name + (badge?.let { " · $it" } ?: ""), style = ChatType.history, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // saved a lesson or a note about someone since the user last opened its Growth tab (docs/teams/05-growth.md)
                 if (remember(m.id, version) { ai.antigem.data.teams.growth.Growth.grew(m.id) }) Text(L.teams.homeLists.newLesson,
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
@@ -114,28 +134,35 @@ private fun UnreadDot() {
 
 /** Chats: team chats and groups (dot = something for you), DM topics, then members' side chats (muted, read-only). */
 @Composable
-fun ChatsAll(members: List<Member>, version: Long, onOpenChat: (TeamSession) -> Unit, onChat: (String) -> Unit) {
+internal fun ChatsAll(
+    members: List<Member>, version: Long, onOpenChat: (TeamSession) -> Unit, onChat: (String) -> Unit,
+    bars: PaddingValues, notices: @Composable () -> Unit
+) {
     val chats = remember(version) { TeamCore.chats() }
     val topics = remember(members, version) {
         members.flatMap { m -> TeamCore.dmTopics(m.id).map { m to it } }.sortedByDescending { maxOf(it.second.lastTurnAt, it.second.createdAt) }
     }
     val talk = chats.filter { it.kind != ChatKind.SIDE }
     val side = chats.filter { it.kind == ChatKind.SIDE }
-    if (talk.isEmpty() && topics.isEmpty() && side.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text(L.teams.homeLists.noChatsYetTapNewTo, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TeamsList(bars, notices) {
+        if (talk.isEmpty() && topics.isEmpty() && side.isEmpty()) {
+            item("empty") { TeamsEmpty(L.teams.homeLists.noChatsYetTapNewTo) }
         }
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-        items(talk, key = { "c" + it.id }) { ch -> ChatRow(ch, version, muted = false) { onChat(ch.id) } }
-        items(topics, key = { "d" + it.second.id }) { (m, s) -> TopicRow(m, s, showName = true) { onOpenChat(s) } }
-        if (side.isNotEmpty()) {
-            item(key = "side") {
-                Text(L.teams.homeLists.membersSideChatsYouCanRead, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
+        itemsIndexed(talk, key = { _, chat -> "chat:${chat.id}" }) { i, chat ->
+            TeamsRow(i == 0, i == talk.lastIndex) {
+                ChatRow(chat, version, muted = false) { onChat(chat.id) }
             }
-            items(side, key = { "s" + it.id }) { ch -> ChatRow(ch, version, muted = true) { onChat(ch.id) } }
+        }
+        itemsIndexed(topics, key = { _, topic -> "dm:${topic.second.id}" }) { i, (member, session) ->
+            TeamsRow(i == 0, i == topics.lastIndex) {
+                TopicRow(member, session, showName = true) { onOpenChat(session) }
+            }
+        }
+        if (side.isNotEmpty()) item("side") { SectionLabel(L.teams.homeLists.membersSideChatsYouCanRead) }
+        itemsIndexed(side, key = { _, chat -> "side:${chat.id}" }) { i, chat ->
+            TeamsRow(i == 0, i == side.lastIndex) {
+                ChatRow(chat, version, muted = true) { onChat(chat.id) }
+            }
         }
     }
 }
@@ -146,13 +173,11 @@ private fun ChatRow(ch: TeamChat, version: Long, muted: Boolean, onClick: () -> 
     val unread = remember(ch, version) { if (muted) 0 else TeamCore.unread(ch) }
     val faces = ch.memberIds.mapNotNull { TeamCore.member(it) }.take(3)
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp)) {
-            faces.forEachIndexed { i, m -> MemberFace(m, 26.dp, modifier = Modifier.padding(start = (i * 7).dp, top = (i * 7).dp)) }
-        }
+        StackedMemberFaces(faces, 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(ch.title + when (ch.kind) { ChatKind.TEAM -> L.teams.homeLists.teamChat2; ChatKind.SIDE -> ""; else -> " · group" },
-                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(ch.title + when (ch.kind) { ChatKind.TEAM -> L.teams.homeLists.teamChat2; ChatKind.SIDE -> ""; else -> " · " + L.teams.drawer.groupLabel },
+                style = ChatType.history, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val who = last?.let { l -> when (l.speaker) { "user" -> "You"; "core" -> "AntiGem"; else -> TeamCore.member(l.speaker)?.name ?: "" } }
             Text(last?.let { "$who: ${it.text}" } ?: L.teams.homeLists.noMessagesYet, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -164,21 +189,18 @@ private fun ChatRow(ch: TeamChat, version: Long, muted: Boolean, onClick: () -> 
 
 /** Activity: everything members did, side chats included (level 0: nothing here ever notifies). */
 @Composable
-fun ActivityFeed(version: Long) {
+internal fun ActivityFeed(version: Long, bars: PaddingValues, notices: @Composable () -> Unit) {
     val rows = remember(version) { TeamCore.activity(200) }
-    if (rows.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text(L.teams.homeLists.nothingYetWhatMembersDoShows, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        return
-    }
     val fmt = remember { java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp)) {
+    TeamsList(bars, notices) {
+        if (rows.isEmpty()) item("empty") { TeamsEmpty(L.teams.homeLists.nothingYetWhatMembersDoShows) }
         items(rows.size) { i ->
             val (at, text) = rows[i]
-            Column(Modifier.padding(vertical = 5.dp)) {
-                Text(fmt.format(java.util.Date(at)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(text, style = MaterialTheme.typography.bodyMedium)
+            TeamsRow(i == 0, i == rows.lastIndex) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(fmt.format(java.util.Date(at)), style = ChatType.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }

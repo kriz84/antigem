@@ -20,6 +20,8 @@ permissions:
 jobs:
   android:
     if: >-
+      github.ref == 'refs/heads/main-dev' ||
+      github.ref == 'refs/heads/main' ||
       github.ref == 'refs/heads/standalone-dev' ||
       github.ref == 'refs/heads/standalone'
     runs-on: ubuntu-latest

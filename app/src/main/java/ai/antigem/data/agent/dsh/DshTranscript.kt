@@ -62,6 +62,8 @@ class DshTranscript(var sessionId: String = "") {
     private val errorCards = mutableListOf<Pair<Long, Pair<String, String>>>()
     /** A turn/start without its turn/end yet. */
     private var turnOpen = false
+    private var turnStart = -1L
+    val activeTurnSeq: Long? get() = turnStart.takeIf { turnOpen && !compactPending }
     /** The oldest seq loaded (older turns exist when [hasOlder]). */
     var firstSeq = -1L
         private set
@@ -102,14 +104,31 @@ class DshTranscript(var sessionId: String = "") {
      * [active]: dsh says the session is working.
      */
     fun loadHistory(page: DshTranscriptPage, active: Boolean, older: Boolean = false) {
-        page.header?.let { header = it }
-        if (!older) {
-            hasOlder = page.has_more
-            if (page.first_seq >= 0 && (firstSeq < 0 || page.first_seq < firstSeq || events.isEmpty())) firstSeq = page.first_seq
-        } else {
-            hasOlder = page.has_more
+        // A refresh of the newest page may overlap a longer, already paged transcript.
+        // Only the page at the oldest loaded boundary can describe what precedes it.
+        if (older || firstSeq < 0 || page.first_seq in 0L..firstSeq) {
             if (page.first_seq >= 0) firstSeq = page.first_seq
+            hasOlder = page.has_more && firstSeq >= 0
         }
+        mergeEvents(page, active, older)
+    }
+
+    /** after_seq responses only describe new events, even when the response is empty. */
+    fun catchUp(page: DshTranscriptPage, active: Boolean) {
+        mergeEvents(page, active, older = false)
+    }
+
+    /** A final empty page is valid. Never advance to the same cursor or skip
+     * history after an out-of-order response. */
+    internal fun prepend(page: DshTranscriptPage): Boolean {
+        if (!hasOlder || (page.session.isNotEmpty() && page.session != sessionId)) return false
+        if (page.first_seq !in 0L until firstSeq && (page.events.isNotEmpty() || page.has_more)) return false
+        loadHistory(page, active = running, older = true)
+        return true
+    }
+
+    private fun mergeEvents(page: DshTranscriptPage, active: Boolean, older: Boolean) {
+        page.header?.let { header = it }
         for (ev in page.events) {
             val seq = ev.long("seq") ?: continue
             events[seq * 4] = ev
@@ -119,7 +138,7 @@ class DshTranscript(var sessionId: String = "") {
         for (ev in events.descendingMap().values) {
             when (ev.str("type")) {
                 "turn/end" -> break
-                "turn/start" -> { turnOpen = true; break }
+                "turn/start" -> { turnOpen = true; turnStart = ev.long("seq") ?: -1L; break }
             }
         }
         running = active
@@ -136,7 +155,7 @@ class DshTranscript(var sessionId: String = "") {
         val key = if (seq != null) seq * 4 else (events.lastKeyOrNull() ?: 0L) + 1
         events[key] = ev
         when (type) {
-            "turn/start" -> { turnOpen = true; retryLine = null }
+            "turn/start" -> { turnOpen = true; turnStart = seq ?: key; retryLine = null }
             "turn/end" -> { turnOpen = false; clearLive(); retryLine = null }
             "assistant/message" -> { clearLive(); retryLine = null }
             "step/start" -> retryLine = null

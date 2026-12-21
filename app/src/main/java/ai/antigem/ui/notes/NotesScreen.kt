@@ -1,14 +1,29 @@
 package ai.antigem.ui.notes
 
+import ai.antigem.theme.ChatType
+import ai.antigem.theme.ModernUi
+import ai.antigem.ui.components.LocalChatPage
+import ai.antigem.ui.components.ToolAction
+import ai.antigem.ui.components.ToolAddButton
+import ai.antigem.ui.components.ToolFilter
+import ai.antigem.ui.components.ToolHeader
+import ai.antigem.ui.components.ToolMore
+import ai.antigem.ui.components.ToolScaffold
+import ai.antigem.ui.components.ChatMenuRow
+import ai.antigem.ui.components.ChatMenuDivider
+import ai.antigem.ui.components.bouncyVerticalScroll
+import ai.antigem.ui.components.capturePage
+import ai.antigem.ui.components.rememberBouncyLazyScroll
+import ai.antigem.ui.components.rememberFilePickerLauncher
+import ai.antigem.ui.components.rememberPane
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
 import android.content.Context
 import android.net.Uri
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
-import ai.antigem.ui.components.rememberFilePickerLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,9 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import ai.antigem.ui.components.bouncyVerticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -168,11 +181,9 @@ fun NotesScreen(
 
     BackHandler(enabled = isVisible && openId != null) { closeEditor() }
 
-    Scaffold(
-        // the chat's wallpaper behind the page (Settings → Chat wallpaper); its background then lets it show through
+    ToolScaffold(
         modifier = modifier.fillMaxSize().pageWallpaper(),
-        containerColor = chatPartBackground(),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        visible = isVisible,
         snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding().imePadding()) }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -184,6 +195,7 @@ fun NotesScreen(
                 )
             } else {
                 NotesList(
+                    isVisible = isVisible,
                     notes = notes,
                     onClose = onClose,
                     onOpen = { openId = it.id },
@@ -201,6 +213,7 @@ fun NotesScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotesList(
+    isVisible: Boolean,
     notes: List<Note>,
     onClose: () -> Unit,
     onOpen: (Note) -> Unit,
@@ -209,13 +222,18 @@ private fun NotesList(
     onImport: () -> Unit
 ) {
     var filter by rememberSaveable { mutableStateOf(NotesFilter.ALL) }
-    val chipsBounce = ai.antigem.ui.components.rememberBouncyOverscrollEffect()
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var showNewMenu by remember { mutableStateOf(false) }
-    var showMoreMenu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val searchFocus = remember { FocusRequester() }
+    fun back() {
+        if (!isVisible) return
+        if (searching) {
+            searching = false
+            query = ""
+        } else onClose()
+    }
+    BackHandler(enabled = isVisible && searching, onBack = ::back)
 
     val q = query.trim().lowercase()
     val shown = notes.asSequence()
@@ -232,116 +250,104 @@ private fun NotesList(
     val pinned = shown.filter { it.pinned }
     val others = shown.filterNot { it.pinned }
 
-    Column(Modifier.fillMaxSize()) {
-        // see-through over a wallpaper (no shadow then: it would show through as a grey band)
-        val barColor = chatPartBackground()
-        Surface(color = barColor, shadowElevation = if (barColor == Color.Transparent) 0.dp else 1.dp) {
-            Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { if (searching) { searching = false; query = "" } else onClose() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = L.common.back)
-                    }
-                    if (searching) {
-                        LaunchedEffect(Unit) { searchFocus.requestFocus() }
+    val surface = MaterialTheme.colorScheme.surface
+    val page = if (isVisible && ModernUi.effects && ModernUi.effectsAvailable(LocalView.current)) {
+        rememberPane(surface)
+    } else null
+    CompositionLocalProvider(LocalChatPage provides page) {
+        Scaffold(
+            containerColor = surface,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                ToolHeader(
+                    title = L.common.notes,
+                    onBack = ::back,
+                    overContent = true,
+                    search = if (!searching) null else ({
+                        LaunchedEffect(isVisible) { if (isVisible) searchFocus.requestFocus() }
                         PlainField(
                             value = query,
                             onValueChange = { query = it },
                             placeholder = L.notes.screen.searchNotes,
-                            textStyle = TextStyle(fontSize = 16.sp),
+                            textStyle = MaterialTheme.typography.bodyLarge,
                             singleLine = true,
-                            modifier = Modifier.weight(1f).focusRequester(searchFocus)
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(searchFocus)
                         )
-                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, contentDescription = L.notes.screen.clearSearch) }
-                    } else {
-                        Text(L.common.notes, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() })
-                        IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, contentDescription = L.common.search) }
-                        Box {
-                            IconButton(onClick = { showMoreMenu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.common.more) }
-                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(L.notes.screen.exportNotes) },
-                                    leadingIcon = { Icon(Icons.Outlined.FileUpload, null) },
-                                    enabled = notes.isNotEmpty(),
-                                    onClick = { showMoreMenu = false; onExport() }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(L.notes.screen.importNotes) },
-                                    leadingIcon = { Icon(Icons.Outlined.FileDownload, null) },
-                                    onClick = { showMoreMenu = false; onImport() }
-                                )
+                    }),
+                    filters = {
+                        NotesFilter.entries.forEach { f ->
+                            val count = when (f) {
+                                NotesFilter.ALL -> notes.size
+                                NotesFilter.NOTES -> notes.count { it.kind == NoteKind.NOTE }
+                                NotesFilter.TODOS -> notes.count { it.kind == NoteKind.TODO }
                             }
+                            ToolFilter(
+                                selected = filter == f,
+                                onClick = { filter = f },
+                                label = if (count > 0) "${f.label} $count" else f.label
+                            )
+                        }
+                    }
+                ) {
+                    if (searching) {
+                        if (query.isNotEmpty()) ToolAction({ query = "" }) {
+                            Icon(Icons.Outlined.Close, L.notes.screen.clearSearch)
+                        }
+                    } else {
+                        ToolAction({ searching = true }) { Icon(Icons.Outlined.Search, L.common.search) }
+                        ToolMore { dismiss ->
+                            ChatMenuRow(L.notes.screen.exportNotes, Icons.Outlined.FileUpload, enabled = notes.isNotEmpty()) { dismiss(); onExport() }
+                            ChatMenuRow(L.notes.screen.importNotes, Icons.Outlined.FileDownload) { dismiss(); onImport() }
                         }
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth()
-                        .horizontalScroll(rememberScrollState(), overscrollEffect = chipsBounce)
-                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    NotesFilter.entries.forEach { f ->
-                        val count = when (f) {
-                            NotesFilter.ALL -> notes.size
-                            NotesFilter.NOTES -> notes.count { it.kind == NoteKind.NOTE }
-                            NotesFilter.TODOS -> notes.count { it.kind == NoteKind.TODO }
+            },
+            floatingActionButton = {
+                Box(Modifier.navigationBarsPadding()) {
+                    ToolAddButton(L.notes.screen.new) { dismiss ->
+                        ChatMenuRow(L.notes.screen.note, Icons.Outlined.EditNote) {
+                            dismiss()
+                            onNew(NoteKind.NOTE)
                         }
-                        FilterChip(
-                            selected = filter == f,
-                            onClick = { filter = f },
-                            label = { Text(if (count > 0) "${f.label} $count" else f.label) }
+                        ChatMenuRow(L.notes.screen.toDoList, Icons.Outlined.Checklist) {
+                            dismiss()
+                            onNew(NoteKind.TODO)
+                        }
+                    }
+                }
+            }
+        ) { bars ->
+            Box(Modifier.fillMaxSize().capturePage(page).navigationBarsPadding(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = 820.dp).fillMaxSize()) {
+                    if (shown.isEmpty()) {
+                        EmptyState(
+                            Modifier.padding(top = bars.calculateTopPadding()),
+                            if (q.isNotEmpty()) L.notes.screen.nothingMatchesQuery(query)
+                            else when (filter) {
+                                NotesFilter.TODOS -> L.notes.screen.noToDoListsYet
+                                NotesFilter.NOTES -> L.notes.screen.noNotesYet
+                                NotesFilter.ALL -> L.notes.screen.noNotesOrToDoLists
+                            }
                         )
+                    } else {
+                        val listBounce = rememberBouncyLazyScroll(listState)
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize().then(listBounce.modifier),
+                            userScrollEnabled = listBounce.userScrollEnabled,
+                            overscrollEffect = listBounce.overscrollEffect,
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp,
+                                top = bars.calculateTopPadding() + 10.dp, bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (pinned.isNotEmpty()) {
+                                item(key = "h_pinned") { SectionHeader(L.notes.screen.pinned) }
+                                items(pinned, key = { it.id }) { NoteCard(it, onClick = { onOpen(it) }) }
+                                if (others.isNotEmpty()) item(key = "h_others") { SectionHeader(L.notes.screen.others) }
+                            }
+                            items(others, key = { it.id }) { NoteCard(it, onClick = { onOpen(it) }) }
+                        }
                     }
-                }
-            }
-        }
-
-        Box(Modifier.fillMaxSize()) {
-            if (shown.isEmpty()) {
-                EmptyState(
-                    if (q.isNotEmpty()) L.notes.screen.nothingMatchesQuery(query)
-                    else when (filter) {
-                        NotesFilter.TODOS -> L.notes.screen.noToDoListsYet
-                        NotesFilter.NOTES -> L.notes.screen.noNotesYet
-                        NotesFilter.ALL -> L.notes.screen.noNotesOrToDoLists
-                    }
-                )
-            } else {
-                val listBounce = ai.antigem.ui.components.rememberBouncyLazyScroll(listState)
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().then(listBounce.modifier),
-                    userScrollEnabled = listBounce.userScrollEnabled,
-                    overscrollEffect = listBounce.overscrollEffect,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (pinned.isNotEmpty()) {
-                        item(key = "h_pinned") { SectionHeader(L.notes.screen.pinned) }
-                        items(pinned, key = { it.id }) { NoteCard(it, onClick = { onOpen(it) }) }
-                        if (others.isNotEmpty()) item(key = "h_others") { SectionHeader(L.notes.screen.others) }
-                    }
-                    items(others, key = { it.id }) { NoteCard(it, onClick = { onOpen(it) }) }
-                }
-            }
-
-            Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp)) {
-                FloatingActionButton(onClick = { showNewMenu = true }, containerColor = ClaudeTerracotta, contentColor = MaterialTheme.colorScheme.onPrimary) {
-                    Icon(Icons.Outlined.Add, contentDescription = L.notes.screen.new)
-                }
-                DropdownMenu(expanded = showNewMenu, onDismissRequest = { showNewMenu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(L.notes.screen.note) },
-                        leadingIcon = { Icon(Icons.Outlined.EditNote, null) },
-                        onClick = { showNewMenu = false; onNew(NoteKind.NOTE) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(L.notes.screen.toDoList) },
-                        leadingIcon = { Icon(Icons.Outlined.Checklist, null) },
-                        onClick = { showNewMenu = false; onNew(NoteKind.TODO) }
-                    )
                 }
             }
         }
@@ -369,44 +375,42 @@ private fun readNotesFile(context: Context, uri: Uri): String {
 @Composable
 private fun SectionHeader(label: String) {
     Text(
-        label.uppercase(),
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+        label,
+        style = ChatType.section,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp, top = 4.dp).semantics { heading() }
     )
 }
 
 @Composable
-private fun EmptyState(message: String) {
+private fun EmptyState(modifier: Modifier, message: String) {
     Column(
-        Modifier.fillMaxSize().padding(32.dp),
+        modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(Icons.Outlined.EditNote, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f), modifier = Modifier.size(56.dp))
+        Icon(Icons.Outlined.EditNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
         Spacer(Modifier.height(12.dp))
-        Text(message, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+        Text(message, style = ChatType.title, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
         Text(
             L.notes.screen.tapToAddOneOrAsk,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+            style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
 
 @Composable
 private fun NoteCard(note: Note, onClick: () -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (note.kind == NoteKind.TODO) {
                     Icon(Icons.Outlined.Checklist, null, tint = muted, modifier = Modifier.size(16.dp))
@@ -414,8 +418,7 @@ private fun NoteCard(note: Note, onClick: () -> Unit) {
                 }
                 Text(
                     note.title.ifBlank { L.common.untitled },
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = ChatType.title,
                     color = if (note.title.isBlank()) muted else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -446,15 +449,15 @@ private fun NoteCard(note: Note, onClick: () -> Unit) {
                 val hidden = note.items.count { it.text.isNotBlank() } - 4
                 if (hidden > 0) Text("+$hidden more", fontSize = 12.sp, color = muted)
             } else if (note.text.isNotBlank()) {
-                Text(note.text.trim(), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(note.text.trim(), style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 4, overflow = TextOverflow.Ellipsis)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(relativeTime(note.updatedAt), fontSize = 11.sp, color = muted.copy(alpha = 0.5f), modifier = Modifier.weight(1f))
+                Text(relativeTime(note.updatedAt), style = ChatType.subtitle, color = muted, modifier = Modifier.weight(1f))
                 if (note.kind == NoteKind.TODO && note.items.isNotEmpty()) {
                     Text(
-                        "${note.doneCount}/${note.items.size} done",
-                        fontSize = 11.sp,
-                        color = if (note.doneCount == note.items.size) ClaudeTerracotta else muted.copy(alpha = 0.5f),
+                        "${note.doneCount}/${note.items.size}",
+                        style = ChatType.section,
+                        color = if (note.doneCount == note.items.size) MaterialTheme.colorScheme.primary else muted,
                         modifier = Modifier.semantics { contentDescription = L.notes.screen.donecountOfItemscountDone(note.doneCount, note.items.size) }
                     )
                 }
@@ -468,9 +471,8 @@ private fun NoteCard(note: Note, onClick: () -> Unit) {
 @Composable
 private fun NoteEditor(note: Note, onBack: () -> Unit, onDelete: () -> Unit) {
     val id = note.id
-    var showMenu by remember { mutableStateOf(false) }
     var pendingFocusItemId by remember(id) { mutableStateOf<String?>(null) }
-    val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     fun insertItem(at: Int) {
         val item = TodoItem()
@@ -479,75 +481,47 @@ private fun NoteEditor(note: Note, onBack: () -> Unit, onDelete: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Surface(color = chatPartBackground()) {
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = L.common.back) }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { NotesRepository.update(id) { it.copy(pinned = !it.pinned) } }) {
-                    Icon(
-                        Icons.Outlined.PushPin,
-                        contentDescription = if (note.pinned) L.notes.screen.unpin else L.notes.screen.pin,
-                        tint = if (note.pinned) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                    )
+        ToolHeader(
+            title = if (note.kind == NoteKind.TODO) L.notes.screen.toDoList else L.notes.screen.note,
+            onBack = onBack
+        ) {
+            ToolAction(onClick = { NotesRepository.update(id) { it.copy(pinned = !it.pinned) } }) {
+                Icon(
+                    Icons.Outlined.PushPin,
+                    contentDescription = if (note.pinned) L.notes.screen.unpin else L.notes.screen.pin,
+                    tint = if (note.pinned) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+            }
+            ToolMore { dismiss ->
+                if (note.kind == NoteKind.TODO) {
+                    ChatMenuRow(L.notes.screen.checkAll, Icons.Outlined.DoneAll) { dismiss(); NotesRepository.update(id) { n -> n.copy(items = n.items.map { it.copy(done = true) }) } }
+                    ChatMenuRow(L.notes.screen.uncheckAll, Icons.Outlined.CheckBoxOutlineBlank) { dismiss(); NotesRepository.update(id) { n -> n.copy(items = n.items.map { it.copy(done = false) }) } }
+                    ChatMenuRow(L.notes.screen.clearCompleted, Icons.Outlined.ClearAll, enabled = note.doneCount > 0) { dismiss(); NotesRepository.update(id) { n -> n.copy(items = n.items.filterNot { it.done }) } }
+                    ChatMenuDivider()
                 }
-                Box {
-                    IconButton(onClick = { showMenu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.common.more) }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        if (note.kind == NoteKind.TODO) {
-                            DropdownMenuItem(
-                                text = { Text(L.notes.screen.checkAll) },
-                                leadingIcon = { Icon(Icons.Outlined.DoneAll, null) },
-                                onClick = { showMenu = false; NotesRepository.update(id) { n -> n.copy(items = n.items.map { it.copy(done = true) }) } }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(L.notes.screen.uncheckAll) },
-                                leadingIcon = { Icon(Icons.Outlined.CheckBoxOutlineBlank, null) },
-                                onClick = { showMenu = false; NotesRepository.update(id) { n -> n.copy(items = n.items.map { it.copy(done = false) }) } }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(L.notes.screen.clearCompleted) },
-                                leadingIcon = { Icon(Icons.Outlined.ClearAll, null) },
-                                enabled = note.doneCount > 0,
-                                onClick = { showMenu = false; NotesRepository.update(id) { n -> n.copy(items = n.items.filterNot { it.done }) } }
-                            )
-                            HorizontalDivider()
+                ChatMenuRow(if (note.kind == NoteKind.TODO) L.notes.screen.turnIntoNote else L.notes.screen.turnIntoToDoList, if (note.kind == NoteKind.TODO) Icons.Outlined.EditNote else Icons.Outlined.Checklist) {
+                    dismiss()
+                    NotesRepository.update(id) { n ->
+                        if (n.kind == NoteKind.TODO) {
+                            // Items become lines of text so nothing is lost
+                            val lines = n.items.filter { it.text.isNotBlank() }.joinToString("\n") { (if (it.done) "[x] " else "[ ] ") + it.text }
+                            n.copy(kind = NoteKind.NOTE, items = emptyList(), text = listOf(n.text.trimEnd(), lines).filter { it.isNotBlank() }.joinToString("\n"))
+                        } else {
+                            val lines = n.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                            n.copy(kind = NoteKind.TODO, text = "", items = n.items + lines.map { l ->
+                                val done = l.startsWith("[x]", ignoreCase = true)
+                                TodoItem(text = l.removePrefix("[x]").removePrefix("[X]").removePrefix("[ ]").removePrefix("- ").trim(), done = done)
+                            }.ifEmpty { listOf(TodoItem()) })
                         }
-                        DropdownMenuItem(
-                            text = { Text(if (note.kind == NoteKind.TODO) L.notes.screen.turnIntoNote else L.notes.screen.turnIntoToDoList) },
-                            leadingIcon = { Icon(if (note.kind == NoteKind.TODO) Icons.Outlined.EditNote else Icons.Outlined.Checklist, null) },
-                            onClick = {
-                                showMenu = false
-                                NotesRepository.update(id) { n ->
-                                    if (n.kind == NoteKind.TODO) {
-                                        // Items become lines of text so nothing is lost
-                                        val lines = n.items.filter { it.text.isNotBlank() }.joinToString("\n") { (if (it.done) "[x] " else "[ ] ") + it.text }
-                                        n.copy(kind = NoteKind.NOTE, items = emptyList(), text = listOf(n.text.trimEnd(), lines).filter { it.isNotBlank() }.joinToString("\n"))
-                                    } else {
-                                        val lines = n.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                                        n.copy(kind = NoteKind.TODO, text = "", items = n.items + lines.map { l ->
-                                            val done = l.startsWith("[x]", ignoreCase = true)
-                                            TodoItem(text = l.removePrefix("[x]").removePrefix("[X]").removePrefix("[ ]").removePrefix("- ").trim(), done = done)
-                                        }.ifEmpty { listOf(TodoItem()) })
-                                    }
-                                }
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(L.common.delete, color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                            onClick = { showMenu = false; onDelete() }
-                        )
                     }
                 }
+                ChatMenuRow(L.common.delete, Icons.Outlined.Delete, danger = true) { dismiss(); onDelete() }
             }
         }
 
         Column(
             Modifier
-                .fillMaxSize()
+                .align(Alignment.CenterHorizontally).widthIn(max = 820.dp).fillMaxSize()
                 // outside the scroll: the scrolled area ends at the top of the keyboard, so text scrolled into view isn't behind it
                 .imePadding()
                 .bouncyVerticalScroll(rememberScrollState())
@@ -624,7 +598,7 @@ private fun TodoRow(
     onRemove: () -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
-    val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     LaunchedEffect(requestFocus) {
         if (requestFocus) {
             runCatching { focusRequester.requestFocus() }

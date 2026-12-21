@@ -260,7 +260,7 @@ object ChrootManager {
             if (i > 0 && !line.startsWith("MOUNT|") && !line.startsWith("PROC|")) line.substring(0, i) to line.substring(i + 1) else null
         }.toMap()
         fun message(): String = err.lineSequence().map { it.removePrefix("ERROR: ").trim() }.filter { it.isNotEmpty() }
-            .lastOrNull() ?: out.lastOrNull() ?: "exit code $exitCode"
+            .lastOrNull() ?: out.lastOrNull() ?: L.settings.connections.valueError(exitCode)
     }
 
     fun b64(text: String): String = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
@@ -305,7 +305,7 @@ object ChrootManager {
         val process = try {
             ProcessBuilder("su", "-c", line).start()
         } catch (e: IOException) {
-            return@withContext SuResult(-1, emptyList(), "su is not available: this phone is not rooted, or AntiGem has no root access")
+            return@withContext SuResult(-1, emptyList(), L.settings.connections.shellUnavailable)
         }
         val out = Collections.synchronizedList(mutableListOf<String>())
         val err = StringBuffer()
@@ -426,7 +426,7 @@ object ChrootManager {
      */
     suspend fun adopt(context: Context, found: ChrootFound, user: String, onLine: ((String) -> Unit)? = null): Result<ChrootInstall> {
         init(context)
-        if (!isUserName(user)) return Result.failure(IllegalArgumentException("Invalid user name: $user"))
+        if (!isUserName(user)) return Result.failure(IllegalArgumentException(L.settings.connections.invalidUser(user)))
         val base = found.toInstall()
         val install = base.copy(user = user, uid = android.os.Process.myUid(), legacy = false,
             name = base.name.takeIf { isInstallName(it) } ?: "ubuntu",
@@ -442,7 +442,7 @@ object ChrootManager {
         runCtl(context, listOf("register", "--root", install.path))
         val script = ChrootScripts.userScript(install.user, install.uid, password = "", sudoNoPassword = true, keepSudoers = true)
         val r = execAsRoot(context, install.path, script, onLine)
-        if (!r.ok) return Result.failure(IOException("Could not set up user ${install.user}: ${r.message()}"))
+        if (!r.ok) return Result.failure(IOException(L.settings.connections.setupUser(install.user, r.message())))
         saveInstalls(context, _installs.value.filterNot { it.path == install.path } + install)
         return Result.success(install)
     }

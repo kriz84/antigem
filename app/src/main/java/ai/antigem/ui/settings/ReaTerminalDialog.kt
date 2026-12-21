@@ -4,11 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -19,9 +17,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ai.antigem.data.local.LocalPtySession
 import ai.antigem.data.rea.ReaManager
-import ai.antigem.theme.AppColors
 import ai.antigem.ui.components.LocalTerminalContent
 import ai.antigem.i18n.L
+
+// The terminal emulator can own only one view at a time, including across Settings windows.
+private var terminalOwner by mutableStateOf<Any?>(null)
 
 /**
  * Settings → REA: the setup terminal ([ReaManager.terminal]) over the page, full screen, with what runs (or how it
@@ -30,6 +30,49 @@ import ai.antigem.i18n.L
  */
 @Composable
 fun ReaTerminalDialog(session: LocalPtySession, state: ReaManager.State, onDismiss: () -> Unit) {
+    var valid by remember(session) { mutableStateOf(true) }
+    LaunchedEffect(session) {
+        while (true) {
+            if (!ai.antigem.data.rea.ReaSetupTerminal.matchesRuntime(session)) {
+                valid = false
+                onDismiss()
+                break
+            }
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    if (!valid) return
+    SetupPtyDialog(
+        session = session,
+        title = if (state.chroot) L.settings.setup.rootTerminal else L.settings.setup.phoneTerminal,
+        status = when {
+            state.stopping -> L.settings.setup.stopping
+            state.busy -> state.progress ?: L.common.starting
+            else -> state.message ?: L.settings.reaTerminal.nothingIsRunningYouCan
+        },
+        error = state.isError,
+        onDismiss = onDismiss
+    ) {
+        if (state.busy) TextButton(enabled = !state.stopping, onClick = ReaManager::stop) {
+            Text(L.common.stop, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+/** One attachment for the lifetime of a visible setup terminal. Hiding it never stops the shell. */
+@Composable
+internal fun SetupPtyDialog(
+    session: LocalPtySession, title: String, status: String? = null, error: Boolean = false,
+    onDismiss: () -> Unit, showProgress: Boolean = false,
+    actions: @Composable RowScope.() -> Unit
+) {
+    val owner = remember(session) { Any() }
+    val current = terminalOwner
+    DisposableEffect(owner, current == null || current === owner) {
+        if (terminalOwner == null) terminalOwner = owner
+        onDispose { if (terminalOwner === owner) terminalOwner = null }
+    }
+    if (current !== owner) return
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -38,36 +81,29 @@ fun ReaTerminalDialog(session: LocalPtySession, state: ReaManager.State, onDismi
             dismissOnClickOutside = false
         )
     ) {
-        Column(Modifier.fillMaxSize().background(AppColors.terminalBg)) {
-            Row(
-                Modifier.fillMaxWidth().background(AppColors.editorPanel).statusBarsPadding()
-                    .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val message = state.message
-                val (status, color) = when {
-                    state.busy -> (state.progress ?: L.common.starting) to AppColors.editorText
-                    message != null -> message to (if (state.isError) AppColors.danger else AppColors.success)
-                    else -> L.settings.reaTerminal.nothingIsRunningYouCan to AppColors.editorMuted
-                }
-                when {
-                    state.busy -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = AppColors.info)
-                    message != null && state.isError -> Icon(Icons.Outlined.ErrorOutline, null, tint = AppColors.danger, modifier = Modifier.size(20.dp))
-                    message != null -> Icon(Icons.Outlined.CheckCircle, null, tint = AppColors.success, modifier = Modifier.size(20.dp))
-                    else -> Icon(Icons.Outlined.Terminal, null, tint = AppColors.editorMuted, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(L.rea.setupTerminal.reaSetup, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AppColors.editorText)
-                    Text(status, fontSize = 11.5.sp, color = color, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
-                }
-                if (state.busy) {
-                    TextButton(onClick = ReaManager::stop) { Text(L.common.stop, color = AppColors.danger, fontWeight = FontWeight.SemiBold) }
-                }
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(title,
+                    Modifier.weight(1f), fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                actions()
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, L.common.close, tint = AppColors.editorText)
+                    if (showProgress) Icon(Icons.Default.Remove, L.settings.terminal.minimizeUpdate)
+                    else Icon(Icons.Default.Close, L.common.close)
                 }
             }
+            if (status != null) {
+                var compact by remember(session) { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!compact) {
+                        Text(status, Modifier.weight(1f), fontSize = 13.sp, lineHeight = 18.sp,
+                            color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick = { compact = !compact }) { Text(if (compact) L.common.show else L.common.hide) }
+                }
+            }
+            if (showProgress) LinearProgressIndicator(Modifier.fillMaxWidth())
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LocalTerminalContent(
                     onClose = onDismiss,

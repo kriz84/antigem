@@ -1,5 +1,6 @@
 package ai.antigem.ui.models
 
+import ai.antigem.ui.components.ChatPickerSheet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,7 +27,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.theme.isAppInDarkTheme
-import androidx.compose.ui.graphics.Color
 import ai.antigem.domain.model.ThinkingLevel
 import ai.antigem.domain.model.ThinkingPreference
 import ai.antigem.theme.ClaudeDarkSurface
@@ -43,14 +43,10 @@ fun ThinkingSelectorBottomSheet(
     var selectedLevel by remember { mutableStateOf(currentPreference.level) }
     var customTokensText by remember { mutableStateOf(currentPreference.customTokens.toString()) }
 
-    ModalBottomSheet(
+    ChatPickerSheet(
         onDismissRequest = onDismiss,
         // full height while TalkBack is on (half height as before otherwise)
-        sheetState = ai.antigem.ui.components.rememberSheetStateFullUnderTalkBack(),
-        containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        sheetState = ai.antigem.ui.components.rememberSheetStateFullUnderTalkBack()
     ) {
         Column(
             modifier = Modifier

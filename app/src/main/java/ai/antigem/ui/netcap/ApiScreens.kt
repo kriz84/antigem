@@ -105,17 +105,22 @@ private fun EnvEditor(id: String, envs: ApiClient.Envs?, onDone: () -> Unit) {
         }
     }
     var confirmDelete by remember { mutableStateOf(false) }
+    val active by rememberUpdatedState(LocalNetActive.current)
+    var saving by remember { mutableStateOf(false) }
     fun save() {
+        if (!active || saving) return
+        saving = true
         scope.launch {
             val values = JSONArray().apply { rows.filter { it.key.isNotBlank() }.forEach { put(it.json(withSecret = true)) } }
             val ok = netTry {
                 if (globals) ApiClient.envAction("globals", data = JSONObject().put("values", values))
                 else ApiClient.envAction("save", id, JSONObject().put("name", name.ifBlank { L.netcap.api.newEnvironment }).put("values", values))
             }
-            if (ok != null) onDone()
+            saving = false
+            if (active && ok != null) onDone()
         }
     }
-    androidx.activity.compose.BackHandler { save() }
+    androidx.activity.compose.BackHandler(enabled = active, onBack = ::save)
     Column(Modifier.fillMaxSize()) {
         NetTopBar(if (globals) L.netcap.api.globals else name.ifEmpty { L.netcap.api.newEnvironment }, onBack = { save() }) {
             if (!globals && id.isNotEmpty()) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, L.common.delete, tint = AppColors.danger) }
@@ -126,7 +131,7 @@ private fun EnvEditor(id: String, envs: ApiClient.Envs?, onDone: () -> Unit) {
         Hint(L.netcap.api.envEditHint, Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
         ApiRowsEditor(rows, L.netcap.api.addVariable, secrets = true)
     }
-    if (confirmDelete) {
+    if (active && confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(L.netcap.api.deleteTitle(name)) },

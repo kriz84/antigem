@@ -9,6 +9,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import ai.antigem.ui.settings.components.settingsScroll
+import ai.antigem.ui.settings.agents.AgentCard
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Memory
@@ -46,96 +49,20 @@ import java.util.Locale
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.search.searchableSetting
 
-/** The row on Settings → Agents that opens [AgentMemoryScreen]. */
 @Composable
-fun AgentMemoryEntryRow(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val enabled by AgentMemory.enabled.collectAsState()
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Outlined.Memory, null, tint = MaterialTheme.colorScheme.primary) }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(L.settings.agentMemory.agentMemoryHistory, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    L.settings.agentMemory.valueMemoriesAndPastChatsEvery(if (enabled) L.settings.agentMemory.on else L.settings.agentMemory.off),
-                    fontSize = 12.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-/**
- * Settings → Agents → Agent memory & history: the switches of [AgentMemory] and the memories the bridge keeps
- * (list, search, add, edit, delete), plus a read-only look at the past chats a search finds. Chat history only
- * exists with memory on; [onOpenHistory] opens the saved chats ([AgentHistoryScreen]).
- */
-@Composable
-fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
+internal fun AgentMemoryScreen(open: (SettingsSection) -> Unit) {
     val enabled by AgentMemory.enabled.collectAsState()
     val agents by AgentMemory.agents.collectAsState()
     val listLimit by AgentMemory.listLimit.collectAsState()
     val saveHistory by AgentMemory.saveHistory.collectAsState()
-    val changes by AgentMemory.changes.collectAsState()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-
-    var reload by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(true) }
-    var loadError by remember { mutableStateOf<String?>(null) }
-    var root by remember { mutableStateOf("") }
-    var memories by remember { mutableStateOf<List<MemoryBridgeClient.Memory>>(emptyList()) }
-
-    var query by remember { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
-    var searchError by remember { mutableStateOf<String?>(null) }
-    var results by remember { mutableStateOf<MemoryBridgeClient.SearchResult?>(null) }
-
-    // A memory with a blank id is a new one.
-    var editing by remember { mutableStateOf<MemoryBridgeClient.Memory?>(null) }
-
-    LaunchedEffect(changes, reload) {
-        loading = true
-        val r = MemoryBridgeClient.list()
-        ensureActive()
-        r.onSuccess { (folder, list) -> root = folder; memories = list; loadError = null }
-            .onFailure { loadError = it.message ?: L.settings.agentMemory.couldNotReachTheBridge }
-        loading = false
+    ai.antigem.ui.settings.search.searchDependency(!enabled, "settings.agentMemory.agentMemory", L.settings.agentMemory.agentMemory) {
+        it.startsWith("settings.agentMemory.")
     }
-
-    LaunchedEffect(query, changes) {
-        val q = query.trim()
-        if (q.isEmpty()) {
-            results = null; searchError = null; searching = false
-            return@LaunchedEffect
-        }
-        searching = true
-        delay(300)
-        val r = MemoryBridgeClient.search(q)
-        ensureActive()
-        r.onSuccess { results = it; searchError = null }
-            .onFailure { searchError = it.message ?: L.settings.agentMemory.searchFailed }
-        searching = false
-    }
-
-    val knownProjects = remember(memories) {
-        memories.filter { it.isProject && it.project.isNotBlank() }.map { it.project }.distinct()
-            .sortedBy { it.trimEnd('/').substringAfterLast('/').lowercase() }
-    }
-
-    Column(Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp)) {
         // ----- master switch -----
-        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp)) {
+        Surface(shape = RoundedCornerShape(16.dp), color = ai.antigem.ui.settings.components.settingsCardColor(), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
                 Row(Modifier.searchableSetting(
                     SettingsSection.AGENT_MEMORY, L.settings.agentMemory.agentMemory, hint = L.settings.agentMemory.sharedByEveryAgent, keywords = "remember notes enable"
                 ).toggleRowSemantics(enabled, { AgentMemory.setEnabled(it) }), verticalAlignment = Alignment.CenterVertically) {
@@ -160,7 +87,7 @@ fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
 
         if (enabled) {
             // ----- per agent -----
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(12.dp))
             Text(L.settings.agentMemory.useWith, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.searchableSetting(SettingsSection.AGENT_MEMORY, L.settings.agentMemory.useWith, hint = L.settings.agentMemory.aWeakModelMayNotFollow, keywords = "per agent claude codex"))
             Text(
@@ -168,16 +95,16 @@ fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
                 fontSize = 12.sp, lineHeight = 16.sp, color = muted
             )
             Spacer(Modifier.height(10.dp))
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(16.dp), color = ai.antigem.ui.settings.components.settingsCardColor(), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
                     AgentKind.entries.forEach { agent ->
                         val on = agent in agents
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { AgentMemory.setAgent(agent, !on) }.semantics { role = Role.Switch; toggleableState = ToggleableState(on) }.padding(vertical = 2.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { AgentMemory.setAgent(agent, !on) }.semantics { role = Role.Checkbox; toggleableState = ToggleableState(on) }.padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(agent.label(), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                            Switch(checked = on, onCheckedChange = { AgentMemory.setAgent(agent, it) }, modifier = Modifier.mergedIntoRow())
+                            Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.mergedIntoRow())
                         }
                     }
                 }
@@ -185,7 +112,7 @@ fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
 
             // ----- how many are listed -----
             Spacer(Modifier.height(12.dp))
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(16.dp), color = ai.antigem.ui.settings.components.settingsCardColor(), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.searchableSetting(SettingsSection.AGENT_MEMORY, L.settings.agentMemory.memoriesListedPerChat, hint = L.settings.agentMemory.memoriesSetToAlwaysAreAlways, keywords = "limit count number")
                     .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -210,7 +137,7 @@ fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
 
             // ----- chat history -----
             Spacer(Modifier.height(12.dp))
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(16.dp), color = ai.antigem.ui.settings.components.settingsCardColor(), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.searchableSetting(
                     SettingsSection.AGENT_MEMORY, L.settings.agentMemory.saveChatHistory, hint = L.settings.agentMemory.aCleanedCopyOfEveryChat, keywords = "history save chats"
                 ).padding(14.dp).toggleRowSemantics(saveHistory, { AgentMemory.setSaveHistory(it) }), verticalAlignment = Alignment.CenterVertically) {
@@ -225,54 +152,96 @@ fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
                     Switch(checked = saveHistory, onCheckedChange = { AgentMemory.setSaveHistory(it) }, modifier = Modifier.mergedIntoRow())
                 }
             }
-            if (onOpenHistory != null) {
-                Spacer(Modifier.height(12.dp))
-                Surface(
-                    onClick = onOpenHistory,
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(L.settings.agentMemory.savedChats, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(L.settings.agentMemory.readEditOrRemoveTheChat, fontSize = 12.sp, lineHeight = 16.sp, color = muted)
-                        }
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = muted)
-                    }
+        }
+        Spacer(Modifier.height(12.dp))
+        ai.antigem.ui.settings.home.DirectoryLinks(
+            SettingsSection.MEMORY_LIST to Icons.Outlined.Memory,
+            SettingsSection.AGENT_HISTORY to Icons.Outlined.History, open = open
+        )
+    }
+}
+
+@Composable
+internal fun ManageMemories() {
+    val enabled by AgentMemory.enabled.collectAsState()
+    val changes by AgentMemory.changes.collectAsState()
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    var reload by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var root by remember { mutableStateOf("") }
+    var memories by remember { mutableStateOf<List<MemoryBridgeClient.Memory>>(emptyList()) }
+
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    var results by remember { mutableStateOf<MemoryBridgeClient.SearchResult?>(null) }
+
+    // A memory with a blank id is a new one.
+    var editing by remember { mutableStateOf<MemoryBridgeClient.Memory?>(null) }
+
+    if (LocalSettingsReady.current) LaunchedEffect(changes, reload) {
+        loading = true
+        val r = MemoryBridgeClient.list()
+        ensureActive()
+        r.onSuccess { (folder, list) -> root = folder; memories = list; loadError = null }
+            .onFailure { loadError = it.message ?: L.settings.agentMemory.couldNotReachTheBridge }
+        loading = false
+    }
+
+    if (LocalSettingsReady.current) LaunchedEffect(query, changes, reload) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            results = null; searchError = null; searching = false
+            return@LaunchedEffect
+        }
+        results = null
+        searchError = null
+        searching = true
+        delay(300)
+        val r = MemoryBridgeClient.search(q)
+        ensureActive()
+        r.onSuccess { results = it; searchError = null }
+            .onFailure { searchError = it.message ?: L.settings.agentMemory.searchFailed }
+        searching = false
+    }
+
+    val knownProjects = remember(memories) {
+        memories.filter { it.isProject && it.project.isNotBlank() }.map { it.project }.distinct()
+            .sortedBy { it.trimEnd('/').substringAfterLast('/').lowercase() }
+    }
+
+    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp)) {
+        AgentCard {
+            Row(Modifier.searchableSetting(SettingsSection.MEMORY_LIST, L.settings.agentMemory.memories, keywords = "add search edit"), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(L.settings.agentMemory.memories, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (enabled) L.settings.agentMemory.tapOneToEditIt else L.settings.agentMemory.keptWhileMemoryIsOffAgents,
+                        fontSize = 12.sp, color = muted
+                    )
+                }
+                if (loading || searching) CircularProgressIndicator(Modifier.padding(end = 12.dp).size(18.dp), strokeWidth = 2.dp)
+                FilledTonalButton(modifier = Modifier.searchableSetting(SettingsSection.MEMORY_LIST, L.common.add, keywords = "memory"), onClick = { editing = MemoryBridgeClient.Memory() }) {
+                    Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(L.common.add)
                 }
             }
-        }
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true,
+                placeholder = { Text(L.settings.agentMemory.searchMemoriesAndPastChats) },
+                leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, L.common.clear) } }) else null,
+                modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.MEMORY_LIST, L.settings.agentMemory.searchMemoriesAndPastChats)
+            )
+            Spacer(Modifier.height(4.dp))
 
-        // ----- the memories -----
-        Spacer(Modifier.height(22.dp))
-        Row(Modifier.searchableSetting(SettingsSection.AGENT_MEMORY, L.settings.agentMemory.memories, keywords = "add search edit"), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(L.settings.agentMemory.memories, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (enabled) L.settings.agentMemory.tapOneToEditIt else L.settings.agentMemory.keptWhileMemoryIsOffAgents,
-                    fontSize = 12.sp, color = muted
-                )
-            }
-            if (loading || searching) CircularProgressIndicator(Modifier.padding(end = 12.dp).size(18.dp), strokeWidth = 2.dp)
-            FilledTonalButton(onClick = { editing = MemoryBridgeClient.Memory() }) {
-                Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(L.common.add)
-            }
         }
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            value = query, onValueChange = { query = it }, singleLine = true,
-            placeholder = { Text(L.settings.agentMemory.searchMemoriesAndPastChats) },
-            leadingIcon = { Icon(Icons.Outlined.Search, null) },
-            trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, L.common.clear) } }) else null,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(4.dp))
-
         if (query.isNotBlank()) {
-            searchError?.let { ErrorText(it) }
+            searchError?.let { AgentCard { ErrorText(it); TextButton(onClick = { reload++ }) { Text(L.common.tryAgain) } } }
             results?.let { r ->
                 // no memory, no history: past chats only show while memory is on
                 val chats = if (enabled) r.history else emptyList()
@@ -296,8 +265,10 @@ fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
             }
         } else {
             loadError?.let { err ->
-                ErrorText(err)
-                TextButton(onClick = { reload++ }, contentPadding = PaddingValues(horizontal = 0.dp)) { Text(L.common.tryAgain) }
+                AgentCard {
+                    ErrorText(err)
+                    TextButton(onClick = { reload++ }) { Text(L.common.tryAgain) }
+                }
             }
             if (memories.isEmpty() && !loading && loadError == null) {
                 Text(
@@ -330,7 +301,7 @@ fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
             }
             projects.forEach { group ->
                 val first = group.first()
-                GroupHeader(L.settings.agentMemory.projectValue(first.projectName.ifBlank { "unknown" }), first.project.ifBlank { null })
+                GroupHeader(L.settings.agentMemory.projectValue(first.projectName.ifBlank { L.settings.agentHistory.noProjectFolder }), first.project.ifBlank { null })
                 group.forEach { m ->
                     MemoryCard(m, onClick = { editing = m })
                     Spacer(Modifier.height(8.dp))
@@ -381,11 +352,11 @@ private fun MemoryCard(m: MemoryBridgeClient.Memory, onClick: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(16.dp),
+        color = ai.antigem.ui.settings.components.settingsCardColor(),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(m.name.ifBlank { L.common.untitled }, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (m.description.isNotBlank()) {
                 Text(
@@ -411,11 +382,11 @@ private fun MemoryCard(m: MemoryBridgeClient.Memory, onClick: () -> Unit) {
 private fun HistoryCard(h: MemoryBridgeClient.HistoryHit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(16.dp),
+        color = ai.antigem.ui.settings.components.settingsCardColor(),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(h.title.ifBlank { L.settings.agentMemory.untitledChat }, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(
                 h.agent.takeIf { it.isNotBlank() }?.let { agentLabel(it) },
@@ -460,8 +431,13 @@ private fun MemoryEditor(
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    val closeEditor = ai.antigem.ui.settings.agents.rememberEditorClose(
+        name != memory.name || description != memory.description || text != memory.text ||
+            always != memory.isAlways || oneProject != memory.isProject || project != memory.project,
+        saving, onDismiss
+    )
     AlertDialog(
-        onDismissRequest = { if (!saving) onDismiss() },
+        onDismissRequest = closeEditor,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 560.dp),
         title = { Text(if (isNew) L.settings.agentMemory.newMemory else L.settings.agentMemory.editMemory, fontWeight = FontWeight.SemiBold) },
@@ -557,7 +533,7 @@ private fun MemoryEditor(
                         Text(L.common.delete, color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onDismiss, enabled = !saving) { Text(L.common.cancel) }
+                TextButton(onClick = closeEditor, enabled = !saving) { Text(L.common.cancel) }
             }
         }
     )
@@ -565,7 +541,7 @@ private fun MemoryEditor(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete \"${memory.name.ifBlank { "Untitled" }}\"?") },
+            title = { Text(L.settings.language.deleteTitle(memory.name.ifBlank { L.common.untitled })) },
             text = { Text(L.settings.agentMemory.agentsWillNoLongerGetIt) },
             confirmButton = {
                 TextButton(onClick = {

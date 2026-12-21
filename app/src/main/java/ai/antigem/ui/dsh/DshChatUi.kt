@@ -1,12 +1,20 @@
 package ai.antigem.ui.dsh
 
+import ai.antigem.ui.components.AgentControlMenu
+import ai.antigem.ui.components.ContextDropdown
+import ai.antigem.ui.components.ContextMeter
+import ai.antigem.ui.components.ContextTokenRow
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import ai.antigem.ui.models.ModelPickerPanel
+import ai.antigem.ui.models.ModelResults
+import ai.antigem.ui.models.selectedModelRow
+import ai.antigem.ui.models.NoModelMatches
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,11 +22,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -41,7 +47,6 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Terminal
@@ -53,13 +58,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -88,10 +90,8 @@ import ai.antigem.data.agent.opencode.str
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.AiModel
 import ai.antigem.domain.model.ChatMessage
-import ai.antigem.ui.agents.AgentSheetHeader
 import ai.antigem.ui.agents.ApprovalChoice
 import ai.antigem.ui.agents.ApprovalItem
-import ai.antigem.ui.claude.ControlChip
 import ai.antigem.ui.components.DshAccent
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
@@ -210,140 +210,67 @@ fun DshControlsStrip(backend: DshChatBackend) {
     val approvalMode by backend.approvalMode.collectAsState()
     val todos by backend.todos.collectAsState()
     val context by backend.contextInfo.collectAsState()
-    val restartPending by backend.settings.restartPending.collectAsState()
-    var modeSheet by remember { mutableStateOf(false) }
-    var approvalsSheet by remember { mutableStateOf(false) }
-    var effortSheet by remember { mutableStateOf(false) }
-    var contextSheet by remember { mutableStateOf(false) }
-    var todoSheet by remember { mutableStateOf(false) }
+    var contextOpen by remember(ai.antigem.ui.components.LocalChatKey.current) { mutableStateOf(false) }
     var browserDialog by remember { mutableStateOf(false) }
-    // 4dp like the other agents' rows: the input area keeps its height when switching agents
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-        if (restartPending) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Info, null, tint = DshAccent, modifier = Modifier.size(12.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(L.dsh.chatUi.newSettingsApplyWhenDeepseekHarness, fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+    val modeName = if (plan) L.dsh.chatUi.plan else L.dsh.chatUi.code
+    AgentControlMenu(
+        AgentKind.DSH,
+        indicator = when {
+            approvalMode == DshApprovals.FULL -> dshApprovalColor(approvalMode)
+            plan -> ai.antigem.theme.AppColors.accentTeal
+            else -> null
+        },
+        status = "$modeName, ${dshApprovalLabel(approvalMode)}"
+    ) {
+        Choice(
+            L.dsh.chatUi.mode, if (plan) Icons.Outlined.Lightbulb else Icons.Outlined.Code, modeName,
+            if (plan) ai.antigem.theme.AppColors.accentTeal else DshAccent,
+            options = listOf(false, true), selected = plan,
+            label = { if (it) L.dsh.chatUi.plan else L.dsh.chatUi.code }
+        ) { if (it != plan) backend.setPlanMode(it) }
+        Choice(
+            L.dsh.chatUi.approvals, dshApprovalIcon(approvalMode), dshApprovalLabel(approvalMode), dshApprovalColor(approvalMode),
+            options = DshApprovals.MODES, selected = approvalMode, label = ::dshApprovalLabel,
+            select = { backend.setApprovalMode(it) }
+        )
+        if (efforts.isNotEmpty()) Choice(
+            L.dsh.chatUi.reasoning, Icons.Outlined.Psychology, dshEffortLabel(effort), DshAccent,
+            options = listOf("") + efforts, selected = effort, label = ::dshEffortLabel,
+            off = { it == "off" }, select = { backend.selectEffort(it) }
+        )
+        val used = context.tokens
+        val window = context.window
+        if (used > 0 || window > 0) {
+            val share = if (window > 0 && used > 0) (used * 100 / window).toInt() else -1
+            Action(
+                L.dsh.chatUi.context, Icons.Outlined.DataUsage,
+                if (share >= 0) "$share%" else tokens(used),
+                if (share >= 80) ai.antigem.theme.AppColors.warning else MaterialTheme.colorScheme.onSurfaceVariant
+            ) { contextOpen = true }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            // Code / Plan: a picker, so the chip always says which one is on
-            ControlChip(
-                text = if (plan) L.dsh.chatUi.plan else L.dsh.chatUi.code,
-                icon = if (plan) Icons.Outlined.Lightbulb else Icons.Outlined.Code,
-                color = if (plan) ai.antigem.theme.AppColors.accentTeal else DshAccent,
-                highlighted = plan,
-                onClick = { modeSheet = true }
-            )
-            ControlChip(
-                text = dshApprovalLabel(approvalMode),
-                icon = dshApprovalIcon(approvalMode),
-                color = if (approvalMode == DshApprovals.FULL) dshApprovalColor(approvalMode) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                highlighted = approvalMode == DshApprovals.FULL,
-                onClick = { approvalsSheet = true }
-            )
-            if (efforts.isNotEmpty()) ControlChip(
-                text = L.dsh.chatUi.reasoningDsheffortlabel(dshEffortLabel(effort)),
-                icon = Icons.Outlined.Psychology,
-                color = DshAccent,
-                highlighted = effort == "high" || effort == "xhigh" || effort == "max",
-                onClick = { effortSheet = true }
-            )
-            val used = context.tokens
-            val window = context.window
-            if (used > 0 || window > 0) {
-                val share = if (window > 0 && used > 0) (used * 100 / window).toInt() else -1
-                ControlChip(
-                    text = when {
-                        share >= 0 -> "Context ${share}%"
-                        used > 0 -> L.dsh.chatUi.contextTokens(tokens(used))
-                        else -> L.dsh.chatUi.context
-                    },
-                    icon = Icons.Outlined.DataUsage,
-                    color = if (share >= 80) ai.antigem.theme.AppColors.warning else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                    highlighted = share >= 80,
-                    onClick = { contextSheet = true }
-                )
-            }
-            if (todos.isNotEmpty()) {
-                val done = todos.count { it.second == "completed" }
-                ControlChip(
-                    text = L.dsh.chatUi.toDosDoneTodoscount(done, todos.size),
-                    icon = Icons.Outlined.Checklist,
-                    color = if (done == todos.size) ai.antigem.theme.AppColors.success else DshAccent,
-                    onClick = { todoSheet = true }
-                )
-            }
-            ControlChip(
-                text = L.dsh.chatUi.browser,
-                icon = Icons.Outlined.Language,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                onClick = { browserDialog = true }
-            )
-            ai.antigem.ui.chat.PromptsChip()
-        }
-    }
-    if (effortSheet) {
-        ai.antigem.ui.claude.ClaudePickerSheet(L.dsh.chatUi.reasoning, L.dsh.chatUi.howLongTheModelThinksBefore, { effortSheet = false }, agent = AgentKind.DSH) {
-            (listOf("") + efforts).forEach { e ->
-                ai.antigem.ui.claude.PickerOption(
-                    title = dshEffortLabel(e),
-                    description = when (e) {
-                        "" -> L.dsh.chatUi.theModelsOwnDefault
-                        "off", "minimal", "low" -> L.dsh.chatUi.fastAnswersForSimpleTasks
-                        "medium" -> L.dsh.chatUi.balancedTheUsualChoice
-                        "high" -> L.dsh.chatUi.thinksLongerOnHardProblemsMore
-                        else -> L.dsh.chatUi.longestThinkingUsesTheMostTokens
-                    },
-                    color = DshAccent,
-                    selected = e == effort,
-                    icon = Icons.Outlined.Psychology,
-                    onClick = { backend.selectEffort(e); effortSheet = false }
-                )
-            }
-            SheetNote(L.dsh.chatUi.appliesToTheChatsNextMessage)
-        }
-    }
-    if (contextSheet) {
-        val streaming by backend.isStreaming.collectAsState()
-        DshContextDialog(context, canCompact = !streaming, onCompact = { backend.compact() }) { contextSheet = false }
-    }
-    if (modeSheet) {
-        ai.antigem.ui.claude.ClaudePickerSheet(L.dsh.chatUi.mode, L.dsh.chatUi.howItWorksOnThisChat, { modeSheet = false }, agent = AgentKind.DSH) {
-            ai.antigem.ui.claude.PickerOption(
-                title = L.dsh.chatUi.code, description = L.dsh.chatUi.codeDescription, color = DshAccent, selected = !plan,
-                icon = Icons.Outlined.Code, onClick = { if (plan) backend.setPlanMode(false); modeSheet = false }
-            )
-            ai.antigem.ui.claude.PickerOption(
-                title = L.dsh.chatUi.plan, description = L.dsh.chatUi.planDescription, color = ai.antigem.theme.AppColors.accentTeal,
-                selected = plan, icon = Icons.Outlined.Lightbulb, onClick = { if (!plan) backend.setPlanMode(true); modeSheet = false }
-            )
-            SheetNote(L.dsh.chatUi.planNote)
-        }
-    }
-    if (approvalsSheet) {
-        ai.antigem.ui.claude.ClaudePickerSheet(L.dsh.chatUi.approvals, L.dsh.chatUi.whatItAsksBefore, { approvalsSheet = false }, agent = AgentKind.DSH) {
-            DshApprovals.MODES.forEach { m ->
-                ai.antigem.ui.claude.PickerOption(
-                    title = dshApprovalLabel(m), description = dshApprovalDescription(m), color = dshApprovalColor(m),
-                    selected = m == approvalMode, icon = dshApprovalIcon(m),
-                    onClick = { backend.setApprovalMode(m); approvalsSheet = false }
-                )
-            }
-            SheetNote(L.dsh.chatUi.approvalsNote)
-        }
-    }
-    if (todoSheet) {
-        ai.antigem.ui.claude.ClaudePickerSheet(L.dsh.chatUi.toDos, L.dsh.chatUi.theListTheAgentKeepsWhile, { todoSheet = false }, agent = AgentKind.DSH) {
-            todos.forEach { (text, status) ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = 4.dp), verticalAlignment = Alignment.Top) {
-                    Text(when (status) { "completed" -> "☑"; "in_progress" -> "◐"; else -> "☐" }, fontSize = 15.sp, color = DshAccent)
-                    Spacer(Modifier.width(8.dp))
-                    Text(text, fontSize = 13.5.sp, lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (status == "completed") 0.55f else 0.9f))
+        if (todos.isNotEmpty()) {
+            val done = todos.count { it.second == "completed" }
+            Section(
+                L.dsh.chatUi.toDos, Icons.Outlined.Checklist, "$done / ${todos.size}",
+                if (done == todos.size) ai.antigem.theme.AppColors.success else DshAccent
+            ) {
+                todos.forEach { (text, status) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 18.dp), verticalAlignment = Alignment.Top) {
+                        Text(when (status) { "completed" -> "☑"; "in_progress" -> "◐"; else -> "☐" }, fontSize = 15.sp, color = DshAccent)
+                        Spacer(Modifier.width(8.dp))
+                        Text(text, fontSize = 13.5.sp, lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (status == "completed") 0.55f else 0.9f))
+                    }
                 }
             }
+        }
+        Action(L.dsh.chatUi.browser, Icons.Outlined.Language) { browserDialog = true }
+    }
+    ContextDropdown(contextOpen, { contextOpen = false }) {
+        val streaming by backend.isStreaming.collectAsState()
+        DshContextDetails(context, canCompact = !streaming) {
+            contextOpen = false
+            backend.compact()
         }
     }
     if (browserDialog) {
@@ -357,60 +284,40 @@ fun DshControlsStrip(backend: DshChatBackend) {
  * chat).
  */
 @Composable
-fun DshContextDialog(info: DshTranscript.ContextInfo, canCompact: Boolean, onCompact: () -> Unit, onDismiss: () -> Unit) {
+private fun DshContextDetails(info: DshTranscript.ContextInfo, canCompact: Boolean, onCompact: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
-    if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(L.chat.agyChatControls.compactThisChat, fontWeight = FontWeight.Bold) },
-            text = { Text(L.dsh.chatUi.compactConfirmText, fontSize = 13.sp) },
-            confirmButton = { TextButton(onClick = { onDismiss(); onCompact() }) { Text(L.chat.agyChatControls.compact) } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(L.common.cancel) } }
-        )
-        return
-    }
-    val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(L.claude.chatControls.contextWindow, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val used = info.tokens
-                if (used <= 0) {
-                    Text(if (info.compacted) L.dsh.chatUi.compactedSizeLater else L.claude.chatControls.contextUsageShowsOnceThisChat, fontSize = 13.sp)
-                } else {
-                    if (info.window > 0) {
-                        val fraction = used.toDouble() / info.window
-                        Text(L.claude.chatControls.compacttokensOfCompacttokens2TokensUsed(tokens(used), tokens(info.window), (fraction * 100).toInt()), fontSize = 13.sp)
-                        ai.antigem.ui.claude.UsageBar(L.claude.chatControls.used, fraction, null)
-                    } else Text(L.dsh.chatUi.tokensTokens(tokens(used)), fontSize = 13.sp)
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    listOf(L.dsh.chatUi.newInput to info.input, L.dsh.chatUi.cacheRead to info.cacheRead,
-                        L.dsh.chatUi.cacheWrite to info.cacheWrite, L.dsh.chatUi.replyTokens to info.output)
-                        .filter { it.second > 0 }
-                        .forEach { (name, n) ->
-                            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(name, fontSize = 12.5.sp)
-                                Text(tokens(n), fontSize = 12.5.sp, color = muted)
-                            }
-                        }
-                    Text(L.dsh.chatUi.fromLastRequest, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-                    Text(L.claude.chatControls.sendCompactToSummarizeTheConversation, fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), modifier = Modifier.padding(top = 4.dp))
-                }
+    val used = info.tokens
+    if (used <= 0) {
+        Text(if (info.compacted) L.dsh.chatUi.compactedSizeLater else L.claude.chatControls.contextUsageShowsOnceThisChat, fontSize = 13.sp)
+    } else {
+        if (info.window > 0) {
+            val fraction = used.toDouble() / info.window
+            ContextMeter(
+                L.claude.chatControls.compacttokensOfCompacttokens2TokensUsed(
+                    tokens(used), tokens(info.window), (fraction * 100).toInt()
+                ), fraction
+            )
+        } else Text(L.dsh.chatUi.tokensTokens(tokens(used)), fontSize = 13.sp)
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        listOf(
+            L.dsh.chatUi.newInput to info.input, L.dsh.chatUi.cacheRead to info.cacheRead,
+            L.dsh.chatUi.cacheWrite to info.cacheWrite, L.dsh.chatUi.replyTokens to info.output
+        ).filter { it.second > 0 }.forEach { (name, n) -> ContextTokenRow(name, tokens(n)) }
+        Text(L.dsh.chatUi.fromLastRequest, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(L.claude.chatControls.sendCompactToSummarizeTheConversation, fontSize = 11.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (canCompact) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { confirm = true }) { Text(L.chat.agyChatControls.compactNow) }
             }
-        },
-        confirmButton = { if (canCompact && info.tokens > 0) TextButton(onClick = { confirm = true }) { Text(L.chat.agyChatControls.compactNow) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.close) } }
-    )
-}
-
-@Composable
-private fun SheetNote(text: String) {
-    Row(Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Top) {
-        Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(text, fontSize = 11.5.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+            if (confirm) AlertDialog(
+                onDismissRequest = { confirm = false },
+                title = { Text(L.chat.agyChatControls.compactThisChat, fontWeight = FontWeight.Bold) },
+                text = { Text(L.dsh.chatUi.compactConfirmText, fontSize = 13.sp) },
+                confirmButton = { TextButton(onClick = { confirm = false; onCompact() }) { Text(L.chat.agyChatControls.compact) } },
+                dismissButton = { TextButton(onClick = { confirm = false }) { Text(L.common.cancel) } }
+            )
+        }
     }
 }
 
@@ -542,7 +449,8 @@ fun DshBrowserDialog(backend: DshChatBackend, sessionId: String?, onDismiss: () 
 /** dsh's model picker: every model of every provider it has a key for, by provider. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+fun DshModelPicker(backend: DshChatBackend, onDismiss: () -> Unit) {
+    val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
     val models by backend.availableModels.collectAsState()
     val selected by backend.selectedModelId.collectAsState()
     val isRunning by backend.isCurrentChatActivelyRunning.collectAsState()
@@ -550,92 +458,77 @@ fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss
     val refreshing by backend.isRefreshingModels.collectAsState()
     val error by backend.modelsError.collectAsState()
     val live by backend.models.collectAsState()
-    var query by remember { mutableStateOf("") }
+    val search = rememberTextFieldState()
+    val query = search.text.toString()
     // the provider chip last picked ("" = All); a provider that is gone shows All
     var filter by remember { mutableStateOf(backend.prefs.pickerProvider()) }
     // the list comes from the running dsh: read it (starting dsh) when the picker opens without it
     LaunchedEffect(Unit) { if (live.isEmpty()) backend.refreshModels() }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ModelPickerPanel(
+        agent = AgentKind.DSH, search = search,
+        detail = if (models.isNotEmpty()) L.models.quotaGroupUi.countModels(models.size) else null,
+        refreshing = refreshing,
+        onRefresh = { backend.refreshModels() }
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-            AgentSheetHeader(
-                AgentKind.DSH,
-                title = L.dsh.chatUi.selectModel,
-                detail = if (models.isNotEmpty()) "${models.size} models" else null,
-                refreshing = refreshing,
-                onRefresh = { backend.refreshModels() }
-            )
-            val byProvider = remember(models) { models.groupBy { DshPreferences.providerOf(it.id) } }
-            val chips = if (byProvider.size < 2) emptyList() else {
-                listOf(ai.antigem.ui.models.ProviderChip("", L.models.providerFilter.all, models.size)) +
-                    byProvider.map { (id, list) -> ai.antigem.ui.models.ProviderChip(id, list.first().baseName.ifBlank { id }, list.size, list.any { it.id == selected }) }
+        val byProvider = remember(models) { models.groupBy { DshPreferences.providerOf(it.id) } }
+        val chips = if (byProvider.size < 2) emptyList() else {
+            listOf(ai.antigem.ui.models.ProviderChip("", L.models.providerFilter.all, models.size)) +
+                byProvider.map { (id, list) -> ai.antigem.ui.models.ProviderChip(id, list.first().baseName.ifBlank { id }, list.size, list.any { it.id == selected }) }
+        }
+        val shownProvider = filter.takeIf { f -> chips.any { it.key == f } }.orEmpty()
+        val shown = remember(models, query, shownProvider) {
+            byProvider.filterKeys { shownProvider.isEmpty() || it == shownProvider }
+                .mapValues { (_, list) ->
+                    list.filter { m -> query.isBlank() || m.displayName.contains(query, true) || m.id.contains(query, true) || m.description.contains(query, true) }
+                }.filterValues { it.isNotEmpty() }
+        }
+        val filters: (@Composable () -> Unit)? = if (chips.isEmpty()) null else ({
+            ai.antigem.ui.models.ProviderFilterRow(chips, shownProvider, DshAccent) {
+                filter = it
+                backend.prefs.setPickerProvider(it)
             }
-            val shownProvider = filter.takeIf { f -> chips.any { it.key == f } }.orEmpty()
-            val shown = remember(models, query, shownProvider) {
-                byProvider.filterKeys { shownProvider.isEmpty() || it == shownProvider }
-                    .mapValues { (_, list) ->
-                        list.filter { m -> query.isBlank() || m.displayName.contains(query, true) || m.id.contains(query, true) || m.description.contains(query, true) }
-                    }.filterValues { it.isNotEmpty() }
-            }
-            Spacer(Modifier.height(10.dp))
-            if (models.size > 8) {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text(L.dsh.chatUi.searchModels) },
-                    shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()
+            Spacer(Modifier.height(8.dp))
+        })
+        val selectedRow = selectedModelRow(shown.values, headers = shown.size > 1 || chips.isEmpty()) { it.id == selected }
+        val notice = error != null || (live.isEmpty() && refreshing) || (models.isEmpty() && !refreshing)
+        ModelResults(
+            if (selectedRow >= 0 && notice) selectedRow + 1 else selectedRow,
+            query, shownProvider, filters
+        ) {
+            if (notice) item {
+                if (live.isEmpty() && refreshing) Text(L.dsh.chatUi.startingDeepseekHarnessToListIts, fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 4.dp))
+                error?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp)) }
+                if (models.isEmpty() && !refreshing) Text(
+                    L.dsh.chatUi.noModelsYetAddAProviders,
+                    fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)
                 )
-                Spacer(Modifier.height(8.dp))
             }
-            if (chips.isNotEmpty()) {
-                ai.antigem.ui.models.ProviderFilterRow(chips, shownProvider, DshAccent) {
-                    filter = it
-                    backend.prefs.setPickerProvider(it)
+            if (query.isNotBlank() && shown.isEmpty()) item { NoModelMatches() }
+            shown.forEach { (provider, list) ->
+                if (shown.size > 1 || chips.isEmpty()) item(key = "provider:$provider") {
+                    Text(
+                        "${list.first().baseName.ifBlank { provider }} · ${list.size}",
+                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DshAccent,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp, start = 4.dp)
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
-            }
-            if (live.isEmpty() && refreshing) Text(L.dsh.chatUi.startingDeepseekHarnessToListIts, fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 4.dp))
-            error?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp)) }
-            if (models.isEmpty() && !refreshing) Text(
-                L.dsh.chatUi.noModelsYetAddAProviders,
-                fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)
-            )
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-                shown.forEach { (provider, list) ->
-                    if (shown.size > 1 || chips.isEmpty()) item(key = "provider:$provider") {
-                        Text(
-                            "${list.first().baseName.ifBlank { provider }} · ${list.size}",
-                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DshAccent,
-                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp, start = 4.dp)
-                        )
-                    }
-                    items(list, key = { it.id }) { m ->
-                        DshModelRow(m, m.id == selected) {
-                            if (isRunning) {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    "Wait for the reply to finish or stop it to switch models",
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                backend.selectModel(m.id)
-                                onDismiss()
-                            }
+                items(list, key = { it.id }) { m ->
+                    DshModelRow(m, m.id == selected) {
+                        if (isRunning) {
+                            android.widget.Toast.makeText(
+                                context,
+                                L.models.modelSelectorBottom.waitForReply,
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            backend.selectModel(m.id)
+                            confirmChoice()
+                            onDismiss()
                         }
                     }
                 }
-            }
-            Spacer(Modifier.height(6.dp))
-            TextButton(onClick = { onDismiss(); onOpenSettings() }) {
-                Icon(Icons.Outlined.Settings, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(L.dsh.chatUi.providersAndKeys)
             }
         }
     }
@@ -645,11 +538,11 @@ fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss
 private fun DshModelRow(m: AiModel, isOn: Boolean, onPick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (isOn) DshAccent.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (isOn) DshAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).selectable(selected = isOn, role = Role.RadioButton, onClick = onPick)
+        color = if (isOn) DshAccent.copy(alpha = .11f) else Color.Transparent,
+        border = if (isOn) BorderStroke(1.dp, DshAccent.copy(alpha = .32f)) else null,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RoundedCornerShape(14.dp)).selectable(selected = isOn, role = Role.RadioButton, onClick = onPick)
     ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(m.displayName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -658,10 +551,6 @@ private fun DshModelRow(m: AiModel, isOn: Boolean, onPick: () -> Unit) {
                 )
             }
             if (m.supportsImages == true) Icon(Icons.Outlined.Image, L.dsh.chatUi.readsImages, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), modifier = Modifier.size(16.dp))
-            if (m.supportsThinking) {
-                Spacer(Modifier.width(4.dp))
-                Icon(Icons.Outlined.Psychology, L.dsh.chatUi.reasoning, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), modifier = Modifier.size(16.dp))
-            }
             if (isOn) {
                 Spacer(Modifier.width(6.dp))
                 Icon(Icons.Outlined.Check, null, tint = DshAccent, modifier = Modifier.size(20.dp))
@@ -674,20 +563,6 @@ private fun DshModelRow(m: AiModel, isOn: Boolean, onPick: () -> Unit) {
 // ChatScreen's content lambdas already hold as many values as the JVM allows (255): one more captured local there
 // breaks the app at runtime. So ChatScreen reaches DeepSeek Harness through these, which read the app's one
 // ChatViewModel (or app-wide state) and capture nothing.
-
-/** What ChatScreen asks of the settings dialog for dsh (the page to open on). */
-object DshScreen {
-    /** The DeepSeek Harness page Settings opens on next (null: its page list). */
-    var settingsPage by mutableStateOf<DshSettingsPage?>(null)
-}
-
-/** Opens Settings → DeepSeek Harness ([page]: one of its pages). */
-fun openDshSettings(page: DshSettingsPage? = null) {
-    DshScreen.settingsPage = page
-    ai.antigem.ui.chat.ChatViewModelHolder.peek()?.requestSettingsSection(
-        (if (page != null) ai.antigem.ui.settings.SettingsSection.DSH_PAGE else ai.antigem.ui.settings.SettingsSection.DSH).name
-    )
-}
 
 /** The chat on screen is a DeepSeek Harness chat. */
 @Composable
@@ -714,23 +589,23 @@ fun DshControlsStripOnScreen() {
 
 /** dsh's model picker, for the chat screen. */
 @Composable
-fun DshModelSheetOnScreen(onDismiss: () -> Unit) {
+fun DshModelPickerOnScreen(onDismiss: () -> Unit) {
     val b = ai.antigem.ui.chat.ChatViewModelHolder.peek()?.dshBackend ?: return
-    DshModelSheet(b, onOpenSettings = { openDshSettings(DshSettingsPage.PROVIDERS) }, onDismiss = onDismiss)
+    DshModelPicker(b, onDismiss = onDismiss)
 }
 
 /**
  * A dsh "/" command of the app ("/model", "/settings", "/mcp", "/new") typed or picked in a dsh chat: done here.
- * [openModelPicker] shows the model sheet. False when [text] is not one (or the chat on screen is not dsh's).
+ * [openModelPicker] shows the model menu. False when [text] is not one (or the chat on screen is not dsh's).
  */
-fun runDshAppCommand(text: String, openModelPicker: () -> Unit): Boolean {
+fun runDshAppCommand(text: String, openModelPicker: () -> Unit, openSettings: (DshSettingsPage?) -> Unit): Boolean {
     if (!dshChatOnScreenNow()) return false
     val vm = ai.antigem.ui.chat.ChatViewModelHolder.peek() ?: return false
     val cmd = vm.dshBackend.appCommand(text) ?: return false
     when (cmd) {
         DshChatBackend.AppCommand.MODEL_PICKER -> openModelPicker()
-        DshChatBackend.AppCommand.SETTINGS -> openDshSettings()
-        DshChatBackend.AppCommand.MCP -> openDshSettings(DshSettingsPage.MCP)
+        DshChatBackend.AppCommand.SETTINGS -> openSettings(null)
+        DshChatBackend.AppCommand.MCP -> openSettings(DshSettingsPage.MCP)
         DshChatBackend.AppCommand.NEW_CHAT -> vm.startNewChat(AgentKind.DSH)
     }
     return true
@@ -759,5 +634,6 @@ fun DshSetupPromptOnScreen(entry: ai.antigem.ui.agents.AgentStatusEntry?, onServ
 /** Settings rows that open a dsh page from the chat (install, providers). */
 @Composable
 fun DshProvidersHint() {
-    OutlinedButton(onClick = { openDshSettings(DshSettingsPage.PROVIDERS) }, shape = RoundedCornerShape(12.dp)) { Text(L.dsh.chatUi.providersAndKeys) }
+    val window = ai.antigem.ui.navigation.LocalWindowNavigation.current
+    OutlinedButton(onClick = { window.dsh(DshSettingsPage.PROVIDERS) }, shape = RoundedCornerShape(12.dp)) { Text(L.dsh.chatUi.providersAndKeys) }
 }
