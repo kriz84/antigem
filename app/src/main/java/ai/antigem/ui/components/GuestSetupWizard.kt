@@ -228,7 +228,8 @@ private fun ConfigPage(target: SetupTarget, system: GuestSystem, draft: GuestSet
         NetworkFields(limits, edit, false, change)
         if (edit.network == "nat") {
             val expand = nat || !GuestSettings.validNatIp(edit.natIp)
-            ExpandRow(t.optNatTitle, edit.natSummary(), expand) {
+            val title = if (system.router) t.routerWan else t.optNatTitle
+            ExpandRow(title, edit.natSummary(system.router), expand) {
                 nat = !nat
             }
             if (expand) NatOptions(limits, edit, false, installing = true, change = change)
@@ -298,7 +299,8 @@ private fun DiskPage(target: SetupTarget, draft: GuestSetup, space: Boolean, cha
                 label = { Text(t.setupSize) }, isError = !draft.validStorage(target),
                 supportingText = { Text(t.setupRange) })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(8, 16, 32, 64, 128).forEach { size ->
+                val sizes = if (draft.router) listOf(4, 8, 16, 32, 64) else listOf(8, 16, 32, 64, 128)
+                sizes.forEach { size ->
                     FilterChip(selected = size == draft.size, onClick = { change(draft.copy(sizeText = size.toString())) },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp), label = { Text(size.toString()) })
                 }

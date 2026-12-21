@@ -184,7 +184,7 @@ internal fun GuestOptionsPanel(
                             Section.HOME -> t.containerOptions
                             Section.SYSTEM -> t.optSystem
                             Section.RESOURCES -> t.setupResources
-                            Section.NAT -> t.optNatTitle
+                            Section.NAT -> if (guest.router) t.routerWan else t.optNatTitle
                             Section.TYPE -> t.optType
                             Section.FOLDERS -> t.optFolders
                             Section.STORAGE -> t.optBackup
@@ -290,7 +290,7 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
         if (state.resources.custom) t.resCustom else settings.resourceSummary()) { navigate(Section.RESOURCES) }
     if (settings.network == "nat") MenuRow(Icons.Outlined.SwapHoriz, if (state.router) t.routerWan else t.optNatTitle, when {
         !state.canNetwork -> t.optNetLocked
-        else -> settings.natSummary()
+        else -> settings.natSummary(state.router)
     }) { navigate(Section.NAT) }
     if (!state.router) MenuRow(Icons.Outlined.Security, t.optType, when (state.typeCopy) {
         "previous" -> t.optPrevious

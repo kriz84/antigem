@@ -7,6 +7,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 
 ## 3.0.0-beta.1
 
+- Label the OpenWrt WAN consistently in the wizard and settings, hide the unused port counter and include the default 4 GiB router image in the storage presets.
 - Create an isolated OpenWrt 24.10.7 router from the Droidspaces catalog. Check the pinned ARM64 image before installation. Keep Android storage, project shares, SSH and web administration off by default. Provide a local ash console, resource settings and image backups.
 - Let new and existing Ubuntu and Debian guests use a selected OpenWrt gateway. Keep direct NAT as the default. Check router identity, LAN membership, start and stop order, and keep the last client assignment until its bridge is removed.
 - Add English and German router controls, update the language revision for Gitea, and cover setup, invalid routes, switching and the router interface in tests. Verify DHCP, DNS, IPv4 HTTPS, local console and backup recovery on a temporary router and client.

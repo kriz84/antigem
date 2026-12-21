@@ -29,10 +29,11 @@ import kotlinx.coroutines.CancellationException
 internal val LocalUplinkProbe = staticCompositionLocalOf<suspend (Context) -> UplinkRoutes> { ::readUplinkRoutes }
 
 @Composable
-internal fun GuestSettings.natSummary(): String {
+internal fun GuestSettings.natSummary(router: Boolean): String {
     val t = L.droidspaces
     val link = upstreams.firstOrNull()?.let { if (upstreams.size > 1) "$it +${upstreams.size - 1}" else it }
-    return listOfNotNull(natIp.ifEmpty { t.optNatAuto }, link, "${t.optPorts} (${forwards.size})").joinToString(" · ")
+    val ports = if (router) null else "${t.optPorts} (${forwards.size})"
+    return listOfNotNull(natIp.ifEmpty { t.optNatAuto }, link, ports).joinToString(" · ")
 }
 
 @Composable
