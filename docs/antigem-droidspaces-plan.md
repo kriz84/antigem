@@ -6,7 +6,7 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 ## Was ist fertig und was kommt als Nächstes?
 
-**Stand 21.12.2026 mit [NAT-Schnittstellen](antigem-teststand.md).** Die Kernfunktionen für Ubuntu und Debian sind nutzbar. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
+**Stand 21.12.2026 mit [Portbereichen und IPv6](antigem-teststand.md).** Die Kernfunktionen für Ubuntu und Debian sind nutzbar. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
 
 | Schritt | In AntiGem verfügbar | Noch offen |
 |---|---|---|
@@ -17,12 +17,12 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 | 5 · IDE und Agenten | Gast-Bridge, Editor, Git, Dateien, Run und CLI-Agenten | Die Arbeitsumgebung für neue Gast-Chats mit Schritt 2 verbinden. Bestehende Chats behalten ihr Ziel. |
 | 6 · Werkzeuge | Zentrale Paketauswahl, Versionen und Installation pro Ziel | Android-Projekt vollständig im Gast bauen, danach NDK/CMake, Flutter und React Native prüfen. Dauerhafte PATH-Änderungen an das Gastkonto binden. |
 | 7 · Dateien und Android | Schreibbarer Projektordner und [eigene Bind-Mounts](antigem-container-und-pakete.md#eigene-bind-mounts) mit Zugriff und sichtbarer UID | Wechseldatenträger am Gerät prüfen, Dateitransfer bei eingeschränkten Rechten, Android-Dienste, Desktop und Ton im Gast. |
-| 8 · Containeroptionen | Containertyp mit Rückkehr, systemd-Dienste, Prozesse, [Ressourcengrenzen](#ressourcen-eines-gasts), DNS, IPv6, [NAT-Schnittstellen](#nat-verbindung-pro-gast), Offline, IPv4-Weiterleitungen und lokale Abbildsicherung | [Weitere Optionen](#weitere-optionen-der-droidspaces-app), portabler Export und Import, Abbildgröße, Reparatur und sicheres Entfernen. |
+| 8 · Containeroptionen | Containertyp mit Rückkehr, systemd-Dienste, Prozesse, [Ressourcengrenzen](#ressourcen-eines-gasts), DNS, IPv6, [NAT-Schnittstellen](#nat-verbindung-pro-gast), Offline, [Portbereiche über IPv4 und IPv6](#portbereiche-und-ipv6-in-schritt-8) und lokale Abbildsicherung | [Weitere Optionen](#weitere-optionen-der-droidspaces-app), portabler Export und Import, Abbildgröße, Reparatur und sicheres Entfernen. |
 | 9 · Diagnose | Engine- und Kernelprüfung, Zugriffstest und einzelne Gerätetests | Verständliche Diagnose pro Funktion, vollständiger Ablauf von der Installation bis zum Build und erneute Tests mit Termux und Chroot. |
 
 ### Empfohlene nächste Schritte
 
-1. **Netzwerk erweitern.** Als Nächstes Portbereiche für NAT und Weiterleitungen für IPv6 getrennt prüfen. Den Gateway-Modus mit einem eigenen Routergast und einem Client erproben. Gast und Router müssen unabhängig vom aktuellen Workspace verwaltbar bleiben.
+1. **Netzwerk erweitern.** Die eingehenden Portregeln von einem zweiten Gerät im LAN prüfen. Für den Gateway-Modus das Profil eines Routergasts, Schnittstellen und Startreihenfolge klären. Dann Router und Client zusammen erproben. Gast und Router müssen unabhängig vom aktuellen Workspace verwaltbar bleiben.
 2. **Portable Sicherung.** Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
 3. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
 
@@ -76,7 +76,7 @@ Die vier Ergänzungen vom 20.12.2026 betreffen Schritt 3 nach der Auswahl einer 
 |---|---|---|
 | [Bind-Mount hinzufügen](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/BindMountsPage.kt) | Schreibbare Projekte, schreibgeschützte Vorgaben und eigene lokale Ordner mit Gastziel, Schreibschutz, optionaler Besitzer-UID und Zugriffskontrolle. | Die Ordnerauswahl auf einer echten Speicherkarte prüfen. Für eine fehlende Quelle wurden die Startsperre und das Entfernen des Eintrags am Gerät getestet. |
 | [NAT und Upstream-Schnittstellen](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkSheets.kt) | [Automatik und Liste](#nat-verbindung-pro-gast) mit Priorität, Namen, Mustern und aktualisierbaren Android-Routen. Die Gastadresse folgt weiterhin `172.29.x.y`. | Echten WLAN-Wechsel mit einem einzelnen laufenden Gast und IPv6-Mobilfunk mit Zustimmung testen. Mehrere gleichzeitig aktive NAT-Gäste verwenden dieselbe Reihenfolge. |
-| [NAT und Portweiterleitung](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkSheets.kt) | Einzelne IPv4-Regeln für TCP und UDP. | Host- und Gastport oder Portbereich, leeres Ziel für dieselben Ports. TCP6 und UDP6 nur bei aktivem IPv6 und entsprechender Unterstützung. Beide Bereichsenden auf Konflikte mit vorhandenen Regeln und anderen Gästen prüfen. Bei verschobenen Bereichen die Zuordnung jedes Zielports prüfen. Erreichbarkeit, Aufräumen und erneuten Start getrennt testen. |
+| [NAT und Portweiterleitung](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkSheets.kt) | [Einzelports und Bereiche](#portbereiche-und-ipv6-in-schritt-8) mit automatischem oder verschobenem Ziel, TCP und UDP über IPv4 und IPv6. | Eintrag pro Port für eine eindeutige Paarung. Externen Zugriff aus dem LAN und erneuten Start nach einem Kernelwechsel prüfen. |
 | [Gateway und LAN](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkModePage.kt) | NAT und Offline. Aktuell kein Routerprofil. | Anderen Gast als Router wählen. Schnittstelle im Router (Vorgabe `eth1`), LAN-Name (`lan`) und optionale Android-Bridge (bis 15 Zeichen) bearbeiten. Selbstbezug, Zyklen und Namenskonflikte abfangen. Startreihenfolge, DHCP, getrennte LANs, Routerausfall und Abbau mit zwei Testgästen prüfen. OpenWrt ist ein mögliches Routerprofil. Der Host-Modus teilt das Android-Netz direkt und erfordert eine eigene Prüfung. |
 
 **Eigene Ordner seit 21.12.2026** · [Anleitung](antigem-container-und-pakete.md#eigene-bind-mounts) · [Editor](../app/src/main/java/ai/antigem/ui/components/GuestMounts.kt) · [Modell](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestMount.kt) · [Helfer](../agy_ide_bridge/cmd/guestctl/mounts.go)
@@ -318,8 +318,10 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 
 ### Portbereiche und IPv6 in Schritt 8
 
+**Umgesetzt am 21.12.2026.** [Eingabe und Beispiele](antigem-container-und-pakete.md#nat-und-ports) gelten sowohl für den Assistenten als auch für die Optionen eines gestoppten Gasts. Bei einem getrennten Ubuntu-Gast auf dem S24 Ultra antworteten je drei Zielports für TCP und UDP über beide IP-Versionen. IPv4 erreichte den Gast über `127.0.0.1`, IPv6 über die Android-Seite der internen Bridge. Nach dem Stopp waren alle zwölf Regeln entfernt. [Teststand und Grenzen](antigem-teststand.md).
+
 1. Die Engine 7.6.0 behält 32 Einträge pro Gast. Für eine eindeutige Paarung jedes Telefonports mit genau einem Gastport erzeugt AntiGem aus einem Bereich fortlaufende Einzelregeln. [Die Engine](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/src/net/ipt/portfwd.c#L257-L275) setzt bei nativen Bereichen keinen [DNAT-Basisport](https://man7.org/linux/man-pages/man8/iptables-extensions.8.html). Bestehende Fremdformate bleiben geschützt.
-2. Im Assistenten und unter „NAT und Ports“ Protokoll und IP-Version getrennt wählen. Ein optionaler Endport legt die Breite fest. Erst die konkrete Zuordnung und freie Plätze anzeigen, dann beim Speichern neue Freigaben mit dem Gastnamen bestätigen.
+2. Im Assistenten und unter „NAT und Ports“ Protokoll und IP-Version getrennt wählen. Ein optionaler Endport legt die Breite fest. Ein leeres Ziel übernimmt die Handy-Ports. Erst die konkrete Zuordnung und freie Plätze anzeigen, dann beim Speichern neue Freigaben mit dem Gastnamen bestätigen.
 3. IPv6 nur mit aktivierter Gastoption, IPv6-NAT und dem passenden Android-Filter anbieten. Bei der Übernahme und beim Start die Weiterleitungen gegen die anderen Gäste und die Android-Sockets prüfen. Die IPv6-Weiterleitung erreicht den Gast über eingehenden Verkehr an eine routbare Telefonadresse. IPv4 unterstützt zusätzlich 127.0.0.1.
 4. Beide Konfigurationswege, Obergrenzen, Konflikte, Wechsel des Netzwerkmodus, den Rückweg zur Kopie und das Entfernen der Regeln testen. Auf dem Gerät nur entbehrliche Gäste mit eigener Projektfreigabe verwenden. Externe Erreichbarkeit getrennt von lokal nachgewiesenen Regeln ausweisen.
 
@@ -329,7 +331,7 @@ Abgleich mit [Container settings](https://github.com/kriz84/Droidspaces-OSS/blob
 
 | Gruppe | Weitere Funktionen im Referenzprojekt | Was vorher zu prüfen ist |
 |---|---|---|
-| NAT | IPv6-Weiterleitungen und Portbereiche | Für Bereiche die tatsächliche Zielportauswahl prüfen. Für IPv6 Erreichbarkeit, Sperren und Aufräumen getrennt testen. Ein LAN-Test von einem anderen Gerät ist offen. |
+| NAT | [IPv6-Weiterleitungen und Portbereiche umgesetzt](#portbereiche-und-ipv6-in-schritt-8) | Zugriff von einem anderen Gerät im LAN und das Verhalten bei wechselnden IPv6-Adressen testen. |
 | Gateway | Einen zweiten Gast als Router nutzen, zum Beispiel OpenWrt | Der Router braucht ein unterstütztes Installationsprofil, ein eingerichtetes LAN und eine definierte Startreihenfolge. |
 | Macvlan | Eigene LAN-Adresse über eine kabelgebundene Schnittstelle | Der Kernelcheck auf dem Testgerät meldete `macvlan=0`. |
 | Host | Gemeinsames Netzwerk mit Android | Nur bei privilegierten Gästen möglich. Ein Dienst kann direkt Android-Ports belegen. Änderungen am Netzwerk können die Verbindung des Handys beeinträchtigen. |
@@ -344,7 +346,7 @@ Abgleich mit [Container settings](https://github.com/kriz84/Droidspaces-OSS/blob
 | Bereich | Bisher verfügbar | Weiterer Prüfschritt |
 |---|---|---|
 | Gast verwalten | Konto, sudo, Terminal, IDE, Paketmenü, Stopp, Neustart, offene Terminalzahl | Aktive Jobs und Dienste vor dem Beenden einzeln erfassen. Abmeldung, Reparatur und Entfernen eines Gasts mit Bestandsschutz prüfen. |
-| System | RAM-Limit, Swap, CPU-Kerne und je nach Kernel CPU-Zeit und Prozesslimit, Hostname, NAT mit eigenen DNS-Servern, Gast-IPv4 und TCP/UDP-Weiterleitungen, Offline-Modus, IPv6 und Containertyp bei verwalteten Abbildern | Weitere Netzwerkmodi und Gerätetest auf einem Kernel mit CPU-Zeit und Prozesslimit. |
+| System | RAM-Limit, Swap, CPU-Kerne und je nach Kernel CPU-Zeit und Prozesslimit, Hostname, NAT mit eigenen DNS-Servern, Gast-IPv4, einzelne Ports und Bereiche für TCP/UDP über IPv4 und IPv6, Offline-Modus, IPv6 und Containertyp bei verwalteten Abbildern | Weitere Netzwerkmodi und Gerätetest auf einem Kernel mit CPU-Zeit und Prozesslimit. |
 | Speicher | Nutzung, Freigaben, lokale Abbildsicherung mit Prüfsumme und Rücksicherung | Portabler Export und Import, Verzeichnisgäste, Migration und Größenänderungen auf separater Kopie testen. |
 | Laufendes System | IP, RAM, CPU, PID, Laufzeit, Prozessliste und [systemd-Dienste](antigem-container-und-pakete.md#systemd-dienste) mit Autostart, Protokollen und bestätigten Aktionen | X11 und Audio im passenden Namespace prüfen. |
 

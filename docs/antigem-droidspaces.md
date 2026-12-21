@@ -38,17 +38,21 @@ Die Auswahl gilt nur für die Diagnose. Die Codex-Einstellungen zeigen an, wo ei
 
 ## S24 Ultra als Vergleich für einen anderen Kernel
 
-**Messung am 21.12.2026.** Auf dem Testgerät liefen ein ARM64-Kernel 6.1.162 und AntiGems eigene Engine 7.6.0. Der Stand dient zum Vergleich beim Wechsel von Kernel oder ROM. Für einen PixelOS-Kernel sind ein eigener Build und separate Gerätetests erforderlich. Der Grund eines Buildfehlers lässt sich aus dieser Laufzeitmessung allein nicht ableiten.
+**Messung am 21.12.2026.** Auf dem Testgerät liefen ein ARM64-Kernel 6.1.162 und AntiGems eigene Engine 7.6.0. Der Stand dient zum Vergleich beim Wechsel von Kernel oder ROM. Der laufende Kernel meldete `6.1.162-android14-7-g44756197-ab80272523`.
 
 | Funktion | Ausschnitt aus `/proc/config.gz` des laufenden Kernels | Befund der eingebetteten Engine |
 |---|---|---|
 | Isolation | `CONFIG_NAMESPACES`, `CONFIG_PID_NS`, `CONFIG_NET_NS`, `CONFIG_USER_NS`, `CONFIG_UTS_NS`, `CONFIG_IPC_NS`, `CONFIG_SECCOMP` und `CONFIG_SECCOMP_FILTER` aktiv | `requirements_met=1`. PID, Mounts, Benutzer-, Netzwerk- und cgroup-Namensräume unterstützt. Unprivilegiertes Ubuntu mit systemd am Gerät geprüft. |
-| Netzwerk | `CONFIG_BRIDGE`, `CONFIG_VETH`, `CONFIG_NETFILTER` und `CONFIG_NF_NAT` aktiv. `CONFIG_MACVLAN` deaktiviert. | `veth=1`, `bridge=1`, `ipv6_nat=1`, `macvlan=0`. NAT mit IPv4 und getrennt der Offline-Modus wurden getestet. |
+| Netzwerk | `CONFIG_BRIDGE`, `CONFIG_VETH`, `CONFIG_NETFILTER` und `CONFIG_NF_NAT` aktiv. `CONFIG_MACVLAN` deaktiviert. | `veth=1`, `bridge=1`, `ipv6_nat=1`, `macvlan=0`. Die Portweiterleitungen über beide IP-Versionen sowie der Offline-Modus wurden getrennt getestet. |
 | Speicher und Freigaben | `CONFIG_BLK_DEV_LOOP`, `CONFIG_EXT4_FS` und `CONFIG_FUSE_FS` aktiv | `loop=1`, `ext4=1`, `idmapped_binds=1`. Die Besitzerzuordnung für das gemeinsame Projektverzeichnis funktionierte. Beim FUSE-Telefonspeicher blieb die sichtbare UID trotz angeforderter 1000 bei 65534. Die [Einzelprüfung der Freigaben](antigem-container-und-pakete.md#eigene-bind-mounts) bleibt nötig. |
 | Ressourcen | `CONFIG_CGROUPS`, `CONFIG_MEMCG`, `CONFIG_CPUSETS`, `CONFIG_CGROUP_CPUACCT` und `CONFIG_SWAP` aktiv. `CONFIG_ZRAM=m`. | `cgroup2=1`, `memory_limit=1`, `swap_limit=1`, `cpu_pinning=1`, `cpu_accounting=1`. RAM, Swap und die erlaubte Kernliste im Gast kontrolliert. |
 | Optionale Limits | `CONFIG_CFS_BANDWIDTH` und `CONFIG_CGROUP_PIDS` deaktiviert | `cpu_limit=0` und `pids_limit=0`. Beide Grenzen sind für den getesteten Betrieb von Ubuntu und Debian entbehrlich. |
 
 Die [Kernel-Hinweise des verwendeten Droidspaces-Entwicklungszweigs](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Documentation/Kernel-Configuration.md) warnen bei CPU-Zeit und Prozesslimit vor Änderungen an der Kompatibilität der Kernelmodule. Vor einem Vergleich mit einem anderen GKI-Build die [Schnittstelle der Herstellermodule](https://source.android.com/docs/core/architecture/kernel/stable-kmi) und die passenden Build-Werkzeuge prüfen. Die Tabelle ist eine Bestandsaufnahme und keine Liste von Optionen zum Einschalten.
+
+**Reichweite des Samsung-Patches.** Der [EZK1-Patch für das SM-S928B](https://github.com/kriz84/S928B_S24U_EZK1_Kernel/commit/9470d58c2756cda6a50377cf41f5c7adb4bfb6e9) bereitet unprivilegierte Container mit ext4-Abbild und IPv4-NAT vor. Der [Prüflauf](https://github.com/kriz84/S928B_S24U_EZK1_Kernel/actions/runs/50794764523) deckt beide GKI-Konfigurationen und ausgewählte ARM64-Objekte ab. Vollständiges Kernel-Image, Start, Herstellermodule, systemd im Gast und optionale Funktionen wie IPv6-NAT bleiben für diesen Eigenbau zu prüfen. Am Kernel wurde für das AntiGem-Update nichts geändert.
+
+**IPv6 am laufenden Gerät.** In `/proc/config.gz` stand `CONFIG_IP6_NF_NAT=n`. Gleichzeitig waren unter `/proc/net/ip6_tables_*` die Tabelle `nat`, die Ziele `DNAT` und `MASQUERADE` sowie der Filter `addrtype` verfügbar. Der [Verkehrstest](antigem-teststand.md) bestätigte alle sechs IPv6-Zuordnungen über die interne Bridge. Deshalb prüft AntiGem die tatsächlich verfügbaren Funktionen. Für den neuen Kernel ist derselbe Test nach dem Booten erforderlich.
 
 **Vergleich am Gerät.** In AntiGem den Engine-Check öffnen. Alternativ in einer bereits autorisierten Android-Root-Shell die installierte Engine abfragen. Die folgenden Befehle installieren keinen Kernel und starten keinen Gast.
 
@@ -255,7 +259,7 @@ account='entwicklung'
 
 ## Welches Netzwerk passt?
 
-AntiGem bietet NAT und Offline an. NAT ist voreingestellt. Die Engine verwendet dafür `172.29.0.0/16`, die Bridge `ag-br0` oder die Variante ohne Bridge und eigene Schnittstellennamen. Unter [NAT und Ports](antigem-container-und-pakete.md#nat-und-ports) lassen sich Adressen und einzelne IPv4-Weiterleitungen verwalten. AntiGem prüft andere Gastkonfigurationen seiner eigenen Engine. Überschneidungen mit LAN, VPN und fremden Containern bleiben separat zu prüfen.
+AntiGem bietet NAT und Offline an. NAT ist voreingestellt. Die Engine verwendet dafür `172.29.0.0/16`, die Bridge `ag-br0` oder die Variante ohne Bridge und eigene Schnittstellennamen. Unter [NAT und Ports](antigem-container-und-pakete.md#nat-und-ports) lassen sich die Gastadresse sowie einzelne Ports oder Bereiche für TCP und UDP über IPv4 und [IPv6](antigem-container-und-pakete.md#ipv6-und-erreichbarkeit) verwalten. AntiGem prüft andere Gastkonfigurationen seiner eigenen Engine. Überschneidungen mit LAN, VPN und fremden Containern bleiben separat zu prüfen.
 
 | Modus | Bedeutung für AntiGem |
 | --- | --- |
