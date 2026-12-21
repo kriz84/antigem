@@ -46,7 +46,7 @@ internal class Droidspaces(
 ) {
     enum class Problem {
         UNBUNDLED, MISSING, OUTDATED, CONFLICT, IN_USE, DENIED, TIMEOUT, FAILED, CHANGED, START_FAILED,
-        WORKSPACE, ARCHIVE, DOWNLOAD, SPACE, IMAGE, EXTRACT, SHIFT, ADDRESS_TAKEN, PORT_TAKEN, NETWORK_UNKNOWN, MOUNT, UPLINK_CONFLICT
+        WORKSPACE, ARCHIVE, DOWNLOAD, SPACE, IMAGE, EXTRACT, SHIFT, ADDRESS_TAKEN, PORT_TAKEN, NETWORK_UNKNOWN, MOUNT, UPLINK_CONFLICT, IPV6_PORTS
     }
     class Failure(val problem: Problem) : Exception(problem.name)
 
@@ -416,6 +416,7 @@ internal suspend fun rootCommand(command: String, timeout: Long): String = runIn
             56 -> throw Droidspaces.Failure(Droidspaces.Problem.NETWORK_UNKNOWN)
             57 -> throw Droidspaces.Failure(Droidspaces.Problem.MOUNT)
             58 -> throw Droidspaces.Failure(Droidspaces.Problem.UPLINK_CONFLICT)
+            59 -> throw Droidspaces.Failure(Droidspaces.Problem.IPV6_PORTS)
             else -> throw Droidspaces.Failure(if (result.contains("denied", true))
                 Droidspaces.Problem.DENIED else Droidspaces.Problem.FAILED)
         }

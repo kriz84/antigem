@@ -3,9 +3,12 @@ package ai.antigem.ui.components
 import ai.antigem.data.local.droidspaces.GuestOptions
 import ai.antigem.data.local.droidspaces.GuestSettings
 import ai.antigem.data.local.droidspaces.PortForward
+import ai.antigem.data.local.droidspaces.PortBlock
+import ai.antigem.data.local.droidspaces.portBlocks
 import ai.antigem.i18n.L
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -14,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
@@ -25,8 +29,10 @@ internal fun NatOptions(state: GuestOptions, edit: GuestSettings, running: Boole
         return
     }
 
-    var editing by remember { mutableStateOf<Int?>(null) }
+    var editing by remember(running) { mutableStateOf<Int?>(null) }
     val rules = edit.forwards
+    val blocks = rules.portBlocks()
+    val ipv6 = state.hasIpv6 && state.hasIpv6Ports && !edit.disableIpv6
     if (!installing) Text(if (running) t.optOffline else t.optNext, color = MaterialTheme.colorScheme.primary)
     UplinkOptions(edit.upstreams, running) { change(edit.copy(upstreams = it)) }
     HorizontalDivider()
@@ -49,21 +55,22 @@ internal fun NatOptions(state: GuestOptions, edit: GuestSettings, running: Boole
     if (rules.isEmpty()) Text(t.optPortsEmpty, style = MaterialTheme.typography.bodyMedium)
     else {
         Text(t.optPortDirection, style = MaterialTheme.typography.bodyMedium)
-        rules.forEachIndexed { index, rule ->
+        blocks.forEachIndexed { index, rule ->
             OutlinedCard(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 14.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(rule.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     if (!running) {
                         IconButton(onClick = { editing = index }) { Icon(Icons.Outlined.Edit, "${L.common.edit} ${rule.label}") }
-                        IconButton(onClick = { change(edit.copy(forwards = rules - rule)) }) {
+                        IconButton(onClick = { change(edit.copy(forwards = rules - rule.expand().toSet())) }) {
                             Icon(Icons.Outlined.Delete, "${L.common.remove} ${rule.label}")
                         }
                     }
                 }
             }
         }
-        PortWarning()
+        PortWarning(rules)
+        if (edit.hasIPv6Forwards && !ipv6) Text(t.port6Unavailable, color = MaterialTheme.colorScheme.error)
     }
     if (!running && rules.size < PortForward.MAX_RULES) {
         OutlinedButton(onClick = { editing = rules.size }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
@@ -72,51 +79,82 @@ internal fun NatOptions(state: GuestOptions, edit: GuestSettings, running: Boole
         }
     }
     editing?.let { index ->
-        PortEditor(rules.getOrNull(index), rules.filterIndexed { i, _ -> i != index }, { editing = null }) { rule ->
-            change(edit.copy(forwards = rules.toMutableList().apply {
+        val current = blocks.getOrNull(index)
+        val others = blocks.filterIndexed { i, _ -> i != index }.flatMap { it.expand() }
+        val reason = when {
+            !state.hasIpv6 || !state.hasIpv6Ports -> t.port6Unavailable
+            edit.disableIpv6 -> t.port6Enable
+            else -> null
+        }
+        PortEditor(current, others, reason, { editing = null }) { rule ->
+            change(edit.copy(forwards = blocks.toMutableList().apply {
                 if (index == size) add(rule) else set(index, rule)
-            }))
+            }.flatMap { it.expand() }))
             editing = null
         }
     }
 }
 
 @Composable
-internal fun PortWarning() {
+internal fun PortWarning(rules: List<PortForward>) {
     val t = L.droidspaces
     Text(t.optPortWarning, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-    Text(t.optPortRouting, style = MaterialTheme.typography.bodySmall)
+    if (rules.any { !it.ipv6 }) Text(t.optPortRouting, style = MaterialTheme.typography.bodySmall)
+    if (rules.any { it.ipv6 }) Text(t.port6Routing, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
 private fun PortEditor(
-    current: PortForward?, others: List<PortForward>, close: () -> Unit, save: (PortForward) -> Unit
+    current: PortBlock?, others: List<PortForward>, ipv6Reason: String?, close: () -> Unit, save: (PortBlock) -> Unit
 ) {
     val t = L.droidspaces
-    var protocol by remember { mutableStateOf(current?.protocol ?: "tcp") }
-    var host by remember { mutableStateOf(current?.host?.toString().orEmpty()) }
-    var guest by remember { mutableStateOf(current?.guest?.toString().orEmpty()) }
-    val rule = PortForward(host.toIntOrNull() ?: 0, guest.toIntOrNull() ?: 0, protocol)
-    val conflict = others.any(rule::overlaps)
+    var protocol by remember { mutableStateOf(current?.first?.transport ?: "tcp") }
+    var ipv6 by remember { mutableStateOf(current?.first?.ipv6 == true) }
+    var range by remember { mutableStateOf((current?.size ?: 1) > 1) }
+    var host by remember { mutableStateOf(current?.first?.host?.toString().orEmpty()) }
+    var end by remember { mutableStateOf(current?.lastHost?.takeIf { range }?.toString().orEmpty()) }
+    var guest by remember { mutableStateOf(current?.first?.guest?.toString().orEmpty()) }
+    val first = PortForward(host.toIntOrNull() ?: 0, guest.toIntOrNull() ?: 0, if (ipv6) protocol + "6" else protocol)
+    val rule = PortBlock(first, if (range) end.toIntOrNull() ?: 0 else first.host)
+    val free = PortForward.MAX_RULES - others.size
+    val error = when {
+        range && host.isNotEmpty() && end.isNotEmpty() && rule.size <= 1 -> t.portOrder
+        rule.size > free -> t.portCapacity
+        rule.lastGuest > 65535 -> t.portOverflow
+        rule.valid() && others.any(rule::overlaps) -> t.optPortOverlap
+        else -> null
+    }
     AlertDialog(onDismissRequest = close, title = { Text(if (current == null) t.optPortAdd else t.optPortEdit) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (value in listOf("tcp", "udp")) {
-                        FilterChip(selected = protocol == value, onClick = { protocol = value },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp), label = { Text(value.uppercase()) },
-                            leadingIcon = if (protocol == value) ({ Icon(Icons.Outlined.Check, null) }) else null)
-                    }
+                PortChoices(listOf("IPv4", "IPv6"), first.family, ipv6Reason == null) { ipv6 = it == "IPv6" }
+                if (ipv6Reason != null) Text(ipv6Reason, style = MaterialTheme.typography.bodySmall)
+                PortChoices(listOf("TCP", "UDP"), protocol.uppercase()) { protocol = it.lowercase() }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(range, role = Role.Switch,
+                    onValueChange = { range = it }), verticalAlignment = Alignment.CenterVertically) {
+                    Text(t.portRange, Modifier.weight(1f))
+                    Switch(range, onCheckedChange = null)
                 }
-                PortField(t.optHostPort, host) { host = it }
-                PortField(t.optGuestPort, guest) { guest = it }
-                if (conflict) Text(t.optPortOverlap, color = MaterialTheme.colorScheme.error)
-                else Text(t.optPortHint, style = MaterialTheme.typography.bodySmall)
+                if (range) {
+                    Text(t.optHostPort, style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PortField(t.portFrom, host, Modifier.weight(1f)) { host = it }
+                        PortField(t.portTo, end, Modifier.weight(1f)) { end = it }
+                    }
+                } else PortField(t.optHostPort, host) { host = it }
+                PortField(if (range) t.portGuestFirst else t.optGuestPort, guest) { guest = it }
+                if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+                else if (rule.valid()) {
+                    Text(rule.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                } else Text(if (range) t.portRangeHint else t.optPortHint, style = MaterialTheme.typography.bodySmall)
+                if (range) Text("${t.portFree} $free", style = MaterialTheme.typography.bodySmall)
+                if (ipv6) Text(t.port6Routing, style = MaterialTheme.typography.bodySmall)
                 Text(t.optPortWarning, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
         },
         confirmButton = {
-            Button(onClick = { save(rule) }, enabled = rule.valid() && !conflict && rule != current) {
+            Button(onClick = { save(rule) }, enabled = rule.valid() && error == null &&
+                (!ipv6 || ipv6Reason == null) && rule != current) {
                 Text(if (current == null) L.common.add else L.common.done)
             }
         },
@@ -124,10 +162,21 @@ private fun PortEditor(
 }
 
 @Composable
-private fun PortField(label: String, value: String, change: (String) -> Unit) {
+private fun PortChoices(values: List<String>, selected: String, secondEnabled: Boolean = true, change: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        values.forEachIndexed { index, value ->
+            FilterChip(selected = selected == value, onClick = { change(value) }, enabled = index == 0 || secondEnabled,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp), label = { Text(value) },
+                leadingIcon = if (selected == value) ({ Icon(Icons.Outlined.Check, null) }) else null)
+        }
+    }
+}
+
+@Composable
+private fun PortField(label: String, value: String, modifier: Modifier = Modifier, change: (String) -> Unit) {
     OutlinedTextField(value, { input ->
         if (input.length <= 5 && input.all { it in '0'..'9' }) change(input)
-    }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+    }, singleLine = true, modifier = modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         isError = value.isNotEmpty() && value.toInt() !in 1..65535, label = { Text(label) })
 }

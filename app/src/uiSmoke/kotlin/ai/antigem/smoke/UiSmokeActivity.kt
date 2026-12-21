@@ -140,7 +140,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                         "net_ns", "veth", "user_ns", "cgroup2", "cgroup_ns", "loop", "ext4", "pty",
                         "devpts", "idmapped_binds", "memory_limit", "ipv6_nat", "cpu_pinning", "swap_limit"))
                     val target = SetupTarget(ProjectsShare("/data/local/antigem/ubuntu-26.04", "ubuntu", 10459),
-                        checks, SetupStorage(318L shl 30, "f2fs", listOf("sdcard", "Download", "Pictures"), cores))
+                        checks, SetupStorage(318L shl 30, "f2fs", listOf("sdcard", "Download", "Pictures"), cores, hasIpv6Ports = true))
                     GuestSetupWizard(target, RootfsImage.fallback, setOf("ubuntu-2404"), home) {
                         result = "Preview · ${it.name} · ${it.effective.hostname} · ${it.settings.network} · ${it.size} GiB"
                         home()
@@ -158,7 +158,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                             upstreams = if (running) listOf("wlan0", "rmnet*") else emptyList(),
                             natIp = "172.29.2.15", forwards = if (running) listOf(PortForward(8080, 80, "tcp")) else emptyList()),
                             true, GuestSettings.folders, true, 64L shl 30, 2L shl 30, 130L shl 30,
-                            1L shl 30, 1797606000L, canConvert = true, canNetwork = true, hasIpv6 = true,
+                            1L shl 30, 1797606000L, canConvert = true, canNetwork = true, hasIpv6 = true, hasIpv6Ports = true,
                             canMapOwner = true, resources = ResourceCaps(cores, pinning = true, swap = true, quota = !running, pids = !running)))
                     }
                     GuestOptionsPanel(guest, "/home/ubuntu/projects", { snapshot }, {

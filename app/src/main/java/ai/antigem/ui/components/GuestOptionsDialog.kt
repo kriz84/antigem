@@ -123,6 +123,7 @@ internal fun GuestOptionsPanel(
                     "address" -> t.optAddressTaken
                     "port" -> t.optPortTaken
                     "network" -> t.optNetworkUnknown
+                    "ipv6ports" -> t.port6Unavailable
                     "mount" -> t.mountFailure
                     "invalid" -> t.optInvalid
                     "changed" -> t.changed
@@ -391,14 +392,16 @@ private fun NetworkOptions(state: GuestOptions, edit: GuestSettings, running: Bo
     Text(if (edit.network == "none") t.optNetNoneHint else t.optNetNatHint,
         style = MaterialTheme.typography.bodyMedium)
     val ipv6 = edit.network == "none" || state.hasIpv6
+    val changeIPv6 = enabled && ipv6 && (!edit.hasIPv6Forwards || edit.disableIpv6)
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
-        .toggleable(value = !edit.disableIpv6, enabled = !running && ipv6, role = Role.Switch,
+        .toggleable(value = !edit.disableIpv6, enabled = changeIPv6, role = Role.Switch,
             onValueChange = { change(edit.copy(disableIpv6 = !it)) }),
         verticalAlignment = Alignment.CenterVertically) {
         Text(t.optIpv6, Modifier.weight(1f))
-        Switch(checked = !edit.disableIpv6 && ipv6, onCheckedChange = null, enabled = !running && ipv6)
+        Switch(checked = !edit.disableIpv6 && ipv6, onCheckedChange = null, enabled = changeIPv6)
     }
     if (!ipv6) Text(t.optNoIpv6)
+    if (!running && edit.hasIPv6Forwards && !edit.disableIpv6) Text(t.port6RemoveFirst)
 }
 
 @Composable
@@ -547,9 +550,10 @@ private fun ConfirmOptions(
                     }
                     if (edit.forwards != state.settings.forwards) {
                         Text(t.optPortDirection)
-                        for (rule in state.settings.forwards - edit.forwards) Text("−  ${rule.label}")
-                        for (rule in edit.forwards - state.settings.forwards) Text("+  ${rule.label}")
-                        if (edit.forwards.any { it !in state.settings.forwards }) PortWarning()
+                        for (rule in (state.settings.forwards - edit.forwards).portBlocks()) Text("−  ${rule.label}")
+                        for (rule in (edit.forwards - state.settings.forwards).portBlocks()) Text("+  ${rule.label}")
+                        val added = edit.forwards - state.settings.forwards
+                        if (added.isNotEmpty()) PortWarning(added)
                     }
                     if (edit.hostname != state.settings.hostname) Text("${t.optHostname} · ${edit.hostname}")
                     if (edit.dns != state.settings.dns) Text("DNS · ${edit.dns.ifBlank { t.optDefault }}")
@@ -586,8 +590,8 @@ private fun ConfirmOptions(
                         UplinkReview(state.previousUpstreams)
                     if (state.previousForwards.isNotEmpty()) {
                         Text(t.optPortDirection)
-                        for (rule in state.previousForwards) Text(rule.label)
-                        PortWarning()
+                        for (rule in state.previousForwards.portBlocks()) Text(rule.label)
+                        PortWarning(state.previousForwards)
                     }
                 }
                 GuestAction.DROPCOPY -> {

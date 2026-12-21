@@ -8,7 +8,8 @@ import kotlinx.serialization.json.put
 
 @Serializable
 internal data class SetupStorage(
-    val free: Long, val filesystem: String, val available: List<String>, val online: List<CpuCore> = emptyList()
+    val free: Long, val filesystem: String, val available: List<String>, val online: List<CpuCore> = emptyList(),
+    val hasIpv6Ports: Boolean = false
 )
 
 /** One snapshot for the catalog. The installer obtains a fresh snapshot before download. */
@@ -25,7 +26,8 @@ internal data class SetupTarget(val share: ProjectsShare, val checks: EngineChec
         revision = "", settings = GuestSettings("", "", 0, emptyList(), disableIpv6 = !hasIPv6),
         hasMemory = "memory_limit" in checks.passed, available = storage.available,
         isolated = isolated, image = 0, allocated = 0, free = storage.free, backup = 0, saved = 0,
-        canNetwork = checks.nat, hasIpv6 = hasIPv6, canMapOwner = isolated && checks.mapping,
+        canNetwork = checks.nat, hasIpv6 = hasIPv6, hasIpv6Ports = hasIPv6 && storage.hasIpv6Ports,
+        canMapOwner = isolated && checks.mapping,
         resources = ResourceCaps(storage.online, pinning = "cpu_pinning" in checks.passed,
             swap = "swap_limit" in checks.passed && "memory_limit" in checks.passed,
             quota = "cpu_limit" in checks.passed, pids = "pids_limit" in checks.passed)

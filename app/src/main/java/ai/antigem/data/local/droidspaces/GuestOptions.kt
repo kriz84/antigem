@@ -11,17 +11,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
 @Serializable
-internal data class PortForward(val host: Int, val guest: Int, val protocol: String) {
-    val label get() = "${protocol.uppercase()}  $host → $guest"
-    fun overlaps(other: PortForward) = protocol == other.protocol && (host == other.host || guest == other.guest)
-    fun valid() = protocol in listOf("tcp", "udp") && host in 1..65535 && guest in 1..65535
-
-    companion object {
-        const val MAX_RULES = 32
-    }
-}
-
-@Serializable
 internal data class GuestSettings(
     val hostname: String, val dns: String, val memoryMiB: Long, val shares: List<String>,
     val network: String = "nat", val disableIpv6: Boolean = false,
@@ -29,6 +18,8 @@ internal data class GuestSettings(
     val limits: ResourceLimits = ResourceLimits(), val mounts: List<GuestMount> = emptyList(),
     val upstreams: List<String> = emptyList()
 ) {
+    val hasIPv6Forwards get() = forwards.any { it.ipv6 }
+
     fun withMemory(value: Long) = copy(memoryMiB = value,
         limits = if (value == 0L) limits.copy(allowSwap = false) else limits)
 
@@ -45,7 +36,7 @@ internal data class GuestSettings(
     fun valid(initial: GuestOptions): Boolean =
         host.matches(hostname) && validDns(dns) &&
             network in listOf("nat", "none") && validNatIp(natIp) && Uplinks.valid(upstreams) &&
-            (initial.canNetwork || network == initial.settings.network &&
+            (initial.canNetwork || network == initial.settings.network && disableIpv6 == initial.settings.disableIpv6 &&
                 natIp == initial.settings.natIp && forwards == initial.settings.forwards &&
                 upstreams == initial.settings.upstreams) &&
             (network == "nat" || natIp.isEmpty() && forwards.isEmpty() && initial.settings.forwards.isEmpty() &&
@@ -53,6 +44,9 @@ internal data class GuestSettings(
             forwards.size <= PortForward.MAX_RULES && forwards.withIndex().all { (i, rule) ->
                 rule.valid() && forwards.take(i).none(rule::overlaps)
             } &&
+            (!hasIPv6Forwards || !disableIpv6 && initial.hasIpv6 && initial.hasIpv6Ports ||
+                forwards == initial.settings.forwards && disableIpv6 == initial.settings.disableIpv6 &&
+                    natIp == initial.settings.natIp && upstreams == initial.settings.upstreams) &&
             (network != "nat" || disableIpv6 || initial.hasIpv6 ||
                 initial.settings.network == "nat" && !initial.settings.disableIpv6) &&
             (memoryMiB == initial.settings.memoryMiB || memoryMiB == 0L ||
@@ -98,7 +92,8 @@ internal data class GuestOptions(
     val resources: ResourceCaps = ResourceCaps(),
     val canMapOwner: Boolean = false, val missingMounts: List<String> = emptyList(),
     val previousMounts: List<GuestMount> = emptyList(),
-    val previousUpstreams: List<String> = emptyList()
+    val previousUpstreams: List<String> = emptyList(),
+    val hasIpv6Ports: Boolean = false
 ) {
     fun needsName(action: GuestAction, draft: GuestSettings = settings) = when (action) {
         GuestAction.SAVE -> draft.forwards.any { it !in settings.forwards } ||

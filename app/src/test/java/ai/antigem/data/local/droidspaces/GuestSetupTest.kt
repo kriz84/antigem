@@ -51,6 +51,24 @@ class GuestSetupTest {
         assertEquals(0, shared.size)
     }
 
+    @Test fun confirmAndSerializeIPv6RangeAsIndividualForwards() {
+        val supported = target.copy(checks = EngineChecks(caps.passed + "ipv6_nat"),
+            storage = target.storage.copy(hasIpv6Ports = true))
+        val rules = PortBlock(PortForward(5000, 4000, "udp6"), 5002).expand()
+        val edit = draft.copy(settings = draft.settings.copy(disableIpv6 = false, forwards = rules))
+        assertFalse(edit.ready(supported, image, emptySet()))
+        val confirmed = edit.copy(confirmation = edit.name)
+        assertTrue(confirmed.ready(supported, image, emptySet()))
+        assertFalse(confirmed.ready(supported.copy(storage = target.storage), image, emptySet()))
+        assertFalse(confirmed.ready(supported.copy(checks = caps), image, emptySet()))
+        val encoded = Json.parseToJsonElement(confirmed.request(GuestSystem.NOBLE)).jsonObject
+            .getValue("settings").jsonObject.getValue("forwards").jsonArray
+        assertEquals(3, encoded.size)
+        assertEquals(5001, encoded[1].jsonObject.getValue("host").jsonPrimitive.int)
+        assertEquals(4001, encoded[1].jsonObject.getValue("guest").jsonPrimitive.int)
+        assertEquals("udp6", encoded[1].jsonObject.getValue("protocol").jsonPrimitive.content)
+    }
+
     @Test fun confirmForwardingAndRecheckCapabilities() {
         val rules = listOf(PortForward(8282, 80, "tcp"))
         val item = draft.copy(settings = draft.settings.copy(forwards = rules))

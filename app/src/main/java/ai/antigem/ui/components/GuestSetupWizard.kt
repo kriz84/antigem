@@ -348,8 +348,8 @@ private fun ReviewPage(image: RootfsImage, target: SetupTarget, draft: GuestSetu
     }
     if (settings.forwards.isNotEmpty()) SetupGroup(Icons.Outlined.Public, t.optPorts) {
         Text(t.optPortDirection)
-        settings.forwards.forEach { Text(it.label, style = MaterialTheme.typography.titleSmall) }
-        PortWarning()
+        settings.forwards.portBlocks().forEach { Text(it.label, style = MaterialTheme.typography.titleSmall) }
+        PortWarning(settings.forwards)
     }
     if (draft.needsConfirmation) SetupGroup(Icons.Outlined.Security, t.optConfirmName) {
         if (settings.forwards.isNotEmpty()) Text(t.setupPortsConfirm)
