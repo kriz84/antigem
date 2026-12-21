@@ -16,9 +16,20 @@ internal data class GuestSettings(
     val network: String = "nat", val disableIpv6: Boolean = false,
     val natIp: String = "", val forwards: List<PortForward> = emptyList(),
     val limits: ResourceLimits = ResourceLimits(), val mounts: List<GuestMount> = emptyList(),
-    val upstreams: List<String> = emptyList()
+    val upstreams: List<String> = emptyList(), val gateway: String = ""
 ) {
+    val routerSafe get() = network == "nat" && gateway.isEmpty() && forwards.isEmpty() &&
+        shares.isEmpty() && mounts.isEmpty()
     val hasIPv6Forwards get() = forwards.any { it.ipv6 }
+
+    fun withNetwork(mode: String, state: GuestOptions): GuestSettings {
+        val gatewayName = if (mode == "gateway")
+            state.settings.gateway.takeIf { it in state.routers } ?: state.routers.singleOrNull().orEmpty() else ""
+        return copy(network = mode, gateway = gatewayName,
+            dns = if (mode == "gateway") "" else state.settings.dns,
+            natIp = if (mode == "nat") state.settings.natIp else "",
+            disableIpv6 = disableIpv6 || mode == "nat" && !state.hasIpv6)
+    }
 
     fun withMemory(value: Long) = copy(memoryMiB = value,
         limits = if (value == 0L) limits.copy(allowSwap = false) else limits)
@@ -35,8 +46,11 @@ internal data class GuestSettings(
 
     fun valid(initial: GuestOptions): Boolean =
         host.matches(hostname) && validDns(dns) &&
-            network in listOf("nat", "none") && validNatIp(natIp) && Uplinks.valid(upstreams) &&
-            (initial.canNetwork || network == initial.settings.network && disableIpv6 == initial.settings.disableIpv6 &&
+            (!initial.router || routerSafe && initial.isolated) &&
+            (if (network == "gateway") initial.hasBridge && gateway in initial.routers &&
+                GuestSystem.validName(gateway) && dns.isEmpty() else network in listOf("nat", "none") && gateway.isEmpty()) &&
+            validNatIp(natIp) && Uplinks.valid(upstreams) &&
+            (initial.canNetwork || network == initial.settings.network && gateway == initial.settings.gateway && disableIpv6 == initial.settings.disableIpv6 &&
                 natIp == initial.settings.natIp && forwards == initial.settings.forwards &&
                 upstreams == initial.settings.upstreams) &&
             (network == "nat" || natIp.isEmpty() && forwards.isEmpty() && initial.settings.forwards.isEmpty() &&
@@ -93,7 +107,9 @@ internal data class GuestOptions(
     val canMapOwner: Boolean = false, val missingMounts: List<String> = emptyList(),
     val previousMounts: List<GuestMount> = emptyList(),
     val previousUpstreams: List<String> = emptyList(),
-    val hasIpv6Ports: Boolean = false
+    val hasIpv6Ports: Boolean = false,
+    val router: Boolean = false, val routers: List<String> = emptyList(),
+    val clients: List<String> = emptyList(), val hasBridge: Boolean = false
 ) {
     fun needsName(action: GuestAction, draft: GuestSettings = settings) = when (action) {
         GuestAction.SAVE -> draft.forwards.any { it !in settings.forwards } ||
@@ -105,7 +121,8 @@ internal data class GuestOptions(
     val enoughForCopy get() = free >= allocated + (512L shl 20)
 
     fun allows(action: GuestAction, confirm: String, container: Droidspaces.Container, draft: GuestSettings = settings): Boolean =
-        container.managed != null && container.pid == null &&
+        container.system != null && container.router == router && container.pid == null &&
+            (!router || action !in setOf(GuestAction.CONVERT, GuestAction.ROLLBACK, GuestAction.DROPCOPY)) &&
             (action == GuestAction.SAVE || image > 0 && when (action) {
                 GuestAction.BACKUP -> true
                 GuestAction.RESTORE, GuestAction.DISCARD -> saved > 0
@@ -138,9 +155,9 @@ internal class GuestController(context: Context, private val guest: Droidspaces.
 
     private suspend fun request(action: String, revision: String = "", confirm: String = "", settings: GuestSettings? = null) =
         withContext(Dispatchers.IO) {
-            val system = requireNotNull(guest.managed)
+            val system = requireNotNull(guest.system)
             val guard = Droidspaces.workspaceGuard(guest, share)
-            if (Engine(app).status().projects != share) throw Droidspaces.Failure(Droidspaces.Problem.WORKSPACE)
+            if (Engine(app).status().projects != share && !guest.router) throw Droidspaces.Failure(Droidspaces.Problem.WORKSPACE)
             val json = buildJsonObject {
                 put("action", action)
                 put("name", guest.name)

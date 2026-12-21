@@ -32,7 +32,7 @@ var (
 	unsupported     = errors.New("unsupported")
 	accountConflict = errors.New("account")
 	nameRE          = regexp.MustCompile("^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$")
-	profileRE       = regexp.MustCompile("^(ubuntu-(22|24|26)\\.04|debian-1[23])$")
+	profileRE       = regexp.MustCompile("^(ubuntu-(22|24|26)\\.04|debian-1[23]|openwrt-24\\.10)$")
 )
 
 type request struct {
@@ -46,6 +46,10 @@ type request struct {
 }
 
 type report struct {
+	Router            bool          `json:"router,omitempty"`
+	Routers           []string      `json:"routers,omitempty"`
+	Clients           []string      `json:"clients,omitempty"`
+	HasBridge         bool          `json:"hasBridge,omitempty"`
 	CanMapOwner       bool          `json:"canMapOwner"`
 	MissingMounts     []string      `json:"missingMounts,omitempty"`
 	PreviousMounts    []folderMount `json:"previousMounts,omitempty"`
@@ -82,6 +86,9 @@ func main() {
 	if len(os.Args) == 4 && os.Args[1] == "publish" {
 		os.Exit(installExit(publish(os.Args[2], os.Args[3])))
 	}
+	if len(os.Args) == 3 && os.Args[1] == "check-stop" {
+		os.Exit(installExit(checkStop(os.Args[2])))
+	}
 	if len(os.Args) == 3 && os.Args[1] == "check-network" {
 		switch preflight(os.Args[2]) {
 		case nil:
@@ -92,6 +99,10 @@ func main() {
 			os.Exit(55)
 		case mountError:
 			os.Exit(57)
+		case gatewayInvalid:
+			os.Exit(60)
+		case routerOffline:
+			os.Exit(61)
 		case uplinkConflict:
 			os.Exit(58)
 		case ipv6PortsUnavailable:
@@ -112,7 +123,7 @@ func main() {
 	err := run()
 	if err != nil {
 		code := "failed"
-		for _, e := range []error{invalid, changed, busy, damaged, space, unsupported, accountConflict, addressTaken, portTaken, networkUnknown, mountError, ipv6PortsUnavailable} {
+		for _, e := range []error{invalid, changed, busy, damaged, space, unsupported, accountConflict, addressTaken, portTaken, networkUnknown, mountError, ipv6PortsUnavailable, gatewayInvalid, gatewayPinned} {
 			if errors.Is(err, e) {
 				code = e.Error()
 			}
@@ -257,6 +268,14 @@ func run() error {
 		return err
 	}
 	if r.Action == "inspect" {
+		if g.state.Router {
+			g.state.Clients, err = activeClients(r.Name)
+			if err != nil {
+				return err
+			}
+		} else if g.state.HasBridge {
+			g.state.Routers = routerNames()
+		}
 		return json.NewEncoder(os.Stdout).Encode(g.state)
 	}
 	if r.PID != 0 {
@@ -282,6 +301,9 @@ func run() error {
 		}
 	}
 	if r.Action == "convert" || r.Action == "rollback" || r.Action == "dropcopy" {
+		if g.state.Router {
+			return unsupported
+		}
 		if err = g.typeAction(lock); err != nil {
 			return err
 		}
@@ -371,7 +393,8 @@ func (g *guest) probe() {
 			g.state.Resources.Quota = string(caps["cpu_limit"]) == "1"
 			g.state.Resources.Pinning = string(caps["cpu_pinning"]) == "1"
 			g.state.Resources.Pids = string(caps["pids_limit"]) == "1"
-			g.state.CanConvert = g.canConvert(caps)
+			g.state.CanConvert = !g.state.Router && g.canConvert(caps)
+			g.state.HasBridge = string(caps["bridge"]) == "1"
 			g.state.CanNetwork = string(caps["net_ns"]) == "1" && string(caps["veth"]) == "1" &&
 				!g.customNAT
 			g.state.HasIPv6 = string(caps["ipv6_nat"]) == "1"

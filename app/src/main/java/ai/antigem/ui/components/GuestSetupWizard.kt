@@ -88,7 +88,14 @@ internal fun GuestSetupWizard(
                         verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         when (step) {
                             Step.IDENTITY -> IdentityPage(image, draft, duplicate) { draft = it }
-                            Step.TYPE -> TypePage(target, draft.privileged) { draft = draft.copy(privileged = it) }
+                            Step.TYPE -> if (system.router) {
+                                SetupGroup(Icons.Outlined.Security, t.routerTitle) {
+                                    Text(t.unprivileged, style = MaterialTheme.typography.titleMedium)
+                                    Text(t.routerIsolation)
+                                    Text(t.routerTopology)
+                                    Text(t.routerServices)
+                                }
+                            } else TypePage(target, draft.privileged) { draft = draft.copy(privileged = it) }
                             Step.CONFIG -> ConfigPage(target, system, draft) { draft = draft.copy(settings = it) }
                             Step.DISK -> DiskPage(target, draft, space) { draft = it }
                             Step.REVIEW -> ReviewPage(image, target, draft) { draft = draft.copy(confirmation = it) }
@@ -212,7 +219,7 @@ private fun TypePage(target: SetupTarget, privileged: Boolean, choose: (Boolean)
 @Composable
 private fun ConfigPage(target: SetupTarget, system: GuestSystem, draft: GuestSetup, change: (GuestSettings) -> Unit) {
     val t = L.droidspaces
-    val limits = target.limits(!draft.privileged)
+    val limits = target.limits(!draft.privileged, system.router)
     val edit = draft.settings
     var nat by rememberSaveable { mutableStateOf(false) }
     var folders by rememberSaveable { mutableStateOf(false) }
@@ -227,10 +234,10 @@ private fun ConfigPage(target: SetupTarget, system: GuestSystem, draft: GuestSet
             if (expand) NatOptions(limits, edit, false, installing = true, change = change)
         }
     }
-    SetupGroup(Icons.Outlined.Folder, t.optFolders) {
+    if (!system.router) SetupGroup(Icons.Outlined.Folder, t.optFolders) {
         val expanded = folders || !edit.validMounts(limits)
         ExpandRow(t.setupProject, "/home/${system.id}/projects", expanded) { folders = !folders }
-        if (expanded) FolderOptions(limits, edit, false, target.share.source, "/home/${system.id}/projects",
+        if (expanded) FolderOptions(limits, edit, false, target.share?.source, "/home/${system.id}/projects",
             null, installing = true, change = change)
         else Text(edit.shareLabel(), style = MaterialTheme.typography.bodyMedium)
     }
@@ -332,16 +339,22 @@ private fun ReviewPage(image: RootfsImage, target: SetupTarget, draft: GuestSetu
     }
     SetupGroup(Icons.Outlined.Tune, t.setupConfigure) {
         val ipv6 = if (settings.disableIpv6) "IPv4" else "IPv4 + IPv6"
-        ReviewField(t.optNetMode, if (settings.network == "nat") "NAT · $ipv6" else "${t.optNetNone} · $ipv6")
+        ReviewField(t.optNetMode, "${settings.networkLabel()} · $ipv6")
+        if (settings.network == "gateway") Text(t.gatewayOrder)
         if (settings.network == "nat") {
             ReviewField(t.optNatIp, settings.natIp.ifEmpty { t.optNatAuto })
             UplinkReview(settings.upstreams)
             ReviewField(t.optDns, settings.dns.ifEmpty { t.optDefault })
         }
         ResourceReview(settings)
-        ReviewField(t.setupProject, "${target.share.source}\n→ /home/${image.system.id}/projects")
-        Text(t.optProjectHint, style = MaterialTheme.typography.bodySmall)
-        ReviewField(t.optFolders, settings.shareLabel())
+        if (draft.router) {
+            Text(t.routerIsolation)
+            Text(t.routerServices)
+        } else {
+            ReviewField(t.setupProject, "${target.share?.source}\n→ /home/${image.system.id}/projects")
+            Text(t.optProjectHint, style = MaterialTheme.typography.bodySmall)
+            ReviewField(t.optFolders, settings.shareLabel())
+        }
         settings.mounts.forEach { MountDescription(it) }
         if (settings.mounts.any { !it.readOnly }) Text(t.mountWriteHint, color = MaterialTheme.colorScheme.error)
         ReviewField(t.setupStartup, t.setupOnDemand)

@@ -122,7 +122,7 @@ func parseForwards(raw string) ([]forward, error) {
 
 func (g *guest) natChanged() bool {
 	old, next := g.state.Settings, g.Settings
-	return next.Network != old.Network || next.NatIP != old.NatIP ||
+	return next.Gateway != old.Gateway || next.Network != old.Network || next.NatIP != old.NatIP ||
 		!slices.Equal(next.Upstreams, old.Upstreams) || !slices.Equal(next.Forwards, old.Forwards)
 }
 
@@ -149,7 +149,7 @@ func (g *guest) validateNAT() error {
 		(len(old.Forwards) > 0 && next.Forwards == nil) {
 		return invalid
 	}
-	if next.Network == "none" && (len(old.Upstreams) > 0 || len(next.Upstreams) > 0 ||
+	if next.Network != "nat" && (len(old.Upstreams) > 0 || len(next.Upstreams) > 0 ||
 		len(old.Forwards) > 0 || len(next.Forwards) > 0 || next.NatIP != "" && next.NatIP != old.NatIP) {
 		return invalid
 	}
@@ -315,6 +315,9 @@ func preflight(name string) error {
 	}
 	if err := checkStartMounts(name, dir, raw); err != nil {
 		return err
+	}
+	if fields["net_mode"] == "gateway" {
+		return checkGatewayStart(fields["gateway_container"])
 	}
 	if fields["net_mode"] != "nat" {
 		return nil

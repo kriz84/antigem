@@ -1,5 +1,8 @@
 {
   "3.0.0-beta.1": [
+    "Create an isolated OpenWrt 24.10.7 router from the Droidspaces catalog. Check the pinned ARM64 image before installation. Keep Android storage, project shares, SSH and web administration off by default. Provide a local ash console, resource settings and image backups.",
+    "Let new and existing Ubuntu and Debian guests use a selected OpenWrt gateway. Keep direct NAT as the default. Check router identity, LAN membership, start and stop order, and keep the last client assignment until its bridge is removed.",
+    "Add English and German router controls, update the language revision for Gitea, and cover setup, invalid routes, switching and the router interface in tests. Verify DHCP, DNS, IPv4 HTTPS, local console and backup recovery on a temporary router and client.",
     "Merge the original V3 main through 7c4e4b75 and our standalone-dev through d35e23be. Retain the V2 branches as recovery points and start main-dev from the integrated main.",
     "Keep the V3 settings navigation and add Droidspaces to Where agents run. Manage local Ubuntu installations and guest workspaces from the terminal with separate session destinations, saved mounts, backups and quick commands.",
     "Keep Linux packages and Android SDK, NDK, CMake and JDK version selection in Packages and tools. Retain the V3 runtime checks, setup file status, installation logs and test builds. Continue using the paired X11 installer in fork builds.",

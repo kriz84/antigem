@@ -13,11 +13,16 @@ import okhttp3.Request
 /** A profile is a closed set of installer inputs. Remote text never becomes a shell command or path. */
 internal enum class GuestSystem(val id: String, val version: String) {
     JAMMY("ubuntu", "22.04"), NOBLE("ubuntu", "24.04"), RESOLUTE("ubuntu", "26.04"),
-    BOOKWORM("debian", "12"), TRIXIE("debian", "13");
+    BOOKWORM("debian", "12"), TRIXIE("debian", "13"),
+    OPENWRT("openwrt", "24.10");
 
     val key get() = "$id-$version"
-    val label get() = "${id.replaceFirstChar { it.uppercase() }} $version"
-    val account get() = Droidspaces.Account(id, 1000, "/bin/bash")
+    val router get() = this == OPENWRT
+    val label get() = if (router) "OpenWrt $version" else "${id.replaceFirstChar { it.uppercase() }} $version"
+    val account get(): Droidspaces.Account {
+        check(!router)
+        return Droidspaces.Account(id, 1000, "/bin/bash")
+    }
     fun suggestedName(taken: Set<String>): String {
         val base = key.replace(".", "")
         return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base-$it" }
@@ -29,8 +34,9 @@ internal enum class GuestSystem(val id: String, val version: String) {
             val text = "$distro $name".lowercase()
             return entries.singleOrNull { system ->
                 val version = Regex.escape(system.version)
+                val versions = if (system.router) version else "$version|${system.name.lowercase()}"
                 Regex("""\b${system.id}\b""").containsMatchIn(text) &&
-                    Regex("""\b(?:$version|${system.name.lowercase()})\b""").containsMatchIn(text)
+                    Regex("""\b(?:$versions)\b""").containsMatchIn(text)
             }
         }
 
@@ -70,9 +76,17 @@ internal data class RootfsImage(
     }
     val verifiedMetadata get() = RootfsSource.https(url) && bytes in 1..MAX_BYTES &&
         sha256.matches(Regex("[a-f0-9]{64}")) && format != null
-    val supported get() = verifiedMetadata && system != null
+    val supported get() = verifiedMetadata && system != null && (!system.router ||
+        source == RootfsSource.official && url == ROUTER_URL && sha256 == ROUTER_SHA && bytes == ROUTER_BYTES)
 
     companion object {
+        // Stock OpenWrt and mirrors do not necessarily include fw3, DHCP on eth1 or the Android boot fixes.
+        private const val ROUTER_URL = "https://github.com/Droidspaces/Droidspaces-rootfs-builder/releases/download/" +
+            "v20261220-041516/OpenWrt-24.10-Minimal-Droidspaces-rootfs-aarch64-20261220-v20261220-041516.tar.xz"
+        private const val ROUTER_SHA = "4289f44b25b25dc03ea26380ddab07bbdb79aa3e55be0d0e55b8df7cc9212115"
+        private const val ROUTER_BYTES = 3_003_596L
+        val routerImage get() = RootfsImage(RootfsSource.official, "OpenWrt 24.10.7 · fw3", "", "20261220",
+            ROUTER_URL, ROUTER_BYTES, ROUTER_SHA, GuestSystem.OPENWRT)
         const val MAX_BYTES = 2L * 1024 * 1024 * 1024
         val fallback get() = RootfsImage(RootfsSource.official, "Ubuntu 24.04 Minimal", "", "20261214",
             UbuntuGuest.URL, UbuntuGuest.BYTES, UbuntuGuest.SHA256, GuestSystem.NOBLE)

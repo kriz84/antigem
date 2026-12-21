@@ -84,6 +84,8 @@ internal fun PackageCenter(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCon
         Droidspaces.Problem.MOUNT -> t.mountFailure
         Droidspaces.Problem.UPLINK_CONFLICT -> t.uplinkConflict
         Droidspaces.Problem.IPV6_PORTS -> t.port6Unavailable
+        Droidspaces.Problem.GATEWAY -> t.gatewayInvalid
+        Droidspaces.Problem.ROUTER_OFFLINE -> t.routerOffline
         Droidspaces.Problem.WORKSPACE -> t.workspaceFailed
         Droidspaces.Problem.CHANGED -> t.packageChanged
         else -> t.failed

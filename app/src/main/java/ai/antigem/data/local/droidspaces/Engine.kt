@@ -43,6 +43,7 @@ internal data class EngineChecks(val passed: Set<String>) {
     val image get() = passed.containsAll(listOf("loop", "ext4"))
     val terminal get() = passed.containsAll(listOf("pty", "devpts"))
     val mapping get() = "idmapped_binds" in passed
+    val routerReady get() = supported && nat && isolated && terminal && "bridge" in passed
     val ubuntuBase get() = supported && nat && systemd && terminal
     val ubuntuReady get() = ubuntuBase && isolated && mapping
 
@@ -90,13 +91,13 @@ internal class Engine(context: Context) {
 
     suspend fun setupTarget(status: EngineStatus): SetupTarget = withGuestTool(app) { setup ->
         val storage = rootCommand(setup + "\"\$tool\" setup-info", 15_000)
-        SetupTarget(requireNotNull(status.projects), requireNotNull(status.checks), Json.decodeFromString(storage))
+        SetupTarget(status.projects, requireNotNull(status.checks), Json.decodeFromString(storage))
     }
 
-    suspend fun installGuest(share: ProjectsShare, setup: GuestSetup, image: RootfsImage,
+    suspend fun installGuest(share: ProjectsShare?, setup: GuestSetup, image: RootfsImage,
                              progress: suspend (Int) -> Unit) {
         val before = check()
-        if (before.projects != share || before.checks == null) throw Failure(Problem.WORKSPACE)
+        if ((!setup.router && before.projects != share) || before.checks == null) throw Failure(Problem.WORKSPACE)
         val target = setupTarget(before)
         val installed = Droidspaces().containers().map { it.name }.toSet()
         if (!setup.ready(target, image, installed)) throw Failure(Problem.CONFLICT)
@@ -139,7 +140,7 @@ internal class Engine(context: Context) {
                 val control = app.assets.open("droidspaces/control.sh").bufferedReader().use { it.readText() }
                 val prefix = "set -- $args\n$control\n"
                 val result = if (install == null) rootCommand(prefix, 45_000) else {
-                    if (install.share != share) throw Failure(Problem.CHANGED)
+                    if (!install.setup.router && install.share != share) throw Failure(Problem.CHANGED)
                     val script = app.assets.open("droidspaces/ubuntu.sh").bufferedReader().use { it.readText() }
                     withGuestTool(app) { setup -> rootCommand(prefix + setup + install.command(script), 900_000) }
                 }

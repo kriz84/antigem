@@ -19,7 +19,7 @@ format=${12}
 case "$name" in [a-z]*) ;; *) exit 46 ;; esac
 case "$name" in *[!a-z0-9-]*|*-) exit 46 ;; esac
 [ "${#name}" -le 32 ] || exit 46
-case "$system" in ubuntu-22.04|ubuntu-24.04|ubuntu-26.04|debian-12|debian-13) ;; *) exit 46 ;; esac
+case "$system" in ubuntu-22.04|ubuntu-24.04|ubuntu-26.04|debian-12|debian-13|openwrt-24.10) ;; *) exit 46 ;; esac
 login=${system%-*}
 case "$bytes" in ''|*[!0-9]*|0*) exit 50 ;; esac
 [ "${#bytes}" -le 10 ] || exit 50
@@ -33,20 +33,28 @@ case "$format" in xz) extract=-xJpf ;; gz) extract=-xzpf ;; *) exit 50 ;; esac
 dest=$base/Containers/$name
 [ ! -e "$dest" ] && [ ! -L "$dest" ] || exit 46
 [ -d "$base/Containers" ] && [ ! -L "$base/Containers" ] || exit 46
-[ -d "$projects" ] && [ "$("$bb" readlink -f "$projects")" = "$projects" ] &&
-    [ "$("$bb" stat -c %u "$projects")" = "$owner" ] || exit 49
-case "$mode" in
-    isolated)
-        isolated=1
-        account=1000
-        [ "$bind" = "$projects:/home/$login/projects:rw:owner=1000" ] || exit 49 ;;
-    privileged)
-        isolated=0
-        account=$owner
-        [ "$owner" -ge 10000 ] && [ "$owner" -le 65533 ] || exit 49
-        [ "$bind" = "$projects:/home/$login/projects:rw" ] || exit 49 ;;
-    *) exit 46 ;;
-esac
+if [ "$system" = openwrt-24.10 ]; then
+    # This specific Droidspaces image ships fw3, DHCP on eth1 and the hotplug fix.
+    [ "$expected" = 4289f44b25b25dc03ea26380ddab07bbdb79aa3e55be0d0e55b8df7cc9212115 ] &&
+        [ "$format" = xz ] && [ "$bytes" = 3003596 ] || exit 50
+    [ "$mode" = isolated ] && [ -z "$bind$projects$owner" ] || exit 49
+    isolated=1
+else
+    [ -d "$projects" ] && [ "$("$bb" readlink -f "$projects")" = "$projects" ] &&
+        [ "$("$bb" stat -c %u "$projects")" = "$owner" ] || exit 49
+    case "$mode" in
+        isolated)
+            isolated=1
+            account=1000
+            [ "$bind" = "$projects:/home/$login/projects:rw:owner=1000" ] || exit 49 ;;
+        privileged)
+            isolated=0
+            account=$owner
+            [ "$owner" -ge 10000 ] && [ "$owner" -le 65533 ] || exit 49
+            [ "$bind" = "$projects:/home/$login/projects:rw" ] || exit 49 ;;
+        *) exit 46 ;;
+    esac
+fi
 tool=${13}
 settings=${14}
 case "$size" in
@@ -104,6 +112,26 @@ jail tar "$extract" - --numeric-owner --exclude=container.config --exclude=./con
 "$bb" rm "$copy"
 jail ash -c "$("$bb" cat "$bin/post_extract_fixes.sh")" fixes / "$("$bb" cat /proc/sys/kernel/random/uuid)" \
     >/dev/null || exit 52
+if [ "$system" = openwrt-24.10 ]; then
+    # Run only trusted, bundled utilities inside the jail. Access later uses
+    # a private local PTY. Never enable a web server or an SSH listener by default.
+    jail ash -c '
+        set -eu
+        b=$BUSYBOX_PATH
+        "$b" grep -Fxq "ID=\"openwrt\"" /usr/lib/os-release
+        "$b" grep -Fxq "VERSION_ID=\"24.10.7\"" /usr/lib/os-release
+        for file in /sbin/init /sbin/procd /bin/ash /bin/opkg /bin/ubus /usr/sbin/dnsmasq /etc/rc.d/S11droidspaces-ujail; do
+            "$b" test -x "$file" || exit 1
+        done
+        "$b" grep -q "eth1" /etc/config/network
+        "$b" grep -q "192.168.41.1" /etc/config/network
+        "$b" test -f /etc/hotplug.d/net/30-droidspaces-claim
+        if "$b" grep -q -- "-t debugfs debugfs" /etc/init.d/boot; then exit 1; fi
+        "$b" rm -f /etc/rc.d/S*dropbear /etc/rc.d/S*uhttpd /etc/uci-defaults/50-root-passwd /etc/dropbear/dropbear_*_host_key
+        "$b" sed -i "s/^root:[^:]*:/root:!:/" /etc/shadow
+        "$b" grep -q "^root:!:" /etc/shadow
+    ' router || exit 52
+else
 jail ash -c '
     set -eu
     b=$BUSYBOX_PATH
@@ -150,6 +178,7 @@ jail ash -c '
         "$b" ln -sf /dev/null "/etc/systemd/system/$unit"
     done
 ' setup "$account" "$login" "${system#*-}" || exit 52
+fi
 # Only shift the newly extracted guest. The host workspace has not been mounted.
 if [ "$isolated" = 1 ]; then
     "$bb" idshift 1024000000 "$tree" >/dev/null || exit 53
@@ -159,7 +188,7 @@ if [ "$mounted" = 1 ]; then
     mounted=0
 fi
 # The Android FUSE directory may still deny reads to mapped users. Never remount it writable.
-if [ -d /storage/emulated/0 ]; then bind="$bind,/storage/emulated/0:/sdcard:ro"; fi
+if [ "$system" != openwrt-24.10 ] && [ -d /storage/emulated/0 ]; then bind="$bind,/storage/emulated/0:/sdcard:ro"; fi
 cat > "$stage/container.config" <<EOF
 name=$name
 hostname=$name
@@ -172,7 +201,11 @@ selinux_permissive=0
 run_at_boot=0
 bind_mounts=$bind
 EOF
-printf '%s\n' "$projects" "$owner" "$isolated" > "$stage/.antigem-projects"
+if [ "$system" = openwrt-24.10 ]; then
+    printf 'router\n' > "$stage/.antigem-projects"
+else
+    printf '%s\n' "$projects" "$owner" "$isolated" > "$stage/.antigem-projects"
+fi
 printf '%s\n' "$system" > "$stage/.antigem-system"
 if [ "$size" = 0 ] && [ "$isolated" = 1 ]; then
     # Only the mapped root's GID gets search permission. Neither listings nor writes are shared.

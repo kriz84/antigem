@@ -123,6 +123,8 @@ internal fun GuestOptionsPanel(
                     "address" -> t.optAddressTaken
                     "port" -> t.optPortTaken
                     "network" -> t.optNetworkUnknown
+                    "gateway" -> t.gatewayInvalid
+                    "gatewayPinned" -> t.gatewayPinned
                     "ipv6ports" -> t.port6Unavailable
                     "mount" -> t.mountFailure
                     "invalid" -> t.optInvalid
@@ -256,7 +258,7 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
     val running = guest.pid != null
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${guest.managed?.label} · systemd · ${settings.networkLabel()}", style = MaterialTheme.typography.titleMedium)
+            Text("${guest.system?.label} · ${if (guest.router) "procd" else "systemd"} · ${settings.networkLabel()}", style = MaterialTheme.typography.titleMedium)
             Text(if (state.isolated) t.unprivileged else t.privilegedType, style = MaterialTheme.typography.bodySmall)
             if (!running && state.image > 0) {
                 HorizontalDivider()
@@ -277,26 +279,30 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
             }
         }
     }
+    if (state.router) {
+        Text(t.routerTopology)
+        Text("${t.routerClients} · " + state.clients.joinToString().ifEmpty { "0" },
+            style = MaterialTheme.typography.titleSmall)
+    }
     if (openServices != null) MenuRow(Icons.Outlined.Settings, t.svcTitle, t.svcHint, openServices)
     MenuRow(Icons.Outlined.Tune, t.optSystem, "${settings.hostname} · ${settings.networkLabel()}") { navigate(Section.SYSTEM) }
     MenuRow(Icons.Outlined.Memory, t.setupResources,
         if (state.resources.custom) t.resCustom else settings.resourceSummary()) { navigate(Section.RESOURCES) }
-    MenuRow(Icons.Outlined.SwapHoriz, t.optNatTitle, when {
+    if (settings.network == "nat") MenuRow(Icons.Outlined.SwapHoriz, if (state.router) t.routerWan else t.optNatTitle, when {
         !state.canNetwork -> t.optNetLocked
-        settings.network != "nat" -> t.optNetNone
         else -> settings.natSummary()
     }) { navigate(Section.NAT) }
-    MenuRow(Icons.Outlined.Security, t.optType, when (state.typeCopy) {
+    if (!state.router) MenuRow(Icons.Outlined.Security, t.optType, when (state.typeCopy) {
         "previous" -> t.optPrevious
         "partial" -> t.optPartial
         else -> state.typeLabel()
     }) { navigate(Section.TYPE) }
-    MenuRow(Icons.Outlined.Folder, t.optFolders, (listOf("~/projects") +
+    if (!state.router) MenuRow(Icons.Outlined.Folder, t.optFolders, (listOf("~/projects") +
         settings.shares.map { GuestSettings.mount(it) } + settings.mounts.map { it.target }).joinToString(" · ")) { navigate(Section.FOLDERS) }
     MenuRow(Icons.Outlined.Backup, t.optBackup, if (state.image == 0L) t.diskSize
         else "${t.optUsage} · ${storage(state.allocated)}") { navigate(Section.STORAGE) }
-    if (running) MenuRow(Icons.Outlined.Memory, t.optProcesses, "PID · systemd") { navigate(Section.PROCESSES) }
-    Text(t.packagePath, style = MaterialTheme.typography.bodySmall)
+    if (running && !state.router) MenuRow(Icons.Outlined.Memory, t.optProcesses, "PID · systemd") { navigate(Section.PROCESSES) }
+    Text(if (state.router) t.routerIsolation else t.packagePath, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -328,7 +334,11 @@ internal fun storage(bytes: Long): String = if (bytes >= 1L shl 30) "%.2f GiB".f
 private fun GuestOptions.typeLabel() = if (isolated) L.droidspaces.unprivileged else L.droidspaces.privilegedType
 private fun GuestOptions.convertLabel() = if (isolated) L.droidspaces.optToShared else L.droidspaces.optToPrivate
 private fun GuestOptions.dropLabel() = if (typeCopy == "previous") L.droidspaces.optDropPrevious else L.droidspaces.optDropPartial
-private fun GuestSettings.networkLabel() = if (network == "none") L.droidspaces.optNetNone else "NAT"
+internal fun GuestSettings.networkLabel() = when (network) {
+    "gateway" -> "${L.droidspaces.gatewayTitle} · $gateway"
+    "none" -> L.droidspaces.optNetNone
+    else -> "NAT"
+}
 
 @Composable
 private fun TypeOptions(state: GuestOptions, running: Boolean, choose: (GuestAction) -> Unit) {
@@ -371,13 +381,15 @@ private fun NetworkOptions(state: GuestOptions, edit: GuestSettings, running: Bo
     val t = L.droidspaces
     val enabled = state.canNetwork && !running
     Text(t.optNetMode, style = MaterialTheme.typography.titleMedium)
-    for ((mode, title) in listOf("nat" to t.optNetNat, "none" to t.optNetNone)) {
+    val modes = if (state.router) listOf("nat" to t.routerWan)
+        else listOf("nat" to t.optNetNat, "gateway" to t.gatewayTitle, "none" to t.optNetNone)
+    for ((mode, title) in modes) {
         val selected = edit.network == mode
-        val selectable = enabled && (mode != "none" || edit.forwards.isEmpty() && edit.upstreams.isEmpty())
+        val selectable = enabled && (mode == "nat" || edit.forwards.isEmpty() && edit.upstreams.isEmpty() &&
+            state.settings.forwards.isEmpty() && state.settings.upstreams.isEmpty()) &&
+            (mode != "gateway" || state.hasBridge && state.routers.isNotEmpty())
         OutlinedCard(modifier = Modifier.fillMaxWidth(), enabled = selectable, onClick = {
-            if (!selected) change(edit.copy(network = mode, dns = if (mode == "none") state.settings.dns else edit.dns,
-                natIp = if (mode == "none") "" else state.settings.natIp,
-                disableIpv6 = edit.disableIpv6 || mode == "nat" && !state.hasIpv6))
+            if (!selected) change(edit.withNetwork(mode, state))
         }) {
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -386,11 +398,33 @@ private fun NetworkOptions(state: GuestOptions, edit: GuestSettings, running: Bo
             }
         }
     }
+    if (edit.network == "gateway") {
+        Text(t.gatewayOrder, color = MaterialTheme.colorScheme.primary)
+        if (edit.gateway.isNotEmpty() && edit.gateway !in state.routers)
+            Text("${edit.gateway} · ${t.gatewayInvalid}", color = MaterialTheme.colorScheme.error)
+        for (router in state.routers) {
+            val selected = edit.gateway == router
+            OutlinedCard(onClick = { change(edit.copy(gateway = router)) }, enabled = enabled,
+                modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RadioButton(selected = selected, onClick = null, enabled = enabled)
+                    Text(router, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    } else if (!state.router && (!state.hasBridge || state.routers.isEmpty())) {
+        Text(if (!state.hasBridge) t.gatewayBridge else t.gatewayInstall, style = MaterialTheme.typography.bodySmall)
+    }
     if (!state.canNetwork) Text(t.optNetLocked)
     if (!running && edit.forwards.isNotEmpty()) Text(t.optNatRemoveFirst)
     if (!running && edit.upstreams.isNotEmpty()) Text(t.uplinkClearFirst)
-    Text(if (edit.network == "none") t.optNetNoneHint else t.optNetNatHint,
-        style = MaterialTheme.typography.bodyMedium)
+    Text(when {
+        state.router -> t.routerTopology
+        edit.network == "gateway" -> t.gatewayHint
+        edit.network == "none" -> t.optNetNoneHint
+        else -> t.optNetNatHint
+    }, style = MaterialTheme.typography.bodyMedium)
     val ipv6 = edit.network == "none" || state.hasIpv6
     val changeIPv6 = enabled && ipv6 && (!edit.hasIPv6Forwards || edit.disableIpv6)
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
@@ -537,9 +571,13 @@ private fun ConfirmOptions(
             when (action) {
                 GuestAction.SAVE -> {
                     Text(t.optApplyHint)
-                    if (edit.network != state.settings.network) {
+                    if (edit.network != state.settings.network || edit.gateway != state.settings.gateway) {
                         Text("${t.optNetMode} · ${edit.networkLabel()}")
-                        Text(if (edit.network == "none") t.optNetNoneHint else t.optNetNatHint)
+                        Text(when (edit.network) {
+                            "gateway" -> t.gatewayOrder
+                            "none" -> t.optNetNoneHint
+                            else -> t.optNetNatHint
+                        })
                     }
                     if (edit.disableIpv6 != state.settings.disableIpv6)
                         Text("IPv6 · " + if (edit.disableIpv6) t.svcDisabled else t.svcEnabled)

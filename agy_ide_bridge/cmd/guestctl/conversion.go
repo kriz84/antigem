@@ -457,5 +457,11 @@ func (g *guest) verifyOriginal(dir string) error {
 	if err := checkIPv6Ports(o.DisableIPv6, o.Forwards, ipv6PortFilters); err != nil {
 		return err
 	}
+	if err := g.checkDeparture(o); err != nil {
+		return err
+	}
+	if err := o.checkRouter(); err != nil {
+		return err
+	}
 	return checkReservations(g.Name, o.NatIP, o.Forwards)
 }

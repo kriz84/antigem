@@ -8,25 +8,38 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 ## Was ist fertig und was kommt als Nächstes?
 
-**Stand 21.12.2026 mit [Portbereichen und IPv6](antigem-teststand.md).** Die Kernfunktionen für Ubuntu und Debian sind nutzbar. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
+**Stand 21.12.2026 mit [OpenWrt als Gateway](antigem-container-und-pakete.md#openwrt-als-gateway).** Ubuntu und Debian sind Entwicklungsumgebungen. OpenWrt ist ein eigener Router für ausgewählte Gäste. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
 
 | Schritt | In AntiGem verfügbar | Noch offen |
 |---|---|---|
 | 1 · Engine | Eigene Binary, BusyBox und optionaler Boot-Dienst | Start nach einem Neustart isoliert testen. Den neueren Stand der Engine getrennt vom laufenden Dienst erproben. |
 | 2 · Umgebung | Chroot, Termux, Gast-Workspace und getrennte Terminalfenster | Eigenständige Gast-Chats mit Anmeldung, Verlauf und Dienstzugriff. |
-| 3 · Installation | Ubuntu 22.04, 24.04 und 26.04, Debian 12 und 13, gemeinsamer Installationsassistent, zwei Standardquellen, eigene Kataloge und schreibbares `~/projects` | Weitere Distributionen brauchen passende Konto-, Init- und Paketprofile. |
+| 3 · Installation | Ubuntu 22.04, 24.04 und 26.04, Debian 12 und 13 mit schreibbarem `~/projects`, OpenWrt 24.10.7 ohne Freigaben, gemeinsamer Assistent, zwei Standardquellen und eigene Kataloge | Weitere Profile und neue Routerabbilder einzeln prüfen. |
 | 4 · Betrieb | Start, Stopp, Neustart, interaktive Shells, sudo und Prüfung der Projektfreigabe | Beim Beenden auch laufende Builds und betroffene Dienste anzeigen. |
 | 5 · IDE und Agenten | Gast-Bridge, Editor, Git, Dateien, Run und CLI-Agenten | Die Arbeitsumgebung für neue Gast-Chats mit Schritt 2 verbinden. Bestehende Chats behalten ihr Ziel. |
 | 6 · Werkzeuge | Zentrale Paketauswahl, Versionen und Installation pro Ziel | Android-Projekt vollständig im Gast bauen, danach NDK/CMake, Flutter und React Native prüfen. Dauerhafte PATH-Änderungen an das Gastkonto binden. |
 | 7 · Dateien und Android | Schreibbarer Projektordner und [eigene Bind-Mounts](antigem-container-und-pakete.md#eigene-bind-mounts) mit Zugriff und sichtbarer UID | Wechseldatenträger am Gerät prüfen, Dateitransfer bei eingeschränkten Rechten, Android-Dienste, Desktop und Ton im Gast. |
-| 8 · Containeroptionen | Containertyp mit Rückkehr, systemd-Dienste, Prozesse, [Ressourcengrenzen](#ressourcen-eines-gasts), DNS, IPv6, [NAT-Schnittstellen](#nat-verbindung-pro-gast), Offline, [Portbereiche über IPv4 und IPv6](#portbereiche-und-ipv6-in-schritt-8) und lokale Abbildsicherung | [Weitere Optionen](#weitere-optionen-der-droidspaces-app), portabler Export und Import, Abbildgröße, Reparatur und sicheres Entfernen. |
+| 8 · Containeroptionen | Containertyp mit Rückkehr, systemd-Dienste, Prozesse, [Ressourcengrenzen](#ressourcen-eines-gasts), DNS, IPv6, [NAT-Schnittstellen](#nat-verbindung-pro-gast), Offline, [OpenWrt als Gateway](#gateway-mit-openwrt-in-schritt-8), [Portbereiche über IPv4 und IPv6](#portbereiche-und-ipv6-in-schritt-8) und lokale Abbildsicherung | [Weitere Optionen](#weitere-optionen-der-droidspaces-app), portabler Export und Import, Abbildgröße, Reparatur und sicheres Entfernen. |
 | 9 · Diagnose | Engine- und Kernelprüfung, Zugriffstest und einzelne Gerätetests | Verständliche Diagnose pro Funktion, vollständiger Ablauf von der Installation bis zum Build und erneute Tests mit Termux und Chroot. |
 
 ### Empfohlene nächste Schritte
 
-1. **Netzwerk erweitern.** Die eingehenden Portregeln von einem zweiten Gerät im LAN prüfen. Für den Gateway-Modus das Profil eines Routergasts, Schnittstellen und Startreihenfolge klären. Dann Router und Client zusammen erproben. Gast und Router müssen unabhängig vom aktuellen Workspace verwaltbar bleiben.
+1. **Netzwerk weiter testen.** IPv6 nach einer erfolgreichen Gegenprobe außerhalb des Routers erneut testen. Mehrere Clients, separate LANs und den Ausfall eines laufenden Routers prüfen. Die eingehenden NAT-Portregeln zusätzlich von einem zweiten Gerät im LAN prüfen.
 2. **Portable Sicherung.** Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
 3. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
+
+### Gateway mit OpenWrt in Schritt 8
+
+**Auf `main-dev` umgesetzt.** [Bedienung](antigem-container-und-pakete.md#openwrt-als-gateway) · [Gerätetest](antigem-teststand.md#openwrt-als-gateway) · [Prüfung der Router und Clients](../agy_ide_bridge/cmd/guestctl/gateway.go) · [Assistent](../app/src/main/java/ai/antigem/ui/components/GuestSetupWizard.kt) · [Gastprofil](../app/src/main/java/ai/antigem/data/local/droidspaces/RootfsCatalog.kt)
+
+Die eingebettete Engine 7.6.0 sucht beim Stopp die Brücke in der gespeicherten Zuordnung der Clients. Der Helfer schützt deshalb die letzte Zuordnung, solange die Brücke existiert. Speichern und Zurückwechseln zum früheren Containertyp verwenden dieselbe Prüfung. Die Prüfung läuft unter der Sperre für den Containerbestand.
+
+Der Router ist ein eigener, unprivilegierter Gast. Sein WAN verwendet das bestehende NAT von AntiGem. Nur ausdrücklich zugewiesene Gäste beziehen ihre Verbindung vom Router. Android, Termux, das Ubuntu-Chroot, die aktive IDE und bereits laufende Sitzungen behalten ihre Ziele. ChrootManager und ChrootSetup bleiben für Mounts und Befehle im Chroot zuständig.
+
+1. Das [ARM64-Routerabbild von Droidspaces](https://github.com/Droidspaces/Droidspaces-rootfs-builder) im Katalog erkennen, Download und Profil im Installer gegenprüfen. Die vorhandene Extraktionsumgebung, procd-Anpassungen, UID-Verschiebung und atomare Veröffentlichung wiederverwenden. Der Router erhält weder Projektordner noch Android-Freigaben.
+2. Im Root-Helfer den Profiltyp und die Zuordnung zwischen Router und Clients validieren. Jeder Router erhält ein separates LAN. Nur ein OpenWrt-Gast mit NAT ist als Ziel zulässig. Keine freie Wahl einer Android-Schnittstelle. Vor dem Start den Router und vor seinem Stopp laufende Clients unter der gemeinsamen Sperre prüfen.
+3. Im Assistenten und im Editor die Routerwahl anbieten und die Startreihenfolge anzeigen. Die Routerverwaltung erhält eine eigene lokale Konsole, Ressourcen und Sicherungen. IDE, Agenten, sudo und Android-Pakete bleiben bei den Entwicklergästen.
+4. Fehlerfälle, Wiederherstellung und Wechsel zu NAT automatisiert testen. Auf dem Gerät nur mit zwei separaten Testgästen DHCP, DNS, Verbindung, Stoppfolge und Abbau prüfen. Anschließend die Testgäste entfernen. Die bestehende Android-Verbindung und vorhandene Gäste bleiben unverändert.
 
 ### NAT-Verbindung pro Gast
 
@@ -79,7 +92,7 @@ Die vier Ergänzungen vom 20.12.2026 betreffen Schritt 3 nach der Auswahl einer 
 | [Bind-Mount hinzufügen](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/BindMountsPage.kt) | Schreibbare Projekte, schreibgeschützte Vorgaben und eigene lokale Ordner mit Gastziel, Schreibschutz, optionaler Besitzer-UID und Zugriffskontrolle. | Die Ordnerauswahl auf einer echten Speicherkarte prüfen. Für eine fehlende Quelle wurden die Startsperre und das Entfernen des Eintrags am Gerät getestet. |
 | [NAT und Upstream-Schnittstellen](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkSheets.kt) | [Automatik und Liste](#nat-verbindung-pro-gast) mit Priorität, Namen, Mustern und aktualisierbaren Android-Routen. Die Gastadresse folgt weiterhin `172.29.x.y`. | Echten WLAN-Wechsel mit einem einzelnen laufenden Gast und IPv6-Mobilfunk mit Zustimmung testen. Mehrere gleichzeitig aktive NAT-Gäste verwenden dieselbe Reihenfolge. |
 | [NAT und Portweiterleitung](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkSheets.kt) | [Einzelports und Bereiche](#portbereiche-und-ipv6-in-schritt-8) mit automatischem oder verschobenem Ziel, TCP und UDP über IPv4 und IPv6. | Eintrag pro Port für eine eindeutige Paarung. Externen Zugriff aus dem LAN und erneuten Start nach einem Kernelwechsel prüfen. |
-| [Gateway und LAN](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkModePage.kt) | NAT und Offline. Aktuell kein Routerprofil. | Anderen Gast als Router wählen. Schnittstelle im Router (Vorgabe `eth1`), LAN-Name (`lan`) und optionale Android-Bridge (bis 15 Zeichen) bearbeiten. Selbstbezug, Zyklen und Namenskonflikte abfangen. Startreihenfolge, DHCP, getrennte LANs, Routerausfall und Abbau mit zwei Testgästen prüfen. OpenWrt ist ein mögliches Routerprofil. Der Host-Modus teilt das Android-Netz direkt und erfordert eine eigene Prüfung. |
+| [Gateway und LAN](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/NetworkModePage.kt) | [OpenWrt als Gateway](#gateway-mit-openwrt-in-schritt-8) mit festem LAN über `eth1` und automatisch erzeugter privater Brücke. Verbindungsprüfung, Stoppfolge und Schutz der letzten Zuordnung. | Mehrere LANs und Clients prüfen. Alternative Schnittstellen, LAN-Namen und manuelle Brücken bleiben offen. |
 
 **Eigene Ordner seit 21.12.2026** · [Anleitung](antigem-container-und-pakete.md#eigene-bind-mounts) · [Editor](../app/src/main/java/ai/antigem/ui/components/GuestMounts.kt) · [Modell](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestMount.kt) · [Helfer](../agy_ide_bridge/cmd/guestctl/mounts.go)
 
@@ -88,7 +101,7 @@ Die vier Ergänzungen vom 20.12.2026 betreffen Schritt 3 nach der Auswahl einer 
 3. Das Gastkonto prüft die tatsächliche Einbindung über das Ziel in `/proc/self/mountinfo`, berücksichtigt Leerzeichen und meldet die sichtbare Besitzer-UID. Auf dem Testgerät hat FUSE die Besitzerzuordnung abgelehnt. Die tatsächlichen Lese- und Schreibversuche als regulärer Benutzer waren entsprechend der gewählten Freigabe erfolgreich oder gesperrt.
 4. Eine privilegierte Kopie verliert die Zuordnung für den Benutzernamensraum. Die vorherige Kopie bewahrt die Zuordnung. Der Bestätigungsdialog zeigt die betroffenen Schreibfreigaben. Der Ablauf wurde mit einem separaten Gast einschließlich Rückkehr und Aufräumen geprüft.
 
-Die letzte Ansicht der fünf Installationsbilder zeigt OpenWrt als Beispiel. Ein passendes Gastprofil muss procd, Paketverwaltung, Benutzer und Projektzugriff getrennt von Ubuntu und Debian behandeln. Ein Eintrag im Katalog allein reicht dafür nicht.
+Für das OpenWrt-Beispiel auf den Installationsbildern nutzt die App jetzt ein eigenes Profil mit procd, ash und opkg. Die [lokale Routerkonsole](antigem-container-und-pakete.md#openwrt-als-gateway) ist vom Arbeitsbereich getrennt.
 
 Die folgenden Abschnitte halten die bisherigen Entscheidungen und die Prüfungen pro Schritt fest. Der Vergleich unterscheidet die [Droidspaces-Konfiguration](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Android/app/src/main/java/com/droidspaces/app/ui/component/ContainerConfigForm.kt), die [Verwaltung eines vorhandenen Containers](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Documentation/resources/gallery/03-container-menu.png) und AntiGems eigene Chroot-Verwaltung. Die lokale Sicherung eines gestoppten Abbilds ersetzt weder einen portablen Export noch ein separates Backup des gemeinsamen Projektordners.
 
@@ -334,7 +347,7 @@ Abgleich mit [Container settings](https://github.com/kriz84/Droidspaces-OSS/blob
 | Gruppe | Weitere Funktionen im Referenzprojekt | Was vorher zu prüfen ist |
 |---|---|---|
 | NAT | [IPv6-Weiterleitungen und Portbereiche umgesetzt](#portbereiche-und-ipv6-in-schritt-8) | Zugriff von einem anderen Gerät im LAN und das Verhalten bei wechselnden IPv6-Adressen testen. |
-| Gateway | Einen zweiten Gast als Router nutzen, zum Beispiel OpenWrt | Der Router braucht ein unterstütztes Installationsprofil, ein eingerichtetes LAN und eine definierte Startreihenfolge. |
+| Gateway | [OpenWrt 24.10.7 als Router für Ubuntu und Debian](#gateway-mit-openwrt-in-schritt-8) | IPv6 ins Internet, mehrere Clients, getrennte Router und abweichende LANs testen. |
 | Macvlan | Eigene LAN-Adresse über eine kabelgebundene Schnittstelle | Der Kernelcheck auf dem Testgerät meldete `macvlan=0`. |
 | Host | Gemeinsames Netzwerk mit Android | Nur bei privilegierten Gästen möglich. Ein Dienst kann direkt Android-Ports belegen. Änderungen am Netzwerk können die Verbindung des Handys beeinträchtigen. |
 | Ressourcen | [Kernauswahl, RAM und Swap umgesetzt](#ressourcen-eines-gasts) | CPU-Zeit und Prozesslimit auf einem unterstützten Kernel praktisch prüfen. |

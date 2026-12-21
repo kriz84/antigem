@@ -79,6 +79,7 @@ internal fun DroidspacesDialog(
     val engine = remember(context) { Engine(context) }
     var status by remember { mutableStateOf<EngineStatus?>(null) }
     var sudoTarget by remember { mutableStateOf<Droidspaces.Details?>(null) }
+    var routerTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
     var sudoTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
     var confirmModule by remember { mutableStateOf(false) }
     var setup by remember { mutableStateOf<SetupTarget?>(null) }
@@ -122,7 +123,7 @@ internal fun DroidspacesDialog(
         if (container?.pid != null) {
             val current = client.details(container)
             details = current
-            account = current.users.singleOrNull()
+            account = current.users.singleOrNull()?.takeUnless { container.router }
         }
     }
 
@@ -161,7 +162,7 @@ internal fun DroidspacesDialog(
         perform(t.checking) {
             refresh(null, engine::check)
             val current = requireNotNull(status)
-            if (current.projects != null && current.checks?.ubuntuBase == true &&
+            if (current.checks?.routerReady == true || current.projects != null && current.checks?.ubuntuBase == true &&
                 (current.checks.ubuntuReady || current.projects.owner in 10000..65533)) setup = engine.setupTarget(current)
         }
     }
@@ -237,7 +238,7 @@ internal fun DroidspacesDialog(
                         refresh(running.name)
                         if (restart) {
                             val stopped = requireNotNull(selected)
-                            if (stopped.pid != null || stopped.managed != running.managed)
+                            if (stopped.pid != null || stopped.system != running.system)
                                 throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
                             startAndRefresh(stopped)
                         }
@@ -286,7 +287,7 @@ internal fun DroidspacesDialog(
                 key(guest?.name, problem) {
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (guest?.managed != null && problem == null) {
+                        if (guest?.system != null && problem == null) {
                             OutlinedCard(onClick = { options = true }, enabled = ready,
                                 modifier = Modifier.fillMaxWidth()) {
                                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
@@ -294,7 +295,7 @@ internal fun DroidspacesDialog(
                                     Icon(Icons.Outlined.Tune, null, tint = MaterialTheme.colorScheme.primary)
                                     Column(Modifier.weight(1f)) {
                                         Text(t.containerOptions, style = MaterialTheme.typography.titleMedium)
-                                        Text(t.optionsHint, style = MaterialTheme.typography.bodySmall)
+                                        Text(if (guest.router) t.routerTitle else t.optionsHint, style = MaterialTheme.typography.bodySmall)
                                     }
                                     Icon(Icons.Outlined.ChevronRight, null)
                                 }
@@ -328,6 +329,9 @@ internal fun DroidspacesDialog(
                                 Droidspaces.Problem.MOUNT -> t.mountFailure
                                 Droidspaces.Problem.UPLINK_CONFLICT -> t.uplinkConflict
                                 Droidspaces.Problem.IPV6_PORTS -> t.port6Unavailable
+                                Droidspaces.Problem.GATEWAY -> t.gatewayInvalid
+                                Droidspaces.Problem.ROUTER_OFFLINE -> t.routerOffline
+                                Droidspaces.Problem.ROUTER_BUSY -> t.routerBusy
                                 Droidspaces.Problem.FAILED -> t.failed
                             }, color = MaterialTheme.colorScheme.error)
                         } else if (guest == null) {
@@ -337,7 +341,7 @@ internal fun DroidspacesDialog(
                                     Icon(Icons.Outlined.Add, null)
                                     Text(t.createGuest, Modifier.padding(start = 8.dp))
                                 }
-                                if (current.checks != null && (current.projects == null || !current.checks.ubuntuBase ||
+                                if (current.checks != null && !current.checks.routerReady && (current.projects == null || !current.checks.ubuntuBase ||
                                     (!current.checks.ubuntuReady && current.projects.owner !in 10000..65533))) {
                                     Text(t.notReady, color = MaterialTheme.colorScheme.error)
                                 }
@@ -351,7 +355,7 @@ internal fun DroidspacesDialog(
                                         Column(Modifier.weight(1f)) {
                                             Text(item.name, style = MaterialTheme.typography.titleMedium)
                                             Text(listOf(if (item.pid == null) t.stopped else t.running,
-                                                item.os.ifBlank { item.managed?.label.orEmpty() })
+                                                item.os.ifBlank { item.system?.label.orEmpty() })
                                                 .filter(String::isNotBlank).joinToString(" · "),
                                                 style = MaterialTheme.typography.bodySmall)
                                         }
@@ -368,7 +372,11 @@ internal fun DroidspacesDialog(
                         } else if (guest.pid == null) {
                             Text(t.stopped, style = MaterialTheme.typography.titleMedium)
                             guest.managed?.let { Text("${it.label} · systemd") }
-                            Text(t.startHint)
+                            if (guest.router) {
+                                Text(t.routerTitle, style = MaterialTheme.typography.titleMedium)
+                                Text(t.routerTopology)
+                                Text(t.routerIsolation)
+                            } else Text(t.startHint)
                             if (guest.managed != null) Text(t.shareHint)
                         } else if (info != null) {
                             Text(listOf(guest.os, info.init, info.network).filter(String::isNotBlank).joinToString(" · "),
@@ -435,7 +443,11 @@ internal fun DroidspacesDialog(
                                 }
                             }
                             Text(t.account, style = MaterialTheme.typography.titleMedium)
-                            if (info.users.isEmpty()) Text(t.noUsers)
+                            if (guest.router) {
+                                Text(t.routerTopology)
+                                Text(t.routerServices)
+                                Text(t.routerConsoleHint, color = MaterialTheme.colorScheme.primary)
+                            } else if (info.users.isEmpty()) Text(t.noUsers)
                             else {
                                 Column(Modifier.selectableGroup()) {
                                     for (entry in info.users) {
@@ -465,7 +477,7 @@ internal fun DroidspacesDialog(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { restart = false; stop = guest },
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(t.stop) }
-                            if (guest.managed != null) OutlinedButton(onClick = { restart = true; stop = guest },
+                            if (guest.system != null) OutlinedButton(onClick = { restart = true; stop = guest },
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(t.optRestart) }
                         }
                     }
@@ -487,6 +499,20 @@ internal fun DroidspacesDialog(
                         }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                             Text(t.start)
                         }
+                    } else if (info != null && info.container.router) {
+                        Button(enabled = info.init == "procd" && info.unprivileged == true &&
+                            !info.extendedAccess && info.network.equals("nat", true), onClick = {
+                            perform(t.opening) {
+                                if (!client.stillRunning(info.container)) throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
+                                routerTerminal = LocalPtySession(
+                                    id = "ds-router-" + java.util.UUID.randomUUID(),
+                                    initialTitle = t.routerConsole, context = context.applicationContext,
+                                    rawShellArgs = Droidspaces.routerArgs(info), preparedForChroot = true, showExitNotice = false)
+                            }
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Icon(Icons.Outlined.Terminal, null)
+                            Text(t.routerConsole, Modifier.padding(start = 8.dp))
+                        }
                     } else if (info != null && info.users.isNotEmpty()) {
                         Button(enabled = user != null, onClick = {
                             if (user != null) perform(t.opening) {
@@ -505,6 +531,9 @@ internal fun DroidspacesDialog(
             }
         }
     }
+    routerTerminal?.let { terminal ->
+        SudoTerminal(terminal, routerName = selected?.name.orEmpty()) { routerTerminal = null }
+    }
     sudoTerminal?.let { terminal ->
         SudoTerminal(terminal) { sudoTerminal = null }
     }
@@ -512,7 +541,7 @@ internal fun DroidspacesDialog(
 
 @Composable
 internal fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null, tools: Boolean = false,
-                          serviceTitle: String? = null, onClose: () -> Unit) {
+                          serviceTitle: String? = null, routerName: String? = null, onClose: () -> Unit) {
     val t = L.droidspaces
     val exited by session.isExited.collectAsState()
     var abort by remember { mutableStateOf(false) }
@@ -532,11 +561,14 @@ internal fun SudoTerminal(session: LocalPtySession, packageGuest: String? = null
         Surface(Modifier.fillMaxWidth(.96f).fillMaxHeight(.9f), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxSize().imePadding().padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(serviceTitle ?: if (tools) packageGuest.orEmpty() else if (packageGuest != null) "${t.packages} · $packageGuest" else t.sudoSetup,
+                    Text(routerName?.let { "${t.routerConsole} · $it" } ?: serviceTitle ?: if (tools) packageGuest.orEmpty() else if (packageGuest != null) "${t.packages} · $packageGuest" else t.sudoSetup,
                         Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = ::close) { Text(if (exited) L.common.close else L.common.cancel) }
+                    TextButton(onClick = ::close) { Text(if (exited || routerName != null) L.common.close else L.common.cancel) }
                 }
                 Text(when {
+                    routerName != null && !exited -> t.routerConsoleHint
+                    routerName != null && session.terminalSession.exitStatus == 0 -> t.leaveRunning
+                    routerName != null -> t.changed
                     serviceTitle != null && !exited -> t.svcSudo
                     serviceTitle != null && session.terminalSession.exitStatus == 0 -> t.svcTerminalDone
                     serviceTitle != null -> t.svcTerminalFailed

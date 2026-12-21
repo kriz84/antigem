@@ -209,7 +209,7 @@ Ein *rootfs* ist der Dateibaum einer Distribution mit Programmen, Bibliotheken u
 | Kernel | Android auf ARM64 | Derselbe Android-Kernel 6.1.162 |
 | PID 1 | Android `init` | Ubuntu `systemd` 249 |
 | Prozesse | Prozessraum von Android | Eigener PID-Namensraum |
-| Netzwerk | Gemeinsames `localhost` | Eigenes `localhost` mit [NAT oder Offline-Modus](antigem-container-und-pakete.md#netzwerkmodus) |
+| Netzwerk | Gemeinsames `localhost` | Eigenes `localhost` mit [NAT, Gateway oder Offline-Modus](antigem-container-und-pakete.md#netzwerkmodus) |
 | Mounts | AntiGem bereitet die Einbindungen vor | Droidspaces übernimmt das Einhängen und den Lebenszyklus |
 | Dienste | AntiGem startet die benötigten Prozesse | systemd führt Dienste und Timer im Gast aus |
 
@@ -259,13 +259,13 @@ account='entwicklung'
 
 ## Welches Netzwerk passt?
 
-AntiGem bietet NAT und Offline an. NAT ist voreingestellt. Die Engine verwendet dafür `172.29.0.0/16`, die Bridge `ag-br0` oder die Variante ohne Bridge und eigene Schnittstellennamen. Unter [NAT und Ports](antigem-container-und-pakete.md#nat-und-ports) lassen sich die Gastadresse sowie einzelne Ports oder Bereiche für TCP und UDP über IPv4 und [IPv6](antigem-container-und-pakete.md#ipv6-und-erreichbarkeit) verwalten. AntiGem prüft andere Gastkonfigurationen seiner eigenen Engine. Überschneidungen mit LAN, VPN und fremden Containern bleiben separat zu prüfen.
+AntiGem bietet NAT, [Gateway mit OpenWrt](antigem-container-und-pakete.md#openwrt-als-gateway) und Offline an. NAT ist voreingestellt. Die Engine verwendet dafür `172.29.0.0/16`, die Bridge `ag-br0` oder die Variante ohne Bridge und eigene Schnittstellennamen. Unter [NAT und Ports](antigem-container-und-pakete.md#nat-und-ports) lassen sich die Gastadresse sowie einzelne Ports oder Bereiche für TCP und UDP über IPv4 und [IPv6](antigem-container-und-pakete.md#ipv6-und-erreichbarkeit) verwalten. AntiGem prüft andere Gastkonfigurationen seiner eigenen Engine. Überschneidungen mit LAN, VPN und fremden Containern bleiben separat zu prüfen.
 
 | Modus | Bedeutung für AntiGem |
 | --- | --- |
 | **Host** | Android und Gast teilen den Netzwerkstack. Einfachster direkter Weg zur Bridge auf `127.0.0.1`. Zwei freie Ports für Bridge und Hub sowie die Authentifizierung prüfen. Auch andere Gastdienste verwenden Androids Schnittstellen. |
 | **NAT** | Eigener Netzwerkstack. Terminal, Diagnose und IDE-Bridge funktionieren über die CLI. Für die IDE muss kein Port am Handy freigegeben werden. |
-| **Gateway** | Ein weiterer Gast wie OpenWrt übernimmt Routing und DNS. Erreichbarkeit getrennt prüfen. Zum Einstieg kein zweiter Gast nötig. |
+| **Gateway** | Ein unprivilegierter OpenWrt-Gast übernimmt Routing und DNS für ausgewählte Ubuntu- und Debian-Gäste. Erst den Router starten, dann die Clients. Zum Stoppen die Reihenfolge umkehren. |
 | **None** | Offline. Das lokale Terminal und die Projektfreigabe bleiben nutzbar. Vor dem Wechsel alle Portweiterleitungen des Gasts entfernen. |
 | **Macvlan** | Auf dieser Gerätekonfiguration nicht verfügbar. Auch bei Unterstützung braucht die Verbindung vom Telefon eine eigene Prüfung. |
 

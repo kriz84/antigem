@@ -75,20 +75,26 @@ internal object UbuntuGuest {
             throw Failure(Problem.ARCHIVE)
     }
 
-    data class Install(val archive: File, val share: ProjectsShare, val setup: GuestSetup,
+    data class Install(val archive: File, val share: ProjectsShare?, val setup: GuestSetup,
                        val image: RootfsImage) {
         init {
             require(setup.validIdentity && image.supported)
             require(!setup.sparse || setup.size in GuestSetup.imageRange)
-            require(!setup.privileged || share.owner in 10000..65533)
+            require(setup.router == image.system?.router)
+            if (setup.router) require(!setup.privileged && setup.settings.routerSafe)
+            else require(share != null && (!setup.privileged || share.owner in 10000..65533))
         }
 
         /** control.sh has verified $release against the APK and set a trusted system PATH. */
         fun command(installer: String): String {
             val system = requireNotNull(image.system)
-            val bind = if (setup.privileged) "${share.source}:/home/${system.id}/projects:rw"
-                else share.bind(system.account).removePrefix("--bind=")
-            val args = listOf(archive.absolutePath, image.sha256, share.source, share.owner.toString(),
+            val source = share?.takeUnless { system.router }
+            val bind = when {
+                system.router -> ""
+                setup.privileged -> "${requireNotNull(source).source}:/home/${system.id}/projects:rw"
+                else -> requireNotNull(source).bind(system.account).removePrefix("--bind=")
+            }
+            val args = listOf(archive.absolutePath, image.sha256, source?.source.orEmpty(), source?.owner?.toString().orEmpty(),
                 setup.size.toString(), bind, if (setup.privileged) "privileged" else "isolated", setup.name,
                 system.key, image.bytes.toString(), requireNotNull(image.format))
             // Use Android sh for the host helpers. Inside the jail only the bundled BusyBox may run.

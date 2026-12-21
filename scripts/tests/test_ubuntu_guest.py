@@ -74,9 +74,10 @@ mv -T "$stage" "$BASE/Containers/$name"
         self.script = self.script.replace("/storage/emulated/0", str(self.root / "android"))
 
     def run_setup(self, fail="", code=0, mode="isolated", fake_owner="", name="ubuntu-2404",
-                  system="ubuntu-24.04", size="7", compression="xz", disk="0"):
+                  system="ubuntu-24.04", size="7", compression="xz", disk="0", share=True):
+        source = (self.projects, fake_owner or str(os.getuid()), self.bind) if share else ("", "", "")
         result = subprocess.run(["/bin/sh", "-c", self.script, "guest", self.bin, self.archive,
-                                 self.expected, self.projects, fake_owner or str(os.getuid()), disk, self.bind, mode,
+                                 self.expected, source[0], source[1], disk, source[2], mode,
                                  name, system, size, compression, self.tool, "fixture"],
                                 env={"PATH": "/usr/bin:/bin", "FAIL": fail, "FAKE_OWNER": fake_owner,
                                      "LOG": str(self.trace),
@@ -110,15 +111,47 @@ mv -T "$stage" "$BASE/Containers/$name"
 
     def test_jail_only_calls_explicit_applets(self):
         # The bundled ash has no [ or echo builtins. The jail deliberately has no PATH tools.
-        setup = self.script.split("jail ash -c '\n", 1)[1].split("\n' setup", 1)[0]
+        router, setup = self.script.split("jail ash -c '\n")[1:]
+        router = router.split("\n    ' router", 1)[0]
+        setup = setup.split("\n' setup", 1)[0]
+        self.assertIn("/sbin/procd", router)
+        self.assertIn("/etc/rc.d/S*dropbear /etc/rc.d/S*uhttpd", router)
         self.assertIn('"$b" test -x /usr/lib/systemd/systemd', setup)
         self.assertIn('"$b" echo "$login:x:', setup)
-        for line in setup.splitlines():
+        for line in router.splitlines() + setup.splitlines():
             command = line.strip()
             if command and not command.startswith("#"):
                 self.assertTrue(command.startswith(('set ', 'b=', 'account=', 'login=', 'home=', '"$b" ', 'if "$b" ', 'for ', 'done', 'fi')),
                                 command)
                 self.assertNotRegex(command, r'(?:&&|\|\|)\s+(?!exit |"\$b" )')
+
+    def test_router_rejects_an_unpinned_archive_before_extraction(self):
+        self.run_setup(system="openwrt-24.10", code=50)
+        self.assertFalse(self.trace.exists())
+        self.run_setup(system="openwrt-25.12", code=46)
+        self.assertFalse(self.trace.exists())
+
+    def test_router_only_publishes_an_isolated_guest_without_android_shares(self):
+        # Exercise the actual policy with our tiny fake archive in place of the pinned bytes.
+        self.script = self.script.replace(
+            "4289f44b25b25dc03ea26380ddab07bbdb79aa3e55be0d0e55b8df7cc9212115", self.expected
+        ).replace('"$bytes" = 3003596', '"$bytes" = 7')
+        (self.root / "android").mkdir()
+        router = dict(system="openwrt-24.10", name="router-test")
+        self.run_setup(**router, code=49)
+        self.run_setup(**router, share=False, mode="privileged", code=49)
+        self.assertFalse(self.trace.exists())
+        self.run_setup(**router, share=False)
+        guest = self.target / "Containers/router-test"
+        self.assertEqual((guest / ".antigem-projects").read_text(), "router\n")
+        self.assertEqual((guest / ".antigem-system").read_text(), "openwrt-24.10\n")
+        config = dict(row.split("=", 1) for row in (guest / "container.config").read_text().splitlines())
+        self.assertEqual(config["unprivileged"], "1")
+        self.assertEqual(config["net_mode"], "nat")
+        self.assertEqual(config["bind_mounts"], "")
+        self.assertEqual(config["run_at_boot"], "0")
+        self.assertIn("shifted", self.trace.read_text())
+        self.run_setup(**router, share=False, code=46)
 
     def test_interrupted_setup_not_published(self):
         for fail, code in (("tar", 52), ("ash", 52), ("shift", 53), ("publish", 55)):

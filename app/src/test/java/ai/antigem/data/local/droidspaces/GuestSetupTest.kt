@@ -12,7 +12,7 @@ class GuestSetupTest {
     private val draft = target.initial(GuestSystem.NOBLE, setOf("UBUNTU-2404"))
 
     @Test fun allProfilesUseOneDraftAndOnlySupportedArchivesAreAccepted() {
-        for (profile in GuestSystem.entries) {
+        for (profile in GuestSystem.entries.filterNot { it.router }) {
             val item = target.initial(profile, emptySet())
             assertTrue(item.ready(target, image.copy(system = profile), emptySet()))
             assertFalse(item.privileged)
@@ -45,7 +45,7 @@ class GuestSetupTest {
         assertFalse(draft.validStorage(limited))
         val shared = draft.copy(privileged = true, sparse = false)
         assertTrue(shared.ready(limited, image, emptySet()))
-        assertFalse(shared.validType(target.copy(share = target.share.copy(owner = 1000))))
+        assertFalse(shared.validType(target.copy(share = requireNotNull(target.share).copy(owner = 1000))))
         for (n in listOf("", "0", "3", "513", "-1", "5G")) assertFalse(draft.copy(sizeText = n).validStorage(target))
         for (n in listOf("4", "8", "99", "512")) assertTrue(draft.copy(sizeText = n).validStorage(target))
         assertEquals(0, shared.size)

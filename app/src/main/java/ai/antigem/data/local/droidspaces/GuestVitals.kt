@@ -23,6 +23,17 @@ internal data class GuestVitals(
     companion object {
         internal fun command(details: Droidspaces.Details, share: ProjectsShare?, options: GuestOptions): String {
             val guest = details.container
+            if (guest.router) {
+                require(details.unprivileged == true && !details.extendedAccess && details.init == "procd")
+                val script = """
+                    [ "$(cat /proc/1/comm)" = procd ] || exit 45
+                    printf 'init procd\n'
+                    df -kP / | awk 'NR==2 {print "disk",$2,$4}'
+                """.trimIndent()
+                val router = Droidspaces.named(guest)
+                return Droidspaces.workspaceGuard(guest, null) + Droidspaces.guard(guest) +
+                    "; $router --json info && exec $router run -- /bin/sh -c ${RunCommand.quote(script)}"
+            }
             val user = Droidspaces.setupAccount(details, share) ?: throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
             val named = Droidspaces.named(guest)
             val paths = listOf("/home/${user.name}/projects") + options.settings.shares.map {

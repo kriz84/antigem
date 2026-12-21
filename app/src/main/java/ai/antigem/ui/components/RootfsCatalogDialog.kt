@@ -58,7 +58,12 @@ internal fun RootfsCatalogDialog(target: SetupTarget, installed: Set<String>, on
     val visible = sources.filter { active == null || active == it }
     val pending = visible.any { !results.containsKey(it) }
     val failures = visible.filter { results.containsKey(it) && results[it] == null }
-    val all = visible.flatMap { results[it].orEmpty() }
+    val all = visible.flatMap { source ->
+        val rows = results[source].orEmpty()
+        if (source == RootfsSource.official && rows.none { it.supported && it.system?.router == true })
+            listOf(RootfsImage.routerImage) + rows.filterNot { it.url == RootfsImage.routerImage.url }
+        else rows
+    }
     val images = all.filter { image ->
         (!compatible || image.supported) && listOf(image.name, image.description, image.source.name, image.date,
             image.system?.label.orEmpty()).any { it.contains(query.trim(), true) }
@@ -100,13 +105,17 @@ internal fun RootfsCatalogDialog(target: SetupTarget, installed: Set<String>, on
                         }
                     }
                     items(images, key = { "${it.source.url}\n${it.url}" }) { image ->
-                        OutlinedCard(enabled = image.supported, onClick = { chosen = image },
+                        val eligible = image.supported && image.system?.let(target::supports) == true
+                        OutlinedCard(enabled = eligible, onClick = { chosen = image },
                             modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(image.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                    if (image.supported) Icon(Icons.Outlined.ChevronRight, null)
+                                    if (eligible) Icon(Icons.Outlined.ChevronRight, null)
                                 }
+                                if (image.supported && image.system?.router == true)
+                                    Text(if (eligible) t.routerTitle else t.routerRequirements, color = MaterialTheme.colorScheme.primary)
+                                else if (image.supported && !eligible) Text(t.notReady)
                                 Text(image.summary(), style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary)
                                 if (image.description.isNotBlank()) Text(image.description, maxLines = 3,

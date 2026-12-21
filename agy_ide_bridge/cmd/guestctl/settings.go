@@ -11,6 +11,7 @@ import (
 )
 
 type options struct {
+	Gateway     string         `json:"gateway,omitempty"`
 	Upstreams   []string       `json:"upstreams,omitempty"`
 	Mounts      []folderMount  `json:"mounts,omitempty"`
 	Limits      resourceLimits `json:"limits"`
@@ -47,22 +48,31 @@ func (g *guest) parse(share string) error {
 }
 
 func (g *guest) parseAt(share, root string) error {
-	p := strings.Split(strings.TrimSuffix(share, "\n"), "\n")
-	if len(p) != 3 || !strings.HasPrefix(p[0], "/data/") || filepath.Clean(p[0]) != p[0] ||
-		!strings.HasSuffix(p[0], "/projects") || strings.ContainsAny(p[0], ":, \t") || (p[2] != "0" && p[2] != "1") {
-		return invalid
+	g.state.Router = g.Profile == routerProfile
+	isolated := "1"
+	if g.state.Router {
+		if share != "router\n" {
+			return invalid
+		}
+	} else {
+		p := strings.Split(strings.TrimSuffix(share, "\n"), "\n")
+		if len(p) != 3 || !strings.HasPrefix(p[0], "/data/") || filepath.Clean(p[0]) != p[0] ||
+			!strings.HasSuffix(p[0], "/projects") || strings.ContainsAny(p[0], ":, \t") || (p[2] != "0" && p[2] != "1") {
+			return invalid
+		}
+		uid, err := strconv.Atoi(p[1])
+		if err != nil || uid <= 0 || strconv.Itoa(uid) != p[1] {
+			return invalid
+		}
+		g.owner, g.source = uid, p[0]
+		isolated = p[2]
 	}
-	uid, err := strconv.Atoi(p[1])
-	if err != nil || uid <= 0 || strconv.Itoa(uid) != p[1] {
-		return invalid
-	}
-	g.owner, g.source = uid, p[0]
 	fields, err := configFields(g.raw)
 	if err != nil {
 		return err
 	}
-	if fields["name"] != g.Name || fields["unprivileged"] != p[2] ||
-		(fields["net_mode"] != "nat" && fields["net_mode"] != "none") ||
+	if fields["name"] != g.Name || fields["unprivileged"] != isolated ||
+		!validLink(fields) ||
 		(fields["disable_ipv6"] != "" && fields["disable_ipv6"] != "0" && fields["disable_ipv6"] != "1") ||
 		fields["enable_android_storage"] != "0" || fields["run_at_boot"] != "0" {
 		return unsupported
@@ -77,9 +87,10 @@ func (g *guest) parseAt(share, root string) error {
 	default:
 		return invalid
 	}
-	g.state.Isolated = p[2] == "1"
+	g.state.Isolated = isolated == "1"
 	o := options{Hostname: fields["hostname"], DNS: fields["dns_servers"], Shares: []string{}}
 	o.Network, o.DisableIPv6 = fields["net_mode"], fields["disable_ipv6"] == "1"
+	o.Gateway = fields["gateway_container"]
 	o.NatIP = fields["static_nat_ip"]
 	o.Forwards, err = parseForwards(fields["port_forwards"])
 	upstreams, uplinkErr := parseUplinks(fields["upstream_interfaces"])
@@ -104,8 +115,20 @@ func (g *guest) parseAt(share, root string) error {
 	if o.MemoryMiB == 0 {
 		o.Limits.AllowSwap = false
 	}
+	if !o.validRole(g.Name, g.Profile) {
+		return unsupported
+	}
+	if g.state.Router {
+		if g.customNAT || fields["bind_mounts"] != "" || fields["enable_hw_access"] != "0" ||
+			fields["selinux_permissive"] != "0" || fields["privileged"] != "" || fields["custom_init"] != "" {
+			return unsupported
+		}
+		g.state.Settings = o
+		g.fields = fields
+		return nil
+	}
 	login, _, _ := strings.Cut(g.Profile, "-")
-	required := p[0] + ":/home/" + login + "/projects"
+	required := g.source + ":/home/" + login + "/projects"
 	suffix := ""
 	if g.state.Isolated {
 		suffix = ":owner=1000"
@@ -147,7 +170,7 @@ func (g *guest) parseAt(share, root string) error {
 
 func (g *guest) render() (string, error) {
 	o := g.Settings
-	if o.Network != "nat" && o.Network != "none" {
+	if !o.validRole(g.Name, g.Profile) || o.Network == "gateway" && g.natChanged() && !g.state.HasBridge {
 		return "", invalid
 	}
 	if err := g.checkLimits(); err != nil {
@@ -211,7 +234,7 @@ func (g *guest) render() (string, error) {
 	for _, line := range strings.Split(strings.TrimSuffix(g.raw, "\n"), "\n") {
 		k, _, _ := strings.Cut(line, "=")
 		switch k {
-		case "hostname", "dns_servers", "memory_limit", "bind_mounts", "net_mode", "disable_ipv6":
+		case "gateway_container", "gateway_net", "gateway_lan_ifname", "gateway_bridge", "hostname", "dns_servers", "memory_limit", "bind_mounts", "net_mode", "disable_ipv6":
 			continue
 		case "cpuset_cpus", "allow_swap", "cpu_quota", "cpu_period", "pids_limit":
 			if updateLimits {
@@ -226,6 +249,12 @@ func (g *guest) render() (string, error) {
 	}
 	fmt.Fprintln(&b, "hostname="+o.Hostname)
 	fmt.Fprintln(&b, "net_mode="+o.Network)
+	if o.Network == "gateway" {
+		fmt.Fprintln(&b, "gateway_container="+o.Gateway)
+		fmt.Fprintln(&b, "gateway_net=lan")
+		fmt.Fprintln(&b, "gateway_lan_ifname=eth1")
+		fmt.Fprintln(&b, "gateway_bridge="+lanBridge(o.Gateway))
+	}
 	if !g.customNAT && o.Network == "nat" {
 		if len(o.Upstreams) > 0 {
 			fmt.Fprintln(&b, "upstream_interfaces="+strings.Join(o.Upstreams, ","))
@@ -255,6 +284,9 @@ func (g *guest) render() (string, error) {
 	if updateLimits {
 		o.Limits.write(&b)
 	}
+	if g.state.Router {
+		return b.String(), nil
+	}
 	line := "bind_mounts=" + strings.Join(mounts, ",")
 	if len(line) > 2000 {
 		return "", mountError
@@ -282,6 +314,14 @@ func (g *guest) save() error {
 	}
 	if err = g.unchanged(); err != nil {
 		return err
+	}
+	if g.natChanged() {
+		if err = g.checkDeparture(g.Settings); err != nil {
+			return err
+		}
+		if err = g.Settings.checkRouter(); err != nil {
+			return err
+		}
 	}
 	if g.Settings.Network == "nat" && g.natChanged() {
 		if err = checkReservations(g.Name, g.Settings.NatIP, g.Settings.Forwards); err != nil {

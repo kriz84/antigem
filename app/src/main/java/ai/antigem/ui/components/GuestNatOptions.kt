@@ -47,6 +47,10 @@ internal fun NatOptions(state: GuestOptions, edit: GuestSettings, running: Boole
                 Icon(Icons.Outlined.Clear, t.optNatAuto)
             }
         })
+    if (state.router) {
+        Text(t.routerServices)
+        return
+    }
     HorizontalDivider()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(t.optPorts, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)

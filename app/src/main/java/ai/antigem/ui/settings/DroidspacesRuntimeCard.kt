@@ -97,7 +97,7 @@ internal fun GuestRows(items: List<Droidspaces.Container>, active: ai.antigem.da
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(guest.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
-                val os = guest.os.ifBlank { guest.managed?.label.orEmpty() }
+                val os = guest.os.ifBlank { guest.system?.label.orEmpty() }
                 if (os.isNotEmpty()) ChrootNote(os)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (guest.pid != null) ChrootTag(t.running, AppColors.success)

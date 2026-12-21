@@ -13,6 +13,7 @@ import (
 
 // Read host storage once for the catalog. Only folders accepted by render are offered.
 type setupStorage struct {
+	Routers      []string  `json:"routers,omitempty"`
 	HasIPv6Ports bool      `json:"hasIpv6Ports"`
 	Online       []cpuCore `json:"online"`
 	Free         int64     `json:"free"`
@@ -40,8 +41,8 @@ func setupInfo() error {
 	}
 	fs := map[int64]string{0xf2f52010: "f2fs", 0xef53: "ext4", 0x9123683e: "btrfs"}[int64(disk.Type)]
 	return json.NewEncoder(os.Stdout).Encode(setupStorage{
-		HasIPv6Ports: ipv6PortFilters(),
-		Free:         int64(disk.Bavail) * int64(disk.Bsize), Filesystem: fs, Available: availableFolders(), Online: onlineCores(),
+		Routers: routerNames(), HasIPv6Ports: ipv6PortFilters(),
+		Free: int64(disk.Bavail) * int64(disk.Bsize), Filesystem: fs, Available: availableFolders(), Online: onlineCores(),
 	})
 }
 
@@ -128,6 +129,9 @@ func publish(stage, raw string) error {
 	if !lockedPath(lock, parent) {
 		return changed
 	}
+	if err = r.Settings.checkRouter(); err != nil {
+		return err
+	}
 	if err = checkReservations(r.Name, r.Settings.NatIP, r.Settings.Forwards); err != nil {
 		return err
 	}
@@ -149,6 +153,10 @@ func installExit(err error) int {
 		return 55
 	case errors.Is(err, mountError):
 		return 57
+	case errors.Is(err, gatewayInvalid):
+		return 60
+	case errors.Is(err, routerInUse):
+		return 62
 	case errors.Is(err, networkUnknown):
 		return 56
 	case errors.Is(err, ipv6PortsUnavailable):

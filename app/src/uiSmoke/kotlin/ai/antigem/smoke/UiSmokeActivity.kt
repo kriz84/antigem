@@ -134,35 +134,43 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
             if (page.isNotBlank()) TextButton(onClick = home) { Text("Home") }
             val cores = listOf(2265, 2265, 3148, 3148, 3148, 2956, 2956, 3398).mapIndexed { i, mhz -> CpuCore(i, mhz) }
             when (page) {
-                "Setup" -> {
+                "Setup", "Router" -> {
                     val checks = EngineChecks(setOf("requirements_met", "root", "kernel_version", "pid_ns",
                         "mnt_ns", "uts_ns", "ipc_ns", "pivot_root", "procfs", "sysfs", "seccomp",
-                        "net_ns", "veth", "user_ns", "cgroup2", "cgroup_ns", "loop", "ext4", "pty",
+                        "net_ns", "veth", "bridge", "user_ns", "cgroup2", "cgroup_ns", "loop", "ext4", "pty",
                         "devpts", "idmapped_binds", "memory_limit", "ipv6_nat", "cpu_pinning", "swap_limit"))
                     val target = SetupTarget(ProjectsShare("/data/local/antigem/ubuntu-26.04", "ubuntu", 10459),
-                        checks, SetupStorage(318L shl 30, "f2fs", listOf("sdcard", "Download", "Pictures"), cores, hasIpv6Ports = true))
-                    GuestSetupWizard(target, RootfsImage.fallback, setOf("ubuntu-2404"), home) {
+                        checks, SetupStorage(318L shl 30, "f2fs", listOf("sdcard", "Download", "Pictures"), cores,
+                            hasIpv6Ports = true, routers = listOf("openwrt-2410")))
+                    val image = if (page == "Router") RootfsImage.routerImage else RootfsImage.fallback
+                    GuestSetupWizard(target, image, setOf("ubuntu-2404", "openwrt-2410"), home) {
                         result = "Preview · ${it.name} · ${it.effective.hostname} · ${it.settings.network} · ${it.size} GiB"
                         home()
                     }
                 }
-                "Container", "Live" -> {
+                "Container", "Live", "Router options" -> {
+                    val router = page == "Router options"
                     val running = page == "Live"
-                    val guest = Droidspaces.Container("debian-13", if (running) 555 else null, profile = GuestSystem.TRIXIE)
+                    val guest = if (router) Droidspaces.Container("openwrt-2410", 623, profile = GuestSystem.OPENWRT)
+                    else Droidspaces.Container("debian-13", if (running) 555 else null, profile = GuestSystem.TRIXIE)
                     var snapshot by remember {
-                        mutableStateOf(GuestOptions("sample", GuestSettings("debian-13", "", 1024, if (running) emptyList() else listOf("sdcard"),
+                        mutableStateOf(GuestOptions("sample", GuestSettings(guest.name, "", 1024, if (running || router) emptyList() else listOf("sdcard"),
                             mounts = if (running) listOf(GuestMount("/storage/emulated/0/Download/My Music",
                                 "/mnt/My Music", owner = 1000), GuestMount("/storage/emulated/0/Documents",
                                 "/media/share", readOnly = false)) else emptyList(),
                             limits = ResourceLimits(listOf(0, 1, 3)),
                             upstreams = if (running) listOf("wlan0", "rmnet*") else emptyList(),
                             natIp = "172.29.2.15", forwards = if (running) listOf(PortForward(8080, 80, "tcp")) else emptyList()),
-                            true, GuestSettings.folders, true, 64L shl 30, 2L shl 30, 130L shl 30,
-                            1L shl 30, 1797606000L, canConvert = true, canNetwork = true, hasIpv6 = true, hasIpv6Ports = true,
+                            true, GuestSettings.folders, true, (if (router) 4L else 64L) shl 30, 2L shl 30, 130L shl 30,
+                            1L shl 30, 1797606000L, canConvert = !router, canNetwork = true, hasIpv6 = true, hasIpv6Ports = true,
+                            router = router, hasBridge = true, routers = if (router) emptyList() else listOf("openwrt-2410"),
+                            clients = if (router) listOf("debian-13") else emptyList(),
                             canMapOwner = true, resources = ResourceCaps(cores, pinning = true, swap = true, quota = !running, pids = !running)))
                     }
-                    GuestOptionsPanel(guest, "/home/ubuntu/projects", { snapshot }, {
-                        if (!running) null else GuestVitals("15m 20s", "172.29.2.15", 22440, 1048576, 3,
+                    GuestOptionsPanel(guest, if (router) null else "/home/ubuntu/projects", { snapshot }, {
+                        if (router) GuestVitals("10m 15s", "172.29.2.15", 14336, 1048576, 1, 4194304,
+                            4130000, "procd", emptyMap(), emptyList(), activeCores = "0-1,3", swapAllowed = false)
+                        else if (!running) null else GuestVitals("15m 20s", "172.29.2.15", 22440, 1048576, 3,
                             64000000, 60000000, "running", mapOf("/home/debian/projects" to "rw", "/mnt/My Music" to "ro", "/media/share" to "rw"),
                             listOf("1 systemd", "55 systemd-logind"), activeCores = "0-1,3", swapAllowed = false,
                             owners = mapOf("/mnt/My Music" to 65534, "/media/share" to 65534))
@@ -180,7 +188,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                             else -> before
                         }
                         result = "UI test · $action"
-                    }, home, services = { close -> ServicePreview(close) })
+                    }, home, services = if (router) null else { close -> ServicePreview(close) })
                 }
                 "Packages" -> {
                     val local = ChrootInstall("/data/local/antigem/ubuntu-26.04", "Ubuntu 26.04", "Ubuntu",
@@ -260,7 +268,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                         TextButton(onClick = onTheme) { Text("Dark / Light") }
                         TextButton(onClick = onLanguage) { Text("EN / DE · ${LanguageManager.currentId}") }
                     }
-                    for (label in listOf("Setup", "Container", "Live", "Packages", "Workspaces", "DS Tools", "Commands", "Run", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "IDE", "Shells")) {
+                    for (label in listOf("Setup", "Container", "Live", "Packages", "Workspaces", "DS Tools", "Commands", "Run", "NDK", "SDK", "JDK", "Tools", "PATH", "Progress", "IDE", "Shells", "Router", "Router options")) {
                         OutlinedButton(onClick = { page = label; result = "" }, modifier = Modifier.fillMaxWidth()) { Text(label) }
                     }
                 }

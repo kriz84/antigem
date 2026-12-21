@@ -46,13 +46,17 @@ internal class Droidspaces(
 ) {
     enum class Problem {
         UNBUNDLED, MISSING, OUTDATED, CONFLICT, IN_USE, DENIED, TIMEOUT, FAILED, CHANGED, START_FAILED,
-        WORKSPACE, ARCHIVE, DOWNLOAD, SPACE, IMAGE, EXTRACT, SHIFT, ADDRESS_TAKEN, PORT_TAKEN, NETWORK_UNKNOWN, MOUNT, UPLINK_CONFLICT, IPV6_PORTS
+        WORKSPACE, ARCHIVE, DOWNLOAD, SPACE, IMAGE, EXTRACT, SHIFT, ADDRESS_TAKEN, PORT_TAKEN, NETWORK_UNKNOWN, MOUNT, UPLINK_CONFLICT, IPV6_PORTS,
+        GATEWAY, ROUTER_OFFLINE, ROUTER_BUSY
     }
     class Failure(val problem: Problem) : Exception(problem.name)
 
     data class Container(val name: String, val pid: Int? = null, val os: String = "", val profile: GuestSystem? = null) {
         // The first Canary installer had exactly one fixed name and no profile file.
-        val managed get() = profile ?: GuestSystem.NOBLE.takeIf { name == UbuntuGuest.NAME }
+        val system get() = profile ?: GuestSystem.NOBLE.takeIf { name == UbuntuGuest.NAME }
+        val router get() = system?.router == true
+        // Only developer distributions have a non-root account, projects and a build environment.
+        val managed get() = system?.takeUnless { it.router }
         init {
             require(containerName.matches(name) && name == name.trim() && name != "." && name != "..")
             require(pid == null || pid > 1)
@@ -78,7 +82,7 @@ internal class Droidspaces(
         // The user explicitly chose Start. Let Droidspaces load its stored settings.
         try {
             val start = "${named(container)} start >/dev/null"
-            if (container.managed == null) {
+            if (container.system == null) {
                 execute("exec $start", 60_000)
                 return
             }
@@ -89,14 +93,17 @@ internal class Droidspaces(
             suspend fun launch(setup: String) {
                 val preflight = if (setup.isNotEmpty()) "\"\$tool\" check-network '${container.name}' || exit \$?; "
                 else "if grep -Eq '^bind_mounts=.*:/(mnt|media|srv)/' '$dir/container.config'; then exit 57; else [ \$? = 1 ] || exit 57; fi; " +
-                    "if grep -Eq '^(port_forwards|upstream_interfaces)=' '$dir/container.config'; then exit 56; else [ \$? = 1 ] || exit 56; fi; "
+                    "if grep -Eq '^(net_mode=gateway|gateway_container=|port_forwards=|upstream_interfaces=)' '$dir/container.config'; then exit 56; else [ \$? = 1 ] || exit 56; fi; "
                 val command = "{ if [ -x /system/bin/flock ]; then /system/bin/flock -n 9 || exit 48; " +
                     "/system/bin/flock -n 8 || exit 48; fi; " +
                     "[ '$dir' -ef /proc/self/fd/9 ] || exit 45; " + guard + preflight +
                     "$start 9<&- 8<&-; } 8<'$BASE/Containers' 9<'$dir'"
                 execute(setup + command, 60_000)
             }
-            if (context == null) launch("") else withGuestTool(context.applicationContext, ::launch)
+            if (context == null) {
+                if (container.router) throw Failure(Problem.GATEWAY)
+                launch("")
+            } else withGuestTool(context.applicationContext, ::launch)
         } catch (e: Failure) {
             if (e.problem == Problem.FAILED) throw Failure(Problem.START_FAILED)
             throw e
@@ -104,7 +111,21 @@ internal class Droidspaces(
     }
 
     suspend fun stop(container: Container) {
-        execute("${guard(container)}; exec ${named(container)} stop >/dev/null", 90_000)
+        if (!container.router) {
+            execute("${guard(container)}; exec ${named(container)} stop >/dev/null", 90_000)
+            return
+        }
+        // Keep the reservation lock until the router has stopped. A concurrent client
+        // start must either see it running before this check, or see it stopped.
+        val dir = "$BASE/Containers/${container.name}"
+        val marker = workspaceGuard(container, null)
+        withGuestTool(requireNotNull(context).applicationContext) { setup ->
+            val script = "{ /system/bin/flock -n 9 || exit 48; /system/bin/flock -n 8 || exit 48; " +
+                "[ '$dir' -ef /proc/self/fd/9 ] || exit 45; $marker${guard(container)}; " +
+                "\"\$tool\" check-stop '${container.name}' || exit \$?; " +
+                "${named(container)} stop 9<&- 8<&- >/dev/null; } 8<'$BASE/Containers' 9<'$dir'"
+            execute(setup + script, 90_000)
+        }
     }
 
     /** A plain bind fallback can succeed without actually giving the mapped user write access. */
@@ -188,10 +209,17 @@ internal class Droidspaces(
         const val BASE = "/data/local/antigem/droidspaces"
         const val BINARY = "$BASE/bin/droidspaces"
         internal fun workspaceGuard(container: Container, share: ProjectsShare?): String {
-            if (share == null) throw Failure(Problem.WORKSPACE)
-            require(container.managed != null && GuestSystem.validName(container.name))
+            require(container.system != null && GuestSystem.validName(container.name))
             val dir = "$BASE/Containers/${container.name}"
             val marker = "$dir/.antigem-projects"
+            if (container.router) return "[ ! -L '$dir' ] && [ -f '$marker' ] && [ ! -L '$marker' ] && " +
+                "[ \"\$(cat '$marker')\" = router ] && [ ! -L '$dir/.antigem-system' ] && " +
+                "[ \"\$(cat '$dir/.antigem-system')\" = '${GuestSystem.OPENWRT.key}' ] && " +
+                "[ -f '$dir/container.config' ] && [ ! -L '$dir/container.config' ] && " +
+                "grep -Fxq 'name=${container.name}' '$dir/container.config' && " +
+                "grep -Fxq 'unprivileged=1' '$dir/container.config' && " +
+                "grep -Fxq 'net_mode=nat' '$dir/container.config' || exit 60; "
+            if (share == null) throw Failure(Problem.WORKSPACE)
             val path = RunCommand.quote(share.source)
             val profile = container.profile?.let {
                 "[ -f '$dir/.antigem-system' ] && [ ! -L '$dir/.antigem-system' ] && " +
@@ -325,6 +353,25 @@ internal class Droidspaces(
                 id -nG ubuntu | tr ' ' '\n' | grep -qx sudo
             """.trimIndent().replace("ubuntu", system.id)
 
+        /** The router has no development account. Its isolated administration PTY
+         * never becomes a project tab, stored shortcut or agent target. */
+        fun routerArgs(details: Details): Array<String> {
+            val guest = details.container
+            require(guest.router && details.unprivileged == true && !details.extendedAccess &&
+                details.init == "procd" && details.network.equals("nat", true))
+            val login = """
+                set -eu
+                [ -t 0 ] && [ -t 1 ] && [ "$(id -u)" = 0 ] && [ "$(cat /proc/1/comm)" = procd ] || exit 45
+                [ "$(awk 'NR==1 {print $2}' /proc/self/uid_map)" = 1024000000 ] || exit 45
+                export HOME=/root PATH=/usr/sbin:/usr/bin:/sbin:/bin
+                cd /root
+                exec /bin/ash -il
+            """.trimIndent()
+            val line = workspaceGuard(guest, null) + "${guard(guest)}; exec ${named(guest)} run -- /bin/sh -c " +
+                RunCommand.quote(login)
+            return arrayOf("sh", "-c", "exec su -c ${RunCommand.quote(line)}")
+        }
+
         fun terminalArgs(
             container: Container, account: Account, bashPrompt: String, directory: String? = null,
             agent: GuestAgent? = null, share: ProjectsShare? = null
@@ -417,6 +464,9 @@ internal suspend fun rootCommand(command: String, timeout: Long): String = runIn
             57 -> throw Droidspaces.Failure(Droidspaces.Problem.MOUNT)
             58 -> throw Droidspaces.Failure(Droidspaces.Problem.UPLINK_CONFLICT)
             59 -> throw Droidspaces.Failure(Droidspaces.Problem.IPV6_PORTS)
+            60 -> throw Droidspaces.Failure(Droidspaces.Problem.GATEWAY)
+            61 -> throw Droidspaces.Failure(Droidspaces.Problem.ROUTER_OFFLINE)
+            62 -> throw Droidspaces.Failure(Droidspaces.Problem.ROUTER_BUSY)
             else -> throw Droidspaces.Failure(if (result.contains("denied", true))
                 Droidspaces.Problem.DENIED else Droidspaces.Problem.FAILED)
         }
