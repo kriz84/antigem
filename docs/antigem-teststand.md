@@ -1,6 +1,23 @@
 # AntiGem Dev ausprobieren und den Build prüfen
 
-Stand 20.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+Stand 21.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+
+## Eigene Bind-Mounts auf standalone-dev
+
+**AntiGem-2.0.9-Mounts.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `3291b6d0` · Sprachen `e5fcc88` · Android-Plugin `012afd6`. [Anleitung mit Beispiel](antigem-container-und-pakete.md#eigene-bind-mounts) · [Plan für den Assistenten](antigem-droidspaces-plan.md#detailansichten-des-assistenten).
+
+| Prüfung am 21.12.2026 | Ergebnis |
+|---|---|
+| Automatisierte Tests | 202 ausgewählte Android-Unit-Tests in 37 Gruppen, davon 86 für Droidspaces. Außerdem 40 Python-Tests und Tests für 18 Go-Pakete. Kotlin las 16 Zustandsmeldungen des Helfers, einschließlich der Rückkehr zur Kopie und einer fehlenden Quelle. |
+| Zwei getrennte Testgäste auf dem S24 Ultra | Ubuntu 24.04 Minimal mit systemd, offline, jeweils mit eigenem Projektordner und einem wachsenden 8-GiB-Abbild. Beim ersten Gast konnte der normale Benutzer unter `/mnt/My Music` lesen. Ein Schreibversuch scheiterte wie vorgesehen. Die unter `/media/share` geschriebene Datei kam im Originalordner unter Download an. |
+| Typwechsel | Lesen und Schreiben als UID 1000, nach dem Wechsel auf privilegiert als UID 10459, nach Rückkehr zur Kopie und ohne Besitzerzuordnung erneut geprüft. Bei den unprivilegierten Tests blieb im Android-Speicher UID 65534 sichtbar, auch bei angeforderter UID 1000. Im privilegierten Gast erschien UID 10277. |
+| Schutz und Aufräumen | Der Helfer lehnte Überschneidungen, gesperrte Pfade, unbestätigten Schreibzugriff und Speichern bei laufendem Gast ab. Ein umbenannter Ordner blockierte den Start auch offline. Das Entfernen der Freigaben ließ vorhandene Dateien intakt. Beide Testgäste, Kopien und Testordner wurden entfernt. Das vorhandene Debian behielt seine PID. |
+| Sonderzeichen | Für den zweiten Gast erzeugte der Kotlin-Code die Installationsdaten. Die Statusabfrage im laufenden Gast erkannte `/mnt/Chris's Bücher` als schreibgeschützt und `~/projects` als beschreibbar. |
+| Oberfläche | Separate Test-App mit Beispieldaten auf einem virtuellen Bildschirm mit 1080 × 2340 Pixeln und 295 dpi. Auf Deutsch im dunklen Design das Projektverzeichnis als Ziel abgewiesen, `/sdcard/Music` unter `/media/Audio` schreibgeschützt eingetragen, Ersetzung von `/sdcard` angekündigt, Übersicht, Zurückblättern und den Hinweis auf abweichende UID geprüft. Auf Englisch im hellen Design beschreibbaren Ordner hinzugefügt, Überschneidung blockiert, Ziel geändert, falschen Gastnamen abgelehnt, mit richtigem Namen gespeichert und Freigabe entfernt. `/sdcard` blieb abgewählt. |
+| APK | Gleiche Signatur wie die Resources-APK. Alle 130 geprüften Klassen vorhanden, Testaktivität ausgeschlossen. Der Helfer in der APK ist bytegleich mit dem Helfer des Gerätetests. Beide Sprachdateien enthalten 462 Droidspaces-Einträge. |
+| Datei | 97.809.286 Bytes · SHA-256 `1f829d9894805ca0264357868bbc6c94eb38bee7fa6d50c847e08f8a6fa3558c` |
+
+**Testgrenzen.** Bei simulierten Tastendrücken auf der virtuellen Anzeige fehlten gelegentlich Zeichen oder es erschienen zusätzliche Zeichen. Für die Funktionsprüfung wurden die Testtexte direkt ins fokussierte Eingabefeld der Test-App übertragen. Die Handytastatur, die externe Android-Ordnerauswahl und eine physische Speicherkarte wurden nicht geprüft. Bedienung und echte Gäste wurden getrennt getestet. Die Test-App und die virtuelle Anzeige sind entfernt. Die persönliche App wurde nicht aktualisiert.
 
 ## Ressourcen pro Gast auf standalone-dev
 
