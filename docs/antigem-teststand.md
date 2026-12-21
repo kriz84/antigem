@@ -2,6 +2,26 @@
 
 Stand 21.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Portbereiche und IPv6 auf standalone-dev
+
+**AntiGem-2.0.9-Ports.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `8cd20e28` · Sprachen `8b15c54` · Android-Plugin `012afd6`. [Bedienung und Beispiele](antigem-container-und-pakete.md#nat-und-ports) · [Grenzen der Engine](antigem-droidspaces-plan.md#portbereiche-und-ipv6-in-schritt-8) · [Kernelvergleich](antigem-droidspaces.md#s24-ultra-als-vergleich-für-einen-anderen-kernel).
+
+| Prüfung am 21.12.2026 | Ergebnis |
+|---|---|
+| Automatisierte Tests | Alle 212 ausgewählten Android-Unit-Tests in 39 Gruppen bestanden, davon 96 für Droidspaces. Außerdem 40 Python-Tests, Tests in 18 Go-Paketen und `go vet` für `guestctl`. |
+| Übergabe | Kotlin las zehn Zustandsmeldungen des S24 Ultra, rekonstruierte die vier Bereiche und erzeugte denselben Installationsauftrag wie im Gerätetest. Der Go-Helfer las zusätzlich 512 Aufträge aus dem Assistenten. Alle Zuordnungen blieben nach beiden Typwechseln im Speicher erhalten. Geprüft wurden vier Protokollvarianten mit je 1 bis 32 Ports, identische und verschobene Ziele sowie die Grenzwerte 1 und 65535. |
+| Gast auf dem S24 Ultra | Separates unprivilegiertes Ubuntu 24.04 Minimal mit eigener Projektquelle, 8-GiB-Abbild und NAT. Eine zweite Installation unter demselben Namen wurde abgewiesen. |
+| IPv4 | Drei TCP- und drei UDP-Verbindungen über `127.0.0.1` erreichten jeweils den vorgesehenen Gastport. Der Antwortwert identifizierte Protokoll, IP-Version und Zielport. |
+| IPv6 | Der Gast sendete über die IPv6-Adresse `fd61:676d::1` der Android-Bridge an dieselben drei Handy-Ports je Protokoll. Alle sechs IPv6-Zuordnungen erreichten die erwarteten Ziele im Gast. |
+| Konflikte | Fehlende Bestätigung, deaktiviertes IPv6, überlappende UDP6-Regel und ein belegter mittlerer Handy-Port für TCP6 oder UDP6 blockierten die Änderung. Auch eine Portbelegung nach dem Speichern fiel beim Startcheck auf. Speichern während des Betriebs war gesperrt. 32 UDP6-Einträge ließen sich speichern, 33 wurden abgewiesen. |
+| Aufräumen | Nach dem Stopp waren alle zwölf Portweiterleitungen entfernt. Die Prüfung stellte den Ausgangswert von `route_localnet` wieder her. Alle Regeln ließen sich löschen und IPv6 deaktivieren. Der Testgast wurde entfernt. Die Konfiguration und die Prozess-ID des bestehenden Ubuntu-Gasts blieben gleich. |
+| Portdialog unter Ubuntu | Derselbe Compose-Dialog lief mit den Meldungen vom S24 Ultra, den Originaltexten und einer leeren Schnittstellenauswahl als Testersatz. Deutsch und Englisch bestanden die Prüfungen für Reihenfolge, Platzlimit, Zielüberlauf, leeres Ziel, Konflikte, Hinzufügen nach einer Gruppe, Bearbeiten, Löschen, fehlende IPv6-Unterstützung und schreibgeschützte Anzeige. |
+| Android-Oberfläche | Separate Test-App auf einer virtuellen Anzeige mit 1080 × 2340 Pixeln und 295 dpi. Deutsch im dunklen Design lehnte 33 Einträge ab. Auf `8080–8082 → 80–82` für UDP über IPv6 folgte ein einzelner TCP-Port `8090 → 8090` über IPv4. Zwei Zeilen belegten vier Plätze. Nach Bestätigung mit dem Gastnamen blieb IPv6 gesperrt. Das Entfernen der IPv6-Gruppe gab den Schalter wieder frei und ließ die IPv4-Regel bestehen. Der englische Assistent im hellen Design übernahm `65504–65535` mit leerem Ziel für TCP über IPv6. Er zeigte 32 von 32 Plätzen an und erlaubte die Installation erst mit dem richtigen Namen. |
+| APK | Signatur mit der Uplink-APK verglichen. Alle 139 geprüften Klassen vorhanden, Testaktivität ausgeschlossen. Beide Sprachen enthalten 503 Droidspaces-Texte. Der eingebettete Helfer stimmt bytegenau mit dem Gerätetest überein. |
+| Datei | 97.809.286 Bytes · SHA-256 `46e35c745c63b2998af046d606f132612f2e684f8ec430fcb8c479c1dc73e179` |
+
+**Testgrenzen.** Der Netzwerkverkehr lief über die echte Engine. Beide Oberflächentests liefen mit Testdaten. Die Test-App und die virtuelle Anzeige sind entfernt. Die installierte Haupt-App blieb unverändert. Ein Zugriff von einem anderen Gerät im LAN, wechselnde IPv6-Adressen und ein Test auf dem eigenen Samsung-Kernel stehen aus.
+
 ## NAT-Schnittstellen auf standalone-dev
 
 **AntiGem-2.0.9-Uplink.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `6102b4a6` · Sprachen `c815bff` · Android-Plugin `012afd6`. [Internetverbindung auswählen](antigem-container-und-pakete.md#internetverbindung-auswählen) · [Routing und Grenzen](antigem-droidspaces-plan.md#nat-verbindung-pro-gast).
