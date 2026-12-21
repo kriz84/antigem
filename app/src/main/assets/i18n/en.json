@@ -12854,7 +12854,8 @@
     "droidspaces.portOrder": "The last phone port must be higher than the first.",
     "droidspaces.portOverflow": "The guest range extends past port 65535.",
     "droidspaces.portCapacity": "The range exceeds the free slots. Each port uses one of the 32 slots.",
-    "droidspaces.portFree": "Available slots for this range ·"
+    "droidspaces.portFree": "Available slots for this range ·",
+    "droidspaces.portSame": "Leave blank to use the same ports as on the phone."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

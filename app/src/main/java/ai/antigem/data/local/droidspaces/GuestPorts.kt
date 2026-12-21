@@ -34,6 +34,15 @@ internal data class PortBlock(val first: PortForward, val lastHost: Int = first.
 
     fun overlaps(rule: PortForward) = rule.protocol == first.protocol &&
         (rule.host in first.host..lastHost || rule.guest in first.guest..lastGuest)
+
+    companion object {
+        // A missing end selects a single port. An empty end is an unfinished range.
+        fun fromFields(protocol: String, host: String, end: String?, guest: String): PortBlock {
+            val start = host.toIntOrNull() ?: 0
+            val target = if (guest.isEmpty()) start else guest.toIntOrNull() ?: 0
+            return PortBlock(PortForward(start, target, protocol), if (end == null) start else end.toIntOrNull() ?: 0)
+        }
+    }
 }
 
 /** Reconstruct only contiguous, same-family, same-protocol pairs in the saved order. */

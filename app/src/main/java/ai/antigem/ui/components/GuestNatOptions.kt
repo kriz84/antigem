@@ -73,7 +73,7 @@ internal fun NatOptions(state: GuestOptions, edit: GuestSettings, running: Boole
         if (edit.hasIPv6Forwards && !ipv6) Text(t.port6Unavailable, color = MaterialTheme.colorScheme.error)
     }
     if (!running && rules.size < PortForward.MAX_RULES) {
-        OutlinedButton(onClick = { editing = rules.size }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+        OutlinedButton(onClick = { editing = blocks.size }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
             Icon(Icons.Outlined.Add, null)
             Text(t.optPortAdd, Modifier.padding(start = 8.dp))
         }
@@ -88,7 +88,7 @@ internal fun NatOptions(state: GuestOptions, edit: GuestSettings, running: Boole
         }
         PortEditor(current, others, reason, { editing = null }) { rule ->
             change(edit.copy(forwards = blocks.toMutableList().apply {
-                if (index == size) add(rule) else set(index, rule)
+                if (current == null) add(rule) else set(index, rule)
             }.flatMap { it.expand() }))
             editing = null
         }
@@ -114,11 +114,11 @@ private fun PortEditor(
     var host by remember { mutableStateOf(current?.first?.host?.toString().orEmpty()) }
     var end by remember { mutableStateOf(current?.lastHost?.takeIf { range }?.toString().orEmpty()) }
     var guest by remember { mutableStateOf(current?.first?.guest?.toString().orEmpty()) }
-    val first = PortForward(host.toIntOrNull() ?: 0, guest.toIntOrNull() ?: 0, if (ipv6) protocol + "6" else protocol)
-    val rule = PortBlock(first, if (range) end.toIntOrNull() ?: 0 else first.host)
+    val rule = PortBlock.fromFields(if (ipv6) protocol + "6" else protocol, host, end.takeIf { range }, guest)
     val free = PortForward.MAX_RULES - others.size
     val error = when {
-        range && host.isNotEmpty() && end.isNotEmpty() && rule.size <= 1 -> t.portOrder
+        !rule.first.valid() || rule.lastHost !in 1..65535 -> null
+        range && rule.size <= 1 -> t.portOrder
         rule.size > free -> t.portCapacity
         rule.lastGuest > 65535 -> t.portOverflow
         rule.valid() && others.any(rule::overlaps) -> t.optPortOverlap
@@ -127,7 +127,7 @@ private fun PortEditor(
     AlertDialog(onDismissRequest = close, title = { Text(if (current == null) t.optPortAdd else t.optPortEdit) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PortChoices(listOf("IPv4", "IPv6"), first.family, ipv6Reason == null) { ipv6 = it == "IPv6" }
+                PortChoices(listOf("IPv4", "IPv6"), rule.first.family, ipv6Reason == null) { ipv6 = it == "IPv6" }
                 if (ipv6Reason != null) Text(ipv6Reason, style = MaterialTheme.typography.bodySmall)
                 PortChoices(listOf("TCP", "UDP"), protocol.uppercase()) { protocol = it.lowercase() }
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(range, role = Role.Switch,
@@ -142,7 +142,7 @@ private fun PortEditor(
                         PortField(t.portTo, end, Modifier.weight(1f)) { end = it }
                     }
                 } else PortField(t.optHostPort, host) { host = it }
-                PortField(if (range) t.portGuestFirst else t.optGuestPort, guest) { guest = it }
+                PortField(if (range) t.portGuestFirst else t.optGuestPort, guest, hint = t.portSame) { guest = it }
                 if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
                 else if (rule.valid()) {
                     Text(rule.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -173,10 +173,11 @@ private fun PortChoices(values: List<String>, selected: String, secondEnabled: B
 }
 
 @Composable
-private fun PortField(label: String, value: String, modifier: Modifier = Modifier, change: (String) -> Unit) {
+private fun PortField(label: String, value: String, modifier: Modifier = Modifier, hint: String? = null, change: (String) -> Unit) {
     OutlinedTextField(value, { input ->
         if (input.length <= 5 && input.all { it in '0'..'9' }) change(input)
     }, singleLine = true, modifier = modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        supportingText = if (hint == null) null else ({ Text(hint) }),
         isError = value.isNotEmpty() && value.toInt() !in 1..65535, label = { Text(label) })
 }

@@ -22,6 +22,16 @@ class GuestPortsTest {
         assertEquals(emptyList<PortBlock>(), emptyList<PortForward>().portBlocks())
     }
 
+    @Test fun emptyGuestUsesThePhonePortsAndAnUnfinishedRangeIsInvalid() {
+        val same = PortBlock.fromFields("udp6", "9000", "9002", "")
+        assertEquals(listOf(9000, 9001, 9002), same.expand().map { it.guest })
+        assertEquals(PortForward(53, 53, "udp"), PortBlock.fromFields("udp", "53", null, "").first)
+        assertEquals(block, PortBlock.fromFields("tcp6", "8080", "8082", "80"))
+        assertFalse(PortBlock.fromFields("tcp", "80", "", "").valid())
+        assertFalse(PortBlock.fromFields("tcp", "", "8082", "80").valid())
+        assertFalse(PortBlock.fromFields("tcp", "8080", null, "0").valid())
+    }
+
     @Test fun checkBothEndsBeforeExpansion() {
         for (invalid in listOf(block.copy(lastHost = 8079), block.copy(lastHost = 65536),
             block.copy(first = first.copy(guest = 65534)), block.copy(first = first.copy(host = 0)),
