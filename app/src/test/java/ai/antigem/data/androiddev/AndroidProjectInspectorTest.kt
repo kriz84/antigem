@@ -161,9 +161,13 @@ class AndroidProjectInspectorTest {
         val folder = System.getenv("ANTIGEM_TEST_PROJECT") ?: return@runBlocking
         val p = requireNotNull(AndroidProjectInspector.inspect(folder) { File(it).takeIf(File::isFile)?.readText() })
         val requested = p.requested(setOf("platforms;android-37.0"))
-        println(requested)
-        assertTrue(requested.keys.containsAll(listOf("platforms;android-36", "platforms;android-37.0", "platforms;android-37.1",
-            "build-tools;36.0.0", "ndk;27.1.12297006", "jdk;21")))
+        val v3 = setOf(":app", ":wire-proto", ":i18n-core", ":chat-models", ":chat-engine", ":pet-engine")
+        assertEquals(v3, requested.getValue("platforms;android-37.2").map { it.module }.toSet())
+        assertEquals(setOf(":termux-am"), requested.getValue("platforms;android-36").map { it.module }.toSet())
+        assertEquals(setOf(":termux-terminal-emulator"),
+            requested.getValue("platforms;android-37.0").map { it.module }.toSet())
+        assertFalse("platforms;android-37.1" in requested)
+        assertTrue(requested.keys.containsAll(listOf("build-tools;36.0.0", "ndk;27.1.12297006", "jdk;21")))
         assertEquals(setOf(":app", ":termux-terminal-emulator"), requested.getValue("ndk;27.1.12297006").map { it.module }.toSet())
         assertEquals("9.5.1", p.settings["AGP"])
         assertEquals("9.6.1", p.settings["Gradle"])

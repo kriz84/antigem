@@ -2,6 +2,28 @@
 
 Stand 21.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## AntiGem V3 Beta 1 auf main und main-dev
+
+**AntiGem-3.0.0-beta.1-Dev.apk** · ARM64-Debug · `ai.antidev` · Code 172 · Build aus [1c528e5c](https://github.com/kriz84/antigem/commit/1c528e5ca87eedb221d97661268e3288b83890c7) · Sprachen `8b446ec`. [Wechsel von V2 und neue Menüpfade](antigem-v3-migration.md)
+
+SHA-256 der APK · `0a2bcb29f383fd7bc0e69a15e5eddd2c728d06a9bfc0d590d30595659cf71272`
+
+### Was geprüft wurde
+
+- Die APK ließ sich auf ARM64 bauen. Das Signaturzertifikat stimmt mit der installierten Dev-App und dem vorherigen Ports-Build überein. Das eingebettete X11-Paket `ai.antidev.x11` und sein DEB passen zusammen. Der Archivtest erfasste auch die Android- und Linux-Bridge, den Chroot-Start, die statische Droidspaces-Engine, BusyBox, guestctl, das Boot-Modul und die sechs Setup-Dateien.
+- Im finalen DEX liegen alle 139 gezielt geprüften Klassen. Von 482 in D8-Hinweisen genannten Typen sind 466 enthalten. Die übrigen 16 betreffen Verweise aus Bibliotheken auf Plattform-, Werkzeug- und optionale Klassen. Die zugehörigen Laufzeitpfade sind nur teilweise geprüft.
+- Der Test für die Projekterkennung prüft SDK 37.2 in allen sechs V3-Modulen, SDK 37.0 im Terminalemulator und SDK 36 in Termux AM. Die Gitea-Optionen für ARM64 mit `-Pchroot=true -Pnetcap=bundle` erzeugen für App und Termux-Helfer jeweils die passende Paket-ID, `ai.antidev` für Debug und `ai.antirel` für Release. Der Release-Workflow auf Gitea wurde nicht gestartet.
+- Die Go-Tests der IDE-Bridge bestanden in 20 Paketen, einschließlich Suche und Ersetzen in einer getrennten Gastsitzung, Wiederholung, veralteter Vorschau und Projektgrenzen. Alle 41 Python-Tests in sieben Skriptgruppen bestanden. Der Sprachtest meldete für Deutsch 2.152 von 14.220 Texten ohne veraltete Einträge oder Warnungen. Fehlende Übersetzungen verwenden Englisch.
+- Beim vollständigen Lauf von `:app:testDebugUnitTest` mit `mksh` und gesetzten Projektpfaden bestanden **777 von 788** Tests. Zwei OpenCode-Tests wurden übersprungen. Neun Tests scheiterten in [CodexTranscriptTest](../app/src/test/java/ai/antigem/data/agent/codex/CodexTranscriptTest.kt#L24) am Laden von fünf Aufzeichnungen. Im [Original](https://github.com/antigem/antigem/tree/7c4e4b7598866a5f6d257b04c777253fa9d72491/app/src/test/resources) fehlt der Ordner `codex`. Der Kontrolllauf mit genau diesen neun Methoden ausgenommen ergab 777 bestandene und zwei übersprungene Tests. Der Ausschluss galt nur für diesen lokalen Lauf.
+
+### Auf dem zweiten Bildschirm
+
+Die separate Test-App verwendete die V3-Oberflächen mit Beispieldaten. Chroot und Droidspaces erschienen getrennt auf Deutsch und Englisch. „Verwalten“ meldete für Chroot den gewählten Pfad und für Droidspaces den gewählten Gast. Die Paketauswahl für Debian, die Docker-Gruppe und die NDK-Versionsliste ließen sich öffnen. Im Sitzungsmenü waren Chroot, Droidspaces und Termux sichtbar. Ein langer Druck auf `codex resume` zeigte die Vorschau. Im Portdialog ließen sich IPv6, UDP und ein Bereich wählen.
+
+Die IDE-Übersicht war im dunklen Testfenster lesbar. Im hellen Testfenster war der Projekttitel zu hell. Dort fehlt der Editorhintergrund, den [IdeScreen](../app/src/main/java/ai/antigem/ui/ide/IdeScreen.kt) in der App setzt. Bei der ersten Nutzung mit hellem Design den Titel kontrollieren.
+
+Es wurde keine Portregel gespeichert und kein echter Gast geändert. Test-App und Testbildschirm wurden entfernt. Die Prüfsumme der installierten Dev-APK blieb gleich. Das Update mit vorhandenen App-Daten, der erste Start und ein tatsächlicher Build aus der aktualisierten IDE stehen noch aus.
+
 ## Portbereiche und IPv6 auf standalone-dev
 
 **AntiGem-2.0.9-Ports.apk** · ARM64-Debug · `ai.antidev` · Version 2.0.9, Code 169 · Build aus `8cd20e28` · Sprachen `8b15c54` · Android-Plugin `012afd6`. [Bedienung und Beispiele](antigem-container-und-pakete.md#nat-und-ports) · [Grenzen der Engine](antigem-droidspaces-plan.md#portbereiche-und-ipv6-in-schritt-8) · [Kernelvergleich](antigem-droidspaces.md#s24-ultra-als-vergleich-für-einen-anderen-kernel).

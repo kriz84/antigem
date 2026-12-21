@@ -13,6 +13,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Route V3 project search, replacement and file sharing through the selected IDE workspace. Keep guest Git, editor navigation and build diagnostics alongside Device Link and the upstream bridge. Test guest replacement, retry, stale previews and project isolation through a private bridge session.
 - Use the V3 shared translation module and version selection. Refresh English and German language assets. Keep the fork package and bundled Termux helper aligned, including for manual Gitea builds.
 - Allow main and main-dev in the manual Gitea workflow and development backup and restore scripts. Install Android SDK 37.2 in CI and reserve the upstream alpha package ID.
+- Check the SDK requirements of all six V3 modules and both Termux modules separately. Record the signed ARM64 APK, isolated UI checks, and nine tests blocked by missing Codex recordings.
 
 ## 2.0.9
 
