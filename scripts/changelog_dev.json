@@ -174,6 +174,11 @@
     "Keep automatic routing as the default. Review the saved order, keep it through privilege changes and show the original selection before rollback. Require an explicit reset before switching to offline mode.",
     "Validate the ordered list in Kotlin and guestctl. Preserve unknown settings. Block incompatible simultaneous NAT starts because Android policy rules are shared by all guests on the AntiGem subnet.",
     "Translate the interface picker and routing conflicts into English and German and pin the updated language index in Gitea builds.",
-    "Test wildcard matching, unavailable interfaces, automatic routing, type changes, rollback and concurrent guest preflight on an S24 Ultra. Document the distinction between detected routes and actual traffic."
+    "Test wildcard matching, unavailable interfaces, automatic routing, type changes, rollback and concurrent guest preflight on an S24 Ultra. Document the distinction between detected routes and actual traffic.",
+    "Add single ports and ranges for TCP and UDP over IPv4 and IPv6 in the Droidspaces wizard and stopped guest options. Leave the guest port blank to keep the same numbers, or enter a first destination and preview the shifted range.",
+    "Save one exact destination per phone port within the 32-entry limit. Group consecutive pairs for editing and review. Count ports separately from displayed rows when adding a second rule. Preserve custom engine syntax.",
+    "Check IPv6 NAT and Android packet filters, overlapping ports, other guests and active listeners. Require the guest name for new exposures and prevent turning off IPv6 while its rules remain. Recheck saved rules before starting a guest or restoring a type backup.",
+    "Update English and German port controls and pin the verified language index for Gitea. Document incoming IPv6 traffic, IPv4 loopback access and the scope of the separate S24 Ultra kernel checks.",
+    "Verify twelve distinct TCP and UDP destinations on an S24 Ultra using IPv4 loopback and incoming IPv6 through the internal bridge. Check 512 wizard configurations across both container types in memory. An external LAN test remains open."
   ]
 }
