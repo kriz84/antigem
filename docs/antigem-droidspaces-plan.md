@@ -316,6 +316,13 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 4. Die bisherige Engine 7.6.0 bei `863eed3c` und die lokal nachgezogene `dev` bei `e7ccc295` haben dieselbe Syntax. Der Austausch der laufenden Engine bleibt ein separater Schritt, da er den inaktiven Dienst und gestoppte Gäste voraussetzt.
 5. In einem separaten Gast mit eigener Projektfreigabe feste Adresse, Konflikte, Weiterleitungen, Stopp und Rückkehr zur automatischen Vergabe prüfen. Die Engine kann geräteweit `route_localnet` aktiv lassen. Bei einem Gerätetest den Ausgangszustand erfassen und nach dem Aufräumen wiederherstellen, sofern keine weitere Weiterleitung aktiv ist.
 
+### Portbereiche und IPv6 in Schritt 8
+
+1. Die Engine 7.6.0 behält 32 Einträge pro Gast. Für eine eindeutige Paarung jedes Telefonports mit genau einem Gastport erzeugt AntiGem aus einem Bereich fortlaufende Einzelregeln. [Die Engine](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/src/net/ipt/portfwd.c#L257-L275) setzt bei nativen Bereichen keinen [DNAT-Basisport](https://man7.org/linux/man-pages/man8/iptables-extensions.8.html). Bestehende Fremdformate bleiben geschützt.
+2. Im Assistenten und unter „NAT und Ports“ Protokoll und IP-Version getrennt wählen. Ein optionaler Endport legt die Breite fest. Erst die konkrete Zuordnung und freie Plätze anzeigen, dann beim Speichern neue Freigaben mit dem Gastnamen bestätigen.
+3. IPv6 nur mit aktivierter Gastoption, IPv6-NAT und dem passenden Android-Filter anbieten. Bei der Übernahme und beim Start die Weiterleitungen gegen die anderen Gäste und die Android-Sockets prüfen. Die IPv6-Weiterleitung erreicht den Gast über eingehenden Verkehr an eine routbare Telefonadresse. IPv4 unterstützt zusätzlich 127.0.0.1.
+4. Beide Konfigurationswege, Obergrenzen, Konflikte, Wechsel des Netzwerkmodus, den Rückweg zur Kopie und das Entfernen der Regeln testen. Auf dem Gerät nur entbehrliche Gäste mit eigener Projektfreigabe verwenden. Externe Erreichbarkeit getrennt von lokal nachgewiesenen Regeln ausweisen.
+
 ### Weitere Optionen der Droidspaces-App
 
 Abgleich mit [Container settings](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Documentation/Features.md), den Bildern für [Netzwerk](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Documentation/resources/gallery/18-wizard-network.png) und [Ressourcen](https://github.com/kriz84/Droidspaces-OSS/blob/e7ccc295ac921849a316d877aafc070b511988ff/Documentation/resources/gallery/19-wizard-limits.png) sowie `droidspaces --json check` auf dem Testgerät. Die Tabelle erfasst Unterschiede. Ob eine Option sinnvoll ist, hängt von Kernel, Gasttyp und benötigten Zugriffsrechten ab.
