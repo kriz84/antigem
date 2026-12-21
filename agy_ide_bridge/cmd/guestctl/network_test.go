@@ -28,7 +28,7 @@ func TestForwardParser(t *testing.T) {
 		t.Fatal(rules, err)
 	}
 	for _, value := range []string{"22:22,23:22", "8080:80/tcp,8080:81/tcp", "22,22", "22,", "22:22/tcp\n", "0", "65536", "1:0", "1:65536", "1:-1",
-		"80:80/tcp6", "1:2/udp6", "1:2/sctp", "1-4:5-8/tcp", "22:22/tcp;id", "+22", "02", "80:80/udp\nfoo=1"} {
+		"80:80/tcp66", "1:2/udp4", "1:2/sctp", "1-4:5-8/tcp", "22:22/tcp;id", "+22", "02", "80:80/udp\nfoo=1"} {
 		if _, err := parseForwards(value); err == nil {
 			t.Fatal(value)
 		}
@@ -39,6 +39,87 @@ func TestForwardParser(t *testing.T) {
 	}
 	if !validForwards(many) || validForwards(append(many, valid[0])) {
 		t.Fatal("32 rule limit")
+	}
+}
+
+func TestIPv6Ports(t *testing.T) {
+	const ports = "8080:80/tcp,8080:80/tcp6,8081:81/tcp6,8080:80/udp6"
+	rules, err := parseForwards(ports)
+	if err != nil || len(rules) != 4 || rules[3].Protocol != "udp6" {
+		t.Fatal(rules, err)
+	}
+	for _, conflict := range []string{"8081:85/tcp6", "8082:81/tcp6", "8080:80/udp6"} {
+		if _, err := parseForwards(ports + "," + conflict); err == nil {
+			t.Fatal(conflict)
+		}
+	}
+	g, marker := sample()
+	if err := g.parse(marker); err != nil {
+		t.Fatal(err)
+	}
+	g.state.CanNetwork = true
+	g.Settings = g.state.Settings
+	g.Settings.Shares = nil
+	g.Settings.Forwards = rules
+	g.state.HasIPv6 = true
+	if _, err := g.render(); err != ipv6PortsUnavailable {
+		t.Fatal("filter missing", err)
+	}
+	g.state.HasIPv6Ports = true
+	if _, err := g.render(); err != invalid {
+		t.Fatal("missing confirmation", err)
+	}
+	g.Confirm = g.Name
+	content, err := g.render()
+	if err != nil || !strings.Contains(content, "port_forwards="+ports+"\n") {
+		t.Fatal(content, err)
+	}
+	g, _ = sample()
+	g.raw = content
+	if err := g.parse(marker); err != nil || !slices.Equal(g.state.Settings.Forwards, rules) {
+		t.Fatal("round trip", err)
+	}
+	g.state.CanNetwork = true
+	g.state.HasIPv6 = true
+	g.state.HasIPv6Ports = true
+	g.Settings = g.state.Settings
+	g.Settings.DisableIPv6 = true
+	if _, err := g.render(); err != ipv6PortsUnavailable {
+		t.Fatal("disabled with saved IPv6 forwards", err)
+	}
+	g.state.HasIPv6Ports = false
+	g.Settings.Forwards = rules[:1]
+	g.Confirm = ""
+	if _, err := g.render(); err != nil {
+		t.Fatal("cannot remove stale forwards", err)
+	}
+	if checkIPv6Ports(false, rules, func() bool { return false }) != ipv6PortsUnavailable ||
+		checkIPv6Ports(true, rules, func() bool { return true }) != ipv6PortsUnavailable ||
+		checkIPv6Ports(false, rules, func() bool { return true }) != nil ||
+		checkIPv6Ports(true, rules[:1], nil) != nil || installExit(ipv6PortsUnavailable) != 59 {
+		t.Fatal("IPv6 preflight")
+	}
+}
+
+func TestIPv6Reservations(t *testing.T) {
+	peer := map[string]string{"net_mode": "nat", "port_forwards": "8081:82/tcp6"}
+	listener := "sl local_address rem_address st\n0: 00000000000000000000000000000000:1F91 00000000:0000 0A\n"
+	for _, tc := range []struct {
+		proto        string
+		socket, peer error
+	}{
+		{"tcp", portTaken, nil}, {"tcp6", portTaken, portTaken}, {"udp6", nil, nil},
+	} {
+		rules := []forward{{8080, 80, tc.proto}, {8081, 81, tc.proto}, {8082, 82, tc.proto}}
+		if checkPeer(peer, "", rules) != tc.peer ||
+			checkSockets(strings.NewReader(listener), "tcp6", rules) != tc.socket ||
+			checkSockets(strings.NewReader(strings.Replace(listener, " 0A", " 01", 1)), "tcp6", rules) != nil {
+			t.Fatal(tc.proto)
+		}
+	}
+	if checkSockets(strings.NewReader(listener), "tcp", []forward{{8081, 80, "tcp6"}}) != nil ||
+		checkSockets(strings.NewReader(listener), "udp6", []forward{{8081, 80, "udp6"}}) != portTaken {
+		t.Fatal("socket family and protocol")
 	}
 }
 

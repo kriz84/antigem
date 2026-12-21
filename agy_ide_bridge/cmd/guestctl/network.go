@@ -7,15 +7,17 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
 )
 
 var (
-	addressTaken   = errors.New("address")
-	portTaken      = errors.New("port")
-	networkUnknown = errors.New("network")
+	addressTaken         = errors.New("address")
+	portTaken            = errors.New("port")
+	networkUnknown       = errors.New("network")
+	ipv6PortsUnavailable = errors.New("ipv6ports")
 )
 
 type forward struct {
@@ -26,6 +28,37 @@ type forward struct {
 
 func (r forward) String() string {
 	return fmt.Sprintf("%d:%d/%s", r.Host, r.Guest, r.Protocol)
+}
+
+func (r forward) ipv6() bool { return r.Protocol == "tcp6" || r.Protocol == "udp6" }
+
+// The engine's IPv6 NAT probe doesn't check the additional matches needed
+// by pf_dnat6. Never offer a broader fallback when addrtype is unavailable.
+func ipv6PortFilters() bool {
+	if _, err := exec.LookPath("ip6tables"); err != nil {
+		return false
+	}
+	has := func(file string, names ...string) bool {
+		data, err := os.ReadFile("/proc/net/ip6_tables_" + file)
+		if err != nil {
+			return false
+		}
+		items := strings.Fields(string(data))
+		for _, name := range names {
+			if !slices.Contains(items, name) {
+				return false
+			}
+		}
+		return true
+	}
+	return has("names", "nat") && has("matches", "addrtype") && has("targets", "DNAT", "MASQUERADE")
+}
+
+func checkIPv6Ports(disabled bool, rules []forward, ready func() bool) error {
+	if slices.ContainsFunc(rules, forward.ipv6) && (disabled || !ready()) {
+		return ipv6PortsUnavailable
+	}
+	return nil
 }
 
 // Match the AntiGem build of src/net/static_ip.c, including the reserved rows.
@@ -48,7 +81,7 @@ func validForwards(rules []forward) bool {
 		return false
 	}
 	for i, r := range rules {
-		if (r.Protocol != "tcp" && r.Protocol != "udp") || r.Host < 1 || r.Host > 65535 || r.Guest < 1 || r.Guest > 65535 {
+		if (r.Protocol != "tcp" && r.Protocol != "udp" && !r.ipv6()) || r.Host < 1 || r.Host > 65535 || r.Guest < 1 || r.Guest > 65535 {
 			return false
 		}
 		for _, other := range rules[:i] {
@@ -95,6 +128,16 @@ func (g *guest) natChanged() bool {
 
 func (g *guest) validateNAT() error {
 	old, next := g.state.Settings, g.Settings
+	if old.DisableIPv6 != next.DisableIPv6 && g.customNAT {
+		return unsupported
+	}
+	if g.natChanged() || old.DisableIPv6 != next.DisableIPv6 {
+		if err := checkIPv6Ports(next.DisableIPv6, next.Forwards, func() bool {
+			return g.state.HasIPv6 && g.state.HasIPv6Ports
+		}); err != nil {
+			return err
+		}
+	}
 	if !g.natChanged() {
 		return nil
 	}
@@ -170,7 +213,7 @@ func checkSockets(reader io.Reader, protocol string, rules []forward) error {
 		if len(fields) < 4 {
 			return networkUnknown
 		}
-		if protocol == "tcp" && fields[3] != "0A" {
+		if (protocol == "tcp" || protocol == "tcp6") && fields[3] != "0A" {
 			continue
 		}
 		_, raw, ok := strings.Cut(fields[1], ":")
@@ -179,7 +222,9 @@ func checkSockets(reader io.Reader, protocol string, rules []forward) error {
 			return networkUnknown
 		}
 		for _, r := range rules {
-			if r.Protocol == protocol && r.Host == int(port) {
+			// A tcp6/udp6 socket may also accept IPv4. An IPv4-only socket
+			// cannot receive IPv6 traffic on the same numeric port.
+			if (r.Protocol == protocol || r.Protocol+"6" == protocol) && r.Host == int(port) {
 				return portTaken
 			}
 		}
@@ -222,18 +267,23 @@ func checkReservations(name, ip string, rules []forward) error {
 		}
 	}
 	for _, proto := range []string{"tcp", "udp"} {
-		if !slices.ContainsFunc(rules, func(r forward) bool { return r.Protocol == proto }) {
+		v4 := slices.ContainsFunc(rules, func(r forward) bool { return r.Protocol == proto })
+		v6 := slices.ContainsFunc(rules, func(r forward) bool { return r.Protocol == proto+"6" })
+		if !v4 && !v6 {
 			continue
 		}
 		for _, suffix := range []string{"", "6"} {
+			if suffix == "" && !v4 {
+				continue
+			}
 			file, e := os.Open("/proc/net/" + proto + suffix)
-			if suffix == "6" && os.IsNotExist(e) {
+			if suffix == "6" && !v6 && os.IsNotExist(e) {
 				continue
 			}
 			if e != nil {
 				return networkUnknown
 			}
-			e = checkSockets(file, proto, rules)
+			e = checkSockets(file, proto+suffix, rules)
 			file.Close()
 			if e != nil {
 				return e
@@ -273,6 +323,9 @@ func preflight(name string) error {
 	pins, uplinkErr := parseUplinks(fields["upstream_interfaces"])
 	if err != nil || uplinkErr != nil || !validIP(fields["static_nat_ip"]) {
 		return networkUnknown
+	}
+	if err := checkIPv6Ports(fields["disable_ipv6"] != "" && fields["disable_ipv6"] != "0", rules, ipv6PortFilters); err != nil {
+		return err
 	}
 	if err := checkRunningUplinks(pins); err != nil {
 		return err

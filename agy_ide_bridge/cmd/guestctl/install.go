@@ -13,10 +13,11 @@ import (
 
 // Read host storage once for the catalog. Only folders accepted by render are offered.
 type setupStorage struct {
-	Online     []cpuCore `json:"online"`
-	Free       int64     `json:"free"`
-	Filesystem string    `json:"filesystem"`
-	Available  []string  `json:"available"`
+	HasIPv6Ports bool      `json:"hasIpv6Ports"`
+	Online       []cpuCore `json:"online"`
+	Free         int64     `json:"free"`
+	Filesystem   string    `json:"filesystem"`
+	Available    []string  `json:"available"`
 }
 
 func availableFolders() []string {
@@ -39,7 +40,8 @@ func setupInfo() error {
 	}
 	fs := map[int64]string{0xf2f52010: "f2fs", 0xef53: "ext4", 0x9123683e: "btrfs"}[int64(disk.Type)]
 	return json.NewEncoder(os.Stdout).Encode(setupStorage{
-		Free: int64(disk.Bavail) * int64(disk.Bsize), Filesystem: fs, Available: availableFolders(), Online: onlineCores(),
+		HasIPv6Ports: ipv6PortFilters(),
+		Free:         int64(disk.Bavail) * int64(disk.Bsize), Filesystem: fs, Available: availableFolders(), Online: onlineCores(),
 	})
 }
 
@@ -149,6 +151,8 @@ func installExit(err error) int {
 		return 57
 	case errors.Is(err, networkUnknown):
 		return 56
+	case errors.Is(err, ipv6PortsUnavailable):
+		return 59
 	case errors.Is(err, unix.EEXIST):
 		return 46
 	case errors.Is(err, unix.ENOSPC):

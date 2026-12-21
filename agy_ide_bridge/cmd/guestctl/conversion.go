@@ -453,5 +453,9 @@ func (g *guest) verifyOriginal(dir string) error {
 	if err := old.state.Settings.checkSources(); err != nil {
 		return err
 	}
-	return checkReservations(g.Name, old.state.Settings.NatIP, old.state.Settings.Forwards)
+	o := old.state.Settings
+	if err := checkIPv6Ports(o.DisableIPv6, o.Forwards, ipv6PortFilters); err != nil {
+		return err
+	}
+	return checkReservations(g.Name, o.NatIP, o.Forwards)
 }

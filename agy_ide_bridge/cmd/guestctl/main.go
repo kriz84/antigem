@@ -63,6 +63,7 @@ type report struct {
 	CanConvert        bool          `json:"canConvert"`
 	CanNetwork        bool          `json:"canNetwork"`
 	HasIPv6           bool          `json:"hasIpv6"`
+	HasIPv6Ports      bool          `json:"hasIpv6Ports"`
 	TypeCopy          string        `json:"typeCopy"`
 	CopySize          int64         `json:"copySize"`
 	CopyBackup        bool          `json:"copyBackup"`
@@ -93,6 +94,8 @@ func main() {
 			os.Exit(57)
 		case uplinkConflict:
 			os.Exit(58)
+		case ipv6PortsUnavailable:
+			os.Exit(59)
 		default:
 			os.Exit(56)
 		}
@@ -109,7 +112,7 @@ func main() {
 	err := run()
 	if err != nil {
 		code := "failed"
-		for _, e := range []error{invalid, changed, busy, damaged, space, unsupported, accountConflict, addressTaken, portTaken, networkUnknown, mountError} {
+		for _, e := range []error{invalid, changed, busy, damaged, space, unsupported, accountConflict, addressTaken, portTaken, networkUnknown, mountError, ipv6PortsUnavailable} {
 			if errors.Is(err, e) {
 				code = e.Error()
 			}
@@ -372,6 +375,7 @@ func (g *guest) probe() {
 			g.state.CanNetwork = string(caps["net_ns"]) == "1" && string(caps["veth"]) == "1" &&
 				!g.customNAT
 			g.state.HasIPv6 = string(caps["ipv6_nat"]) == "1"
+			g.state.HasIPv6Ports = g.state.HasIPv6 && ipv6PortFilters()
 		}
 	}
 }
