@@ -9,6 +9,7 @@ import ai.antigem.ui.components.DestinationRow
 import ai.antigem.data.local.droidspaces.*
 import ai.antigem.ui.settings.GuestToolsDialog
 import ai.antigem.ui.components.GuestOptionsPanel
+import ai.antigem.ui.components.LocalUplinkProbe
 import ai.antigem.ui.components.GuestSetupWizard
 import ai.antigem.ui.components.GuestServicePanel
 import ai.antigem.ui.settings.PackageTargets
@@ -54,12 +55,23 @@ class UiSmokeActivity : ComponentActivity() {
             var language by remember { mutableStateOf(LanguageManager.currentId) }
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 key(language) {
-                    SmokePages(
-                        onTheme = { dark = !dark },
-                        onLanguage = {
-                            if (LanguageManager.apply(if (language == "de") "en" else "de")) language = LanguageManager.currentId
+                    val probe: suspend (android.content.Context) -> UplinkRoutes = remember {
+                        var refreshed = false
+                        {
+                            val routes = listOfNotNull(UplinkRoute("wlan0", true, true),
+                                UplinkRoute("rmnet_data8", false, true), UplinkRoute("eth0", true, false).takeIf { refreshed })
+                            refreshed = true
+                            UplinkRoutes(routes)
                         }
-                    )
+                    }
+                    CompositionLocalProvider(LocalUplinkProbe provides probe) {
+                        SmokePages(
+                            onTheme = { dark = !dark },
+                            onLanguage = {
+                                if (LanguageManager.apply(if (language == "de") "en" else "de")) language = LanguageManager.currentId
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -143,6 +155,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                                 "/mnt/My Music", owner = 1000), GuestMount("/storage/emulated/0/Documents",
                                 "/media/share", readOnly = false)) else emptyList(),
                             limits = ResourceLimits(listOf(0, 1, 3)),
+                            upstreams = if (running) listOf("wlan0", "rmnet*") else emptyList(),
                             natIp = "172.29.2.15", forwards = if (running) listOf(PortForward(8080, 80, "tcp")) else emptyList()),
                             true, GuestSettings.folders, true, 64L shl 30, 2L shl 30, 130L shl 30,
                             1L shl 30, 1797606000L, canConvert = true, canNetwork = true, hasIpv6 = true,
@@ -158,7 +171,8 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                             GuestAction.SAVE -> before.copy(settings = edit)
                             GuestAction.CONVERT -> before.copy(isolated = !before.isolated, canConvert = false,
                                 typeCopy = "previous", copySize = before.allocated + before.backup,
-                                copyBackup = true, previousForwards = before.settings.forwards, saved = 0, backup = 0)
+                                copyBackup = true, previousForwards = before.settings.forwards,
+                                previousUpstreams = before.settings.upstreams, saved = 0, backup = 0)
                             GuestAction.ROLLBACK -> before.copy(isolated = !before.isolated, typeCopy = "partial",
                                 copyBackup = false, saved = 1797606000L, backup = 1L shl 30)
                             GuestAction.DROPCOPY -> before.copy(typeCopy = "", canConvert = true,

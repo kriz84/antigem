@@ -221,7 +221,7 @@ private fun ConfigPage(target: SetupTarget, system: GuestSystem, draft: GuestSet
         NetworkFields(limits, edit, false, change)
         if (edit.network == "nat") {
             val expand = nat || !GuestSettings.validNatIp(edit.natIp)
-            ExpandRow(t.optNatTitle, edit.natIp.ifEmpty { t.optNatAuto } + " · " + edit.forwards.size, expand) {
+            ExpandRow(t.optNatTitle, edit.natSummary(), expand) {
                 nat = !nat
             }
             if (expand) NatOptions(limits, edit, false, installing = true, change = change)
@@ -335,6 +335,7 @@ private fun ReviewPage(image: RootfsImage, target: SetupTarget, draft: GuestSetu
         ReviewField(t.optNetMode, if (settings.network == "nat") "NAT · $ipv6" else "${t.optNetNone} · $ipv6")
         if (settings.network == "nat") {
             ReviewField(t.optNatIp, settings.natIp.ifEmpty { t.optNatAuto })
+            UplinkReview(settings.upstreams)
             ReviewField(t.optDns, settings.dns.ifEmpty { t.optDefault })
         }
         ResourceReview(settings)

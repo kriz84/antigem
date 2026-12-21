@@ -28,6 +28,8 @@ internal fun NatOptions(state: GuestOptions, edit: GuestSettings, running: Boole
     var editing by remember { mutableStateOf<Int?>(null) }
     val rules = edit.forwards
     if (!installing) Text(if (running) t.optOffline else t.optNext, color = MaterialTheme.colorScheme.primary)
+    UplinkOptions(edit.upstreams, running) { change(edit.copy(upstreams = it)) }
+    HorizontalDivider()
     val invalid = !GuestSettings.validNatIp(edit.natIp)
     OutlinedTextField(edit.natIp, { change(edit.copy(natIp = it.trim())) },
         modifier = Modifier.fillMaxWidth(), readOnly = running, singleLine = true,

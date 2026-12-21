@@ -283,7 +283,7 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
     MenuRow(Icons.Outlined.SwapHoriz, t.optNatTitle, when {
         !state.canNetwork -> t.optNetLocked
         settings.network != "nat" -> t.optNetNone
-        else -> "${settings.natIp.ifEmpty { t.optNatAuto }} · ${t.optPorts} (${settings.forwards.size})"
+        else -> settings.natSummary()
     }) { navigate(Section.NAT) }
     MenuRow(Icons.Outlined.Security, t.optType, when (state.typeCopy) {
         "previous" -> t.optPrevious
@@ -372,9 +372,9 @@ private fun NetworkOptions(state: GuestOptions, edit: GuestSettings, running: Bo
     Text(t.optNetMode, style = MaterialTheme.typography.titleMedium)
     for ((mode, title) in listOf("nat" to t.optNetNat, "none" to t.optNetNone)) {
         val selected = edit.network == mode
-        val selectable = enabled && (mode != "none" || edit.forwards.isEmpty())
+        val selectable = enabled && (mode != "none" || edit.forwards.isEmpty() && edit.upstreams.isEmpty())
         OutlinedCard(modifier = Modifier.fillMaxWidth(), enabled = selectable, onClick = {
-            change(edit.copy(network = mode, dns = if (mode == "none") state.settings.dns else edit.dns,
+            if (!selected) change(edit.copy(network = mode, dns = if (mode == "none") state.settings.dns else edit.dns,
                 natIp = if (mode == "none") "" else state.settings.natIp,
                 disableIpv6 = edit.disableIpv6 || mode == "nat" && !state.hasIpv6))
         }) {
@@ -387,6 +387,7 @@ private fun NetworkOptions(state: GuestOptions, edit: GuestSettings, running: Bo
     }
     if (!state.canNetwork) Text(t.optNetLocked)
     if (!running && edit.forwards.isNotEmpty()) Text(t.optNatRemoveFirst)
+    if (!running && edit.upstreams.isNotEmpty()) Text(t.uplinkClearFirst)
     Text(if (edit.network == "none") t.optNetNoneHint else t.optNetNatHint,
         style = MaterialTheme.typography.bodyMedium)
     val ipv6 = edit.network == "none" || state.hasIpv6
@@ -541,6 +542,9 @@ private fun ConfirmOptions(
                         Text("IPv6 · " + if (edit.disableIpv6) t.svcDisabled else t.svcEnabled)
                     if (edit.natIp != state.settings.natIp)
                         Text("${t.optNatIp} · ${edit.natIp.ifBlank { t.optNatAuto }}")
+                    if (edit.upstreams != state.settings.upstreams) {
+                        UplinkReview(edit.upstreams)
+                    }
                     if (edit.forwards != state.settings.forwards) {
                         Text(t.optPortDirection)
                         for (rule in state.settings.forwards - edit.forwards) Text("−  ${rule.label}")
@@ -578,6 +582,8 @@ private fun ConfirmOptions(
                         Text(t.mountWriteHint, color = MaterialTheme.colorScheme.error)
                         for (m in state.previousMounts) MountDescription(m)
                     }
+                    if (state.previousUpstreams.isNotEmpty() || state.settings.upstreams.isNotEmpty())
+                        UplinkReview(state.previousUpstreams)
                     if (state.previousForwards.isNotEmpty()) {
                         Text(t.optPortDirection)
                         for (rule in state.previousForwards) Text(rule.label)

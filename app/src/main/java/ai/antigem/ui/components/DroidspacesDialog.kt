@@ -326,6 +326,7 @@ internal fun DroidspacesDialog(
                                 Droidspaces.Problem.PORT_TAKEN -> t.optPortTaken
                                 Droidspaces.Problem.NETWORK_UNKNOWN -> t.optNetworkUnknown
                                 Droidspaces.Problem.MOUNT -> t.mountFailure
+                                Droidspaces.Problem.UPLINK_CONFLICT -> t.uplinkConflict
                                 Droidspaces.Problem.FAILED -> t.failed
                             }, color = MaterialTheme.colorScheme.error)
                         } else if (guest == null) {
