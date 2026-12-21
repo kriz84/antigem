@@ -26,6 +26,15 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 2. **Portable Sicherung.** Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
 3. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
 
+### NAT-Verbindung pro Gast
+
+**Arbeitsschritt nach den Ordnerfreigaben.** Die App aus dem Entwicklungszweig von Droidspaces liest Android-Standardrouten und ordnet die oberste Schnittstelle zuerst ein. AntiGem verwendet dafür den Assistenten und die vorhandene NAT-Seite. Maßgeblich für die Weiterleitung ist die mitgelieferte Engine unter [net/route/uplink.c](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3c/src/net/route/uplink.c).
+
+1. Im Helfer `upstream_interfaces` als geordnete Liste lesen, prüfen und schreiben. Bestehende automatische Konfigurationen und unbekannte Zusatzoptionen erhalten. Beim Ändern des Containertyps und bei der Rückkehr zur Kopie die ursprüngliche Reihenfolge beachten.
+2. Erst beim Öffnen der Auswahl oder bei manueller Aktualisierung die Standardrouten des Android-Hosts lesen. IPv4 und IPv6 unterscheiden und nur die Namen und Protokolle an die App übergeben. Weder die Netzwerkeinstellungen des Handys ändern noch einen Gast starten.
+3. Im gemeinsamen Dialog per Tipp priorisieren, verschieben, entfernen oder einen Namen mit `*` und `?` hinzufügen. Die Reihenfolge vor dem Speichern zeigen. Wenn eine Auswahl festgelegt ist, gibt es keinen automatischen Wechsel auf andere Anschlüsse. Im Offline-Modus keine Liste hinterlegen.
+4. Kotlin, Go und die echte Engine mit einem getrennten Gast prüfen. Automatik, ausgefallene Einträge, manuelle Wahl, Typwechsel und Löschen getrennt testen. Das Umschalten des persönlichen WLANs oder der Mobilfunkverbindung ist dafür nicht vorgesehen. Portbereiche, IPv6-Weiterleitungen und Gateway folgen in eigenen Schritten.
+
 ### Ressourcen eines Gasts
 
 **Auf `standalone-dev` umgesetzt.** [Bedienung](antigem-container-und-pakete.md#ressourcengrenzen) · [gemeinsame Felder](../app/src/main/java/ai/antigem/ui/components/GuestResourceFields.kt) · [Eingabeprüfung](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestResources.kt) · [Geräteprüfung und Konfiguration](../agy_ide_bridge/cmd/guestctl/resources.go).
