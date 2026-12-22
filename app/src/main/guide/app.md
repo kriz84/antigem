@@ -73,9 +73,15 @@ Check where agents run under Settings → Connections → Where agents run. The 
 To work with an existing PC session, use Settings → Connections → Connect to PC. For terminal-only access, look for Terminal connection. For keyboard layout, extra keys and shortcuts use Settings → Terminal → Keyboard & shortcuts.
 Check Git identity and account sign-in separately. A successful sign-in does not select a repository, branch or commit author. Review the diff before committing, especially when the agent and editor have both modified a file.
 
+## Switch between a chroot and a Droidspaces container
+Open Settings → Connections → Where agents run → AntiGem containers to start or manage a guest. Starting a guest leaves the current workspace selected. Use Manage workspace in the terminal sessions menu to change the environment for the IDE, Files and Run. Save open edits before switching.
+To open one shell in a different system, tap the sessions button beside the lightning bolt and choose New chroot shell or New Droidspaces shell. Open sessions takes you back to a running terminal. A command already running in one shell stays in that system.
+Two systems can share the same projects folder while keeping separate home directories, package databases and build tools. Check the target before installing packages or running a build.
+
 ## Android device tools
-Open Settings → Device tools for ADB Connect, Android Automation, Android Development, Network Interceptor and REA. Availability depends on the build and device. ADB Connect concerns shell access. Android Automation has its own permission and setup steps. Prefer the least access required for the task.
-Android Development concerns building apps. REA handles inspection of app packages. Network Interceptor concerns traffic inspection. Captures can contain private data. Avoid asking for unredacted captures, tokens or logs.
+Open Settings → Device tools for ADB Connect, Android Automation, Packages and tools, Network Interceptor and REA. Availability depends on the build and device. ADB Connect concerns shell access. Android Automation has its own permission and setup steps. Prefer the least access required for the task.
+For Android development, open Packages and tools and choose the system that will run the build. Use Build tools to select SDK platforms, NDK, CMake and JDK versions. In Build environment, compare the SDK path and Java version in the user shell and the IDE bridge. If a project opens but fails to build, check that its required versions are installed in the selected system.
+REA handles inspection of app packages. Network Interceptor concerns traffic inspection. Captures can contain private data. Avoid asking for unredacted captures, tokens or logs.
 
 ## Network Interceptor after an update
 If you see “Unknown option: serve”, update AntiGem and open Settings → Device tools → Network Interceptor. Tap Download, Start engine or Try again, whichever appears. At startup AntiGem checks the engine and replaces an outdated or damaged copy. A download may require internet access. You can keep your app data.

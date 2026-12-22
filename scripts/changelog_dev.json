@@ -1,4 +1,9 @@
 {
+  "3.0.0-beta.4": [
+    "Merge 33 commits from GitHub main through 5eddf63e, including Beta 2 to Beta 4 and the subsequent Codex dependency fix. Keep the fork's Droidspaces and OpenWrt support, terminal shortcuts, local ARM64 builds and paired X11 installer.",
+    "Bring in customizable bottom navigation, chat wallpapers, running command tracking, context variables and the built-in /antigem guide. Include upstream fixes for Teams database upgrades, Network Interceptor startup and Codex questions.",
+    "Adapt the built-in guide to our Packages and tools menu. Explain how to select a build target, manage a guest workspace and open a separate chroot or Droidspaces terminal."
+  ],
   "3.0.0-beta.1": [
     "Build and verify the ARM64 Dev APK from the phone's Ubuntu environment with scripts/build_dev_on_phone.sh. Support offline builds and rebuilding Droidspaces, BusyBox and the paired X11 packages. Activate new companion files only after all checks pass.",
     "Check Linux headers and BusyBox tools before choosing a musl compiler. Honor an explicit cross-build sysroot even when Ubuntu already supplies a compiler wrapper.",
