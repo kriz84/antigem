@@ -6,6 +6,13 @@ Stand 22.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiede
 
 **22.12.2026 · S24 Ultra · `main-dev`** · [Gastspeicher ändern](antigem-container-und-pakete.md#gastspeicher-ändern) · [Plan für Schritt 8](antigem-droidspaces-plan.md#speicherwechsel-in-schritt-8)
 
+**AntiGem-3.0.0-beta.4-Storage.apk** · ARM64-Debug · `ai.antidev` · Code 175 · App aus `374b992a` · Sprachindex `87e87da`. Der Offline-Build auf dem Handy dauerte 20 Minuten und 21 Sekunden. Dateigröße 96.374.210 Byte. Die Kopie im Android-Download-Ordner und die private Sicherung stimmen überein.
+
+SHA-256 der APK · `7af922fe5655b93d34939da18e973afe33a819211df2d679b3b0994f74130ac9`
+
+- Die Signatur stimmt mit der installierten Dev-APK überein. Beide IDE-Bridges, Droidspaces, Boot-Modul, BusyBox, Chroot-Starter, X11-Paar und Archivintegrität wurden geprüft. Der enthaltene Helfer `guestctl` ist bytegleich mit dem am Gerät getesteten Helfer. Alle 563 Droidspaces-Texte sind auf Englisch und Deutsch enthalten.
+- 113 gezielte Droidspaces-JUnit-Tests aus 20 Klassen, 46 Go-Tests mit fünf Untertests, `go vet` und 32 Python-Tests bestanden. Alle zwölf Sprachpakete bestanden die Validierung. Die separate Compose-Testansicht kompiliert. Es wurde keine APK installiert.
+
 Zwei eigene Testgäste in einer privaten Kopie der AntiGem-Engine. Ein eigener Mount-Namespace blendete das installierte Engine-Verzeichnis für alle Testbefehle aus. Das Test-Ubuntu bekam einen entbehrlichen Projektordner. Die Geräteprüfungen liefen direkt mit dem ARM64-Helfer bei gestoppten Gästen.
 
 | Prüfung | Ergebnis |
