@@ -31,19 +31,13 @@ func shiftCopy(name string) error {
 	if !privateDir(slot) || !privateDir(dir) || !lockedPath(lock, dir) || !privateDir(dir+"/rootfs") {
 		return invalid
 	}
-	// Refuse to alter propagation in the caller's namespace.
-	own, e := os.Stat("/proc/self/ns/mnt")
-	parent, err := os.Stat("/proc/" + strconv.Itoa(os.Getppid()) + "/ns/mnt")
-	if e != nil || err != nil || os.SameFile(own, parent) {
-		return invalid
-	}
-	if err = unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
+	if err := privateMounts(); err != nil {
 		return err
 	}
-	if err = offline(slot); err != nil {
+	if err := offline(slot); err != nil {
 		return err
 	}
-	if _, err = regular(dir + "/rootfs.img"); err != nil {
+	if _, err := regular(dir + "/rootfs.img"); err != nil {
 		return err
 	}
 	marker, err := read(dir + "/.antigem-projects")
@@ -268,4 +262,17 @@ func moveFiles(root string, oldUID, newUID int) error {
 		}
 		return os.Lchown(path, uid, gid)
 	})
+}
+
+func privateMounts() error {
+	// Refuse to alter propagation in the caller's namespace.
+	own, e := os.Stat("/proc/self/ns/mnt")
+	parent, err := os.Stat("/proc/" + strconv.Itoa(os.Getppid()) + "/ns/mnt")
+	if e != nil || err != nil || os.SameFile(own, parent) {
+		return invalid
+	}
+	if err = unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
+		return err
+	}
+	return nil
 }

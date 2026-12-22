@@ -120,7 +120,16 @@ func main() {
 		}
 		return
 	}
-	err := run()
+	if len(os.Args) == 3 && (os.Args[1] == "export" || os.Args[1] == "import") {
+		os.Exit(portableCommand(os.Args[1], os.Args[2]))
+	}
+	if len(os.Args) == 4 && os.Args[1] == "archive-worker" {
+		os.Exit(portableWorker(os.Args[2], os.Args[3]))
+	}
+	if len(os.Args) != 2 {
+		os.Exit(45)
+	}
+	err := run(os.Args[1], false)
 	if err != nil {
 		code := "failed"
 		for _, e := range []error{invalid, changed, busy, damaged, space, unsupported, accountConflict, addressTaken, portTaken, networkUnknown, mountError, ipv6PortsUnavailable, gatewayInvalid, gatewayPinned} {
@@ -228,9 +237,9 @@ type guest struct {
 	state                       report
 }
 
-func run() error {
+func run(raw string, export bool) error {
 	var r request
-	if os.Geteuid() != 0 || len(os.Args) != 2 || len(os.Args[1]) > 16384 || json.Unmarshal([]byte(os.Args[1]), &r) != nil ||
+	if os.Geteuid() != 0 || len(raw) > 16384 || json.Unmarshal([]byte(raw), &r) != nil || export != (r.Action == "export") ||
 		!nameRE.MatchString(r.Name) || !profileRE.MatchString(r.Profile) {
 		return invalid
 	}
@@ -289,6 +298,9 @@ func run() error {
 	}
 	if _, err = os.Stat("/system/bin/flock"); err != nil {
 		return unsupported
+	}
+	if export {
+		return g.exportArchive()
 	}
 	if r.Action == "save" && g.natChanged() || r.Action == "rollback" {
 		parent, e := os.Open(base + "/Containers")
