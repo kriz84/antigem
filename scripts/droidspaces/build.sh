@@ -23,9 +23,19 @@ checkout() {
     [[ $(git -C "$dest" rev-parse HEAD) == "$commit" ]]
 }
 
-# On Debian the musl specs and kernel headers can be used without installing
-# wrappers in /usr/local. Keep glibc's headers out of the musl include path.
-if ! command -v aarch64-linux-musl-gcc >/dev/null; then
+# Ubuntu's musl-dev ships a compiler wrapper without the Linux UAPI headers
+# on its search path or the matching BusyBox tools. Probe the actual toolchain.
+musl_ready() {
+    command -v aarch64-linux-musl-gcc >/dev/null &&
+        command -v aarch64-linux-musl-gcc-ar >/dev/null &&
+        command -v aarch64-linux-musl-strip >/dev/null &&
+        printf '#include <linux/if_link.h>\n' |
+            aarch64-linux-musl-gcc -E -x c -o /dev/null - 2>/dev/null
+}
+
+# Keep glibc's headers out of the musl include path. An explicit cross-build
+# sysroot takes precedence over any compiler installed on the runner.
+if [[ -n ${MUSL_SYSROOT:-} ]] || ! musl_ready; then
     root=${MUSL_SYSROOT:-}
     specs=$root/usr/lib/aarch64-linux-musl/musl-gcc.specs
     [[ -s $specs ]] || { echo "Need aarch64-linux-musl-gcc or musl-dev:arm64" >&2; exit 1; }
@@ -41,10 +51,11 @@ if ! command -v aarch64-linux-musl-gcc >/dev/null; then
     printf '#!/bin/sh\nexec aarch64-linux-gnu-gcc -specs "%s" -idirafter "%s" "$@"\n' \
         "$specs" "$scratch/headers" > "$scratch/bin/aarch64-linux-musl-gcc"
     chmod +x "$scratch/bin/aarch64-linux-musl-gcc"
-    for tool in gcc-ar strip; do
+    for tool in gcc-ar strip ld nm objcopy objdump; do
         ln -s "$(command -v "aarch64-linux-gnu-$tool")" "$scratch/bin/aarch64-linux-musl-$tool"
     done
     export PATH="$scratch/bin:$PATH"
+    musl_ready || { echo "Check musl-dev:arm64 and linux-libc-dev:arm64 under ${root:-/}" >&2; exit 1; }
 fi
 
 checkout "$scratch/src" "$source_tree" https://github.com/kriz84/Droidspaces-OSS.git "$revision"

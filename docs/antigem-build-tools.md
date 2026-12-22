@@ -32,7 +32,7 @@ for tool in java javac sdkmanager adb fastboot aapt2 zipalign apksigner ndk-buil
 done
 ```
 
-Im geprüften Ubuntu 26.04 auf ARM64 setzen `/etc/profile.d/antigem-android.sh` und der Starter `adev` die Java- und SDK-Pfade. `ANDROID_HOME` und `ANDROID_SDK_ROOT` zeigen auf `/opt/antigem/android-sdk`, `JAVA_HOME` auf `/usr/lib/jvm/java-21-openjdk-arm64`. Der Suchpfad enthält unter anderem `cmdline-tools/latest/bin` und `platform-tools`. `sdkmanager` und `adb` sind erreichbar. `ndk-build`, `zipalign` und `apksigner` liegen in Versionsordnern außerhalb des Suchpfads. Bei einem Projekt mit `./gradlew` ist ein fehlendes globales `gradle` allein kein Fehler.
+Im eingerichteten Ubuntu 26.04 auf ARM64 setzen `/etc/profile.d/antigem-android.sh` und der Starter `adev` die Java- und SDK-Pfade. `ANDROID_HOME` und `ANDROID_SDK_ROOT` zeigen auf `/opt/antigem/android-sdk`, `JAVA_HOME` auf `/usr/lib/jvm/java-21-openjdk-arm64`. Über `/opt/antigem/tools/adev-bin` sind auch `aapt2`, `aidl`, `zipalign`, `apksigner` und Go erreichbar. `ndk-build` bleibt im jeweiligen NDK-Verzeichnis. Für Projekte mit `./gradlew` reicht der Gradle-Wrapper.
 
 ### Paketversionen im Terminal anzeigen
 
@@ -47,13 +47,15 @@ Die Abschnitte „Installed packages“ und „Available Packages“ getrennt le
 
 ### Beispiel mit diesem AntiGem-Checkout
 
+Für einen vollständigen Build auf dem eingerichteten Handy siehe [AntiGem Dev im Ubuntu-Chroot bauen](antigem-ubuntu-arm64-build-tools.md#antigem-dev-im-ubuntu-chroot-bauen).
+
 | Werkzeug | Vorgabe im Projekt | Befund im aktiven Ubuntu |
 | --- | --- | --- |
-| SDK-Plattform | [App](../app/build.gradle.kts) und die fünf neuen Android-Module benötigen 37.2. [Termux AM](../termux-am-build/build.gradle.kts) verwendet 36. | Für die V3-Prüfung wurde `platforms;android-37.2` im separaten Build-SDK ergänzt. Eine installierte 37.1 allein reicht für V3 nicht aus. |
-| SDK Build-Tools | Keine explizite `buildToolsVersion` in `:app`. Das [Android Gradle Plugin (AGP) 9.5.1](../gradle/libs.versions.toml#L2) hat [36.0.0 als Standard](https://developer.android.com/build/releases/agp-9-5-0-release-notes). | 36.0.0 installiert. `aapt2` wird über `android.aapt2FromMavenOverride` auf `/usr/bin/aapt2` umgeleitet. `zipalign` im Paket ist eine x86-64-Datei. |
-| NDK | [`:app`](../app/build.gradle.kts#L94) und [`:termux-terminal-emulator`](../termux-terminal-emulator-build/build.gradle.kts#L14) beziehen 27.1.12297006 aus [`libs.versions.toml`](../gradle/libs.versions.toml#L3). | `ndk;27.1.12297006` im Katalog verfügbar. Installiert ist 28.2.13676358. Das globale Gradle-Skript überschreibt standardmäßig die Projektvorgabe mit dieser Version. |
-| CMake | [Das Terminalmodul](../termux-terminal-emulator-build/build.gradle.kts#L38) verwendet `ndkBuild`. Daraus folgt kein CMake-Bedarf. | `cmake/3.22.1/bin/cmake` verweist auf `/usr/bin/cmake`. Das Programm meldet **4.2.3**. |
-| Java und Gradle | [JVM-Toolchain 21](../app/build.gradle.kts#L281), [Java-Quell- und Zielversion 17](../app/build.gradle.kts#L231), [Gradle Wrapper 9.6.1](../gradle/wrapper/gradle-wrapper.properties) | JDK 21 ist installiert. Die Test-Builds verwenden ein separates Gradle- und SDK-Verzeichnis. |
+| SDK-Plattform | [App](../app/build.gradle.kts) und die fünf neuen Android-Module benötigen 37.2. [Termux AM](../termux-am-build/build.gradle.kts) verwendet 36. | Im selben SDK liegen 34 für X11, 36, 37.0, 37.1 und 37.2. |
+| SDK Build-Tools | Keine explizite `buildToolsVersion` in `:app`. Das [Android Gradle Plugin (AGP) 9.5.1](../gradle/libs.versions.toml#L2) verwendet 36.0.0. | In 36.0.0 zeigen `aapt2`, `aidl` und `zipalign` auf ARM64-Werkzeuge. `android.aapt2FromMavenOverride` in `~/.gradle/gradle.properties` wählt dasselbe `aapt2`. |
+| NDK | [`:app`](../app/build.gradle.kts#L94) und [`:termux-terminal-emulator`](../termux-terminal-emulator-build/build.gradle.kts#L14) beziehen 27.1.12297006 aus [`libs.versions.toml`](../gradle/libs.versions.toml#L3). | 27.1.12297006, 28.2.13676358 und 29.0.14206865 für X11 sind parallel installiert. Die alte globale Umleitung auf 28.2 wurde entfernt. |
+| CMake | [Das Terminalmodul](../termux-terminal-emulator-build/build.gradle.kts#L38) verwendet `ndkBuild`. | Im SDK laufen 3.22.1 und 3.31.6. `cmake --version` im Ubuntu-Terminal meldet weiterhin die Systemversion 4.2.3. |
+| Java und Gradle | [JVM-Toolchain 21](../app/build.gradle.kts), [Java-Quell- und Zielversion 17](../app/build.gradle.kts), [Gradle Wrapper 9.6.1](../gradle/wrapper/gradle-wrapper.properties) | JDK 21 ist installiert. Gradle nutzt `~/.gradle` für den Wrapper und die Abhängigkeiten. |
 
 Die Abfrage mit den Command-Line Tools 21.0 lief in einem temporären SDK- und Benutzerverzeichnis, zuerst leer, dann mit Kopien der fünf lokalen Paketbeschreibungen. Alle fünf installierten IDs standen auch im Online-Katalog. Deshalb die Listen über die vollständige Paket-ID zusammenführen und die Paketrevision separat vergleichen. Beim zweiten Test legte das Werkzeug die Cachedatei `.knownPackages` im temporären SDK an. Diese reine Listenabfrage installierte keine Werkzeuge. Für die späteren Build-Tests wurden die fehlenden Versionen in einem separaten Test-SDK ergänzt.
 

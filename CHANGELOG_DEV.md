@@ -7,6 +7,9 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 
 ## 3.0.0-beta.1
 
+- Build and verify the ARM64 Dev APK from the phone's Ubuntu environment with scripts/build_dev_on_phone.sh. Support offline builds and rebuilding Droidspaces, BusyBox and the paired X11 packages. Activate new companion files only after all checks pass.
+- Check Linux headers and BusyBox tools before choosing a musl compiler. Honor an explicit cross-build sysroot even when Ubuntu already supplies a compiler wrapper.
+- Document the permanent SDK, build caches and signing key location. Allow the four-library NDK and CMake test to run offline. Verify five Android platforms, three NDKs and the X11 and Droidspaces builds after moving the tools out of temporary storage.
 - Record the signed Gateway APK, device tests with two temporary guests, 784 passing Android tests and the English and German UI checks. Document the external IPv6 limitation and the remaining multi-client tests.
 - Label the OpenWrt WAN consistently in the wizard and settings, hide the unused port counter and include the default 4 GiB router image in the storage presets.
 - Create an isolated OpenWrt 24.10.7 router from the Droidspaces catalog. Check the pinned ARM64 image before installation. Keep Android storage, project shares, SSH and web administration off by default. Provide a local ash console, resource settings and image backups.

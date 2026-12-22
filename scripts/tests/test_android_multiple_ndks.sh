@@ -78,7 +78,9 @@ add_library cm27 27.1.12297006 18 3.22.1
 add_library cm28 28.2.13676358 19 3.31.6
 add_library mk27 27.1.12297006 18 3.22.1
 add_library mk28 28.2.13676358 19 3.31.6
-./gradlew --no-daemon --max-workers=1 --console=plain -p "$work" \
+options=()
+if [[ ${GRADLE_OFFLINE:-0} == 1 ]]; then options+=(--offline); fi
+./gradlew "${options[@]}" --no-daemon --max-workers=1 --console=plain -p "$work" \
     -Pandroid.builder.sdkDownload=false -Dorg.gradle.java.installations.auto-download=false \
     :cm27:externalNativeBuildDebug :cm28:externalNativeBuildDebug \
     :mk27:externalNativeBuildDebug :mk28:externalNativeBuildDebug --continue

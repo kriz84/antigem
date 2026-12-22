@@ -138,7 +138,7 @@ Boot-Prioritäten erst mit einer ausdrücklichen Autostart-Option je Gast ergän
 
 Die Skripte für [Build](../scripts/droidspaces/build.sh) und [Anpassungen](../scripts/droidspaces/antigem.patch) verwenden temporäre Git-Arbeitskopien. Droidspaces stammt vom festgelegten `dev`-Commit, BusyBox vom zugehörigen Gitlink. Ein vorhandener Klon unter `../Droidspaces-OSS` oder die über `DROIDSPACES_SOURCE` und `BUSYBOX_SOURCE` angegebenen Repositories dienen als Quellen. Fehlende Commits lädt das Skript über HTTPS. Die bestehenden Arbeitskopien bleiben unverändert.
 
-Vorausgesetzt sind Git, GNU Make, GCC, binutils, flex, bison, bzip2 und ein statischer ARM64-musl-Compiler. Auf Debian kann das Skript mit `aarch64-linux-gnu-gcc`, `musl-dev:arm64` und den passenden Linux-Headern eine temporäre Compiler-Hülle herstellen. Für eine lokal entpackte Toolchain unterstützt es `MUSL_SYSROOT`. Das Zielverzeichnis muss neu sein.
+Vorausgesetzt sind Git, GNU Make, GCC, binutils, flex, bison, m4, bzip2 und ein statischer ARM64-musl-Compiler. Der Ubuntu-Compiler aus `musl-dev` findet die Linux-Header teilweise erst mit einem eigenen Suchpfad. Das Skript prüft deshalb den Zugriff auf `linux/if_link.h` sowie `gcc-ar` und `strip`. Bei Bedarf richtet es für diesen Build eine temporäre Compiler-Hülle mit `aarch64-linux-gnu-gcc`, `musl-dev:arm64` und `linux-libc-dev:arm64` ein. Ein ausdrücklich gesetztes `MUSL_SYSROOT` hat Vorrang. Das Zielverzeichnis muss neu sein. Für die komplette [Dev-APK auf dem Handy](antigem-ubuntu-arm64-build-tools.md#droidspaces-und-x11-neu-bauen) gibt es einen gemeinsamen Aufruf für Droidspaces und X11.
 
 ```bash
 work=$(mktemp -d)

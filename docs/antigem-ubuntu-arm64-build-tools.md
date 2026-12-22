@@ -2,9 +2,60 @@
 
 [Zur Werkzeugauswahl in AntiGem](antigem-build-tools.md) · [Zur Integrationsübersicht](antigem-integration.md)
 
-**Kurz gesagt** – das GitHub-Projekt [kaspersigi/android-sdk-linux-aarch64](https://github.com/kaspersigi/android-sdk-linux-aarch64) enthält unter anderem den Quellcode für Android-Bauwerkzeuge, die direkt im Ubuntu auf deinem ARM64-Handy laufen. Wir brauchen daraus für diesen Test genau zwei Programme. Dein bestehendes Android SDK, deine Projekte und die SDK- und NDK-Versionen können bleiben.
+## AntiGem Dev im Ubuntu-Chroot bauen
 
-**Muss ich das forken?** Für das Nachbauen reicht der öffentliche Quellstand. Ein eigener Fork wäre sinnvoll, wenn du die Werkzeuge dauerhaft selbst pflegen oder bereitstellen möchtest. Das Projekt ist unabhängig von Google und AntiGem. Das Plugin lädt es bisher nicht herunter. Wir haben die beiden Programme in einem getrennten Testordner gebaut.
+Auf dem eingerichteten S24 Ultra im **lokalen Ubuntu 26.04** das Projekt öffnen. Im Run-Menü **AntiGem Dev APK (ARM64, offline)** wählen oder im Projektordner diesen Befehl ausführen.
+
+```bash
+./scripts/build_dev_on_phone.sh --offline
+```
+
+Die fertige APK liegt unter `app/build/outputs/apk/debug/antiGem-debug.apk`. Das [Skript](../scripts/build_dev_on_phone.sh) startet Gradle mit einem Worker, baut die ARM64-Debug-App und prüft die enthaltene Droidspaces-Engine sowie das X11-Paar. Es installiert nichts auf Android. Das Run-Menü wird lokal in `.antigem/run.json` gepflegt.
+
+Für den Offline-Build müssen der Gradle-Wrapper, die Bibliotheken und die Go-Module bereits vorhanden sein. Nach einer Änderung der Abhängigkeiten kann ein Aufruf ohne `--offline` fehlende Bibliotheken nachladen. Benötigte SDK- und NDK-Versionen wählst du in [Packages and tools](antigem-build-tools.md) aus.
+
+| Wo | Was dort liegt |
+| --- | --- |
+| `/opt/antigem/android-sdk` | Plattformen 34, 36, 37.0, 37.1 und 37.2, Build-Tools 36.0.0, NDK 27.1, 28.2 und 29.0, CMake 3.22.1 und 3.31.6 |
+| `/opt/antigem/tools` | ARM64-Werkzeuge, Go und die passenden LLVM-Versionen. `adev-bin` stellt die Befehle im Suchpfad bereit. LLVM 19 kommt aus Ubuntu. |
+| `~/.gradle`, `~/go/pkg/mod` und `~/.cache/go-build` | Gradle-Einstellungen, Gradle-Wrapper, Bibliotheken, Go-Module und wiederverwendbare Build-Ergebnisse |
+| `~/.local/share/antigem-build` | Geprüfte Dateien für `droidspaces/` und `x11/` sowie der lokale BusyBox-Quellstand |
+| `~/.android/debug.keystore` | Der bisherige lokale Debug-Schlüssel für die zusammengehörigen Apps `ai.antidev` und `ai.antidev.x11`. Privat sichern und aus Git heraushalten. |
+
+Der geteilte Ordner `~/projects` enthält den Quellcode. Ein Droidspaces-Gast hat sein eigenes `/opt` und Home-Verzeichnis. Für den hier beschriebenen Build muss der Run-Befehl im eingerichteten Chroot laufen. Ein Wechsel des IDE-Workspace kann das Ziel ändern.
+
+**Weitere Eingaben**
+
+Das Skript verwendet `../antigem_plugins/android-dev/skills/android-dev/scripts` und `../antigem_languages/languages/de/de.json`. Andere Pfade lassen sich über `ANTIGEM_ANDROID_SCRIPTS`, `ANTIGEM_GERMAN_PACK` und `ANTIGEM_BUILD_ASSETS` angeben. Der letzte Wert bezeichnet den Ordner mit dem Link `current`.
+
+### Droidspaces und X11 neu bauen
+
+Beim ersten Einrichten oder nach Änderungen an den Begleitprojekten diesen Aufruf verwenden.
+
+```bash
+./scripts/build_dev_on_phone.sh --offline --rebuild-extras
+```
+
+Hierfür müssen der eigene X11-Fork mit seinen Submodulen in `../termux-x11`, der [festgelegte Droidspaces-Stand](antigem-droidspaces.md#engine-reproduzieren) in `../Droidspaces-OSS` und der passende BusyBox-Commit vorliegen. BusyBox findet das Skript über `BUSYBOX_SOURCE`, über `~/.local/share/antigem-build/busybox.git` oder im Droidspaces-Submodul. Das Ubuntu stellt neben dem Android-SDK und Go auch `bison`, `flex`, `m4`, `musl-dev`, Linux-Header und die GNU-Werkzeuge bereit.
+
+Der Aufruf baut Engine, BusyBox, X11-APK, Terminalpaket und die AntiGem-APK der Reihe nach. Erst nach den Prüfungen wechselt `current` auf den neuen Ordner `inputs.*`. Bei einem Fehler bleibt die vorherige Auswahl aktiv. Die ältere Kopie kann als Sicherung erhalten bleiben. Das APK-Ausgabeverzeichnis im Projekt wird von Gradle bei jedem Build wiederverwendet.
+
+### Schnelltest im Terminal
+
+```bash
+adev aapt2 version
+adev go version
+adev java -version
+GRADLE_OFFLINE=1 adev bash scripts/tests/test_android_multiple_ndks.sh
+```
+
+Der letzte Befehl baut vier kleine ARM64-Bibliotheken mit CMake und `ndk-build`. Wenn ein altes Projekt nach dem SDK-Umzug noch ein `ndk-build` unter `/tmp` aufruft, zuerst die angezeigte Modulkonfiguration prüfen. Beim Terminalmodul steckten alte absolute Pfade in `termux-terminal-emulator-build/build/.cxx/Debug` und `build/intermediates/cxx/Debug` desselben Moduls. Im Stillstand diese generierten Verzeichnisse verschieben und neu bauen. Der Gradle-Cache und die Schlüssel bleiben erhalten.
+
+## Woher aapt2 und zipalign kommen
+
+Das GitHub-Projekt [kaspersigi/android-sdk-linux-aarch64](https://github.com/kaspersigi/android-sdk-linux-aarch64) enthält den Quellcode für Android-Werkzeuge auf Linux-ARM64. Daraus stammen das lokal gebaute `aapt2` und `zipalign`. Die Anleitung unten beschreibt den separaten Werkzeugbau. Für den normalen AntiGem-Build sind beide Programme eingerichtet.
+
+**Muss ich das forken?** Für das Nachbauen reicht der öffentliche Quellstand. Ein eigener Fork wäre sinnvoll, wenn du die Werkzeuge dauerhaft selbst pflegen oder bereitstellen möchtest. Das Projekt ist unabhängig von Google und AntiGem. Das Plugin lädt es bisher nicht herunter.
 
 ## Wie die Teile zusammenarbeiten
 
@@ -13,7 +64,7 @@ Wenn du in AntiGem auf Play drückst, startet die App einen Befehl für dein Pro
 | Teil | Wofür du ihn brauchst | Beispiel auf deinem Gerät |
 | --- | --- | --- |
 | Ubuntu als Build-System | Hier laufen Java, Gradle und die Werkzeuge. Die Programme müssen zur CPU und zu Linux passen. | Ubuntu 26.04, `uname -m` meldet `aarch64`. Das ist ARM64. |
-| SDK-Plattform | Die Android-APIs und Systemressourcen, gegen die ein Modul gebaut wird. | Das App-Modul braucht `platforms;android-37.1`. |
+| SDK-Plattform | Die Android-APIs und Systemressourcen, gegen die ein Modul gebaut wird. | Das V3-App-Modul braucht `platforms;android-37.2`. |
 | [aapt2](https://developer.android.com/tools/aapt2) | Übersetzt Texte, Layouts, Bilder und weitere Ressourcen. Verknüpft sie mit Manifest und Android-Systemressourcen. | Ein altes `aapt2` scheitert beim Lesen von `android.jar`. Der Schritt heißt oft `processDebugResources`. |
 | [zipalign](https://developer.android.com/tools/zipalign) | Prüft oder ändert die Position von Dateien innerhalb des APK-Archivs. | Wir nutzen nur die Prüfung `-c` am fertigen Debug-APK. |
 | NDK | Übersetzt etwa C und C++ in native Bibliotheken für das Gerät, auf dem die App später läuft. | AntiGem fordert `27.1.12297006` an. Ein Wechsel zu 28.2 behebt keinen Fehler in `aapt2`. |
@@ -22,7 +73,7 @@ Wenn du in AntiGem auf Play drückst, startet die App einen Befehl für dein Pro
 
 ## Was konkret schiefging
 
-Im aktiven Ubuntu zeigt `ANDROID_HOME` auf `/opt/antigem/android-sdk`. Unter `build-tools/36.0.0` verweist `aapt2` auf das ausführbare Ubuntu-Programm `/usr/bin/aapt2`. Das dortige `zipalign` ist hingegen ein x86-64-Programm. Zusätzlich wählt Gradle sein `aapt2` über eigene Einstellungen aus. Ein Eintrag in `PATH` oder die bloße Installation der Build-Tools garantiert daher noch keine passende Auswahl. Der [Hinweis zur Gradle-Konfiguration im Quellprojekt](https://github.com/kaspersigi/android-sdk-linux-aarch64#readme) beschreibt die Einstellung `android.aapt2FromMavenOverride`.
+Vor dem Umzug verwies `build-tools/36.0.0/aapt2` auf das alte Ubuntu-Programm `/usr/bin/aapt2`. Das dortige `zipalign` war ein x86-64-Programm. Zusätzlich wählt Gradle sein `aapt2` über eigene Einstellungen aus. Ein Eintrag in `PATH` oder die bloße Installation der Build-Tools garantiert daher noch keine passende Auswahl. Der [Hinweis zur Gradle-Konfiguration im Quellprojekt](https://github.com/kaspersigi/android-sdk-linux-aarch64#readme) beschreibt die Einstellung `android.aapt2FromMavenOverride`.
 
 Im Test waren drei Plattformen bereits vollständig installiert. Dasselbe kleine Ressourcenprojekt lieferte mit jedem Werkzeug folgendes Ergebnis.
 
@@ -94,7 +145,7 @@ cat /proc/pressure/memory /proc/pressure/io
 
 Zwei Messpunkte im Abstand einer Minute zeigen die Entwicklung. [Die Linux-Prozesszähler](https://www.kernel.org/doc/html/latest/filesystems/proc.html) erfassen veranlasste und gegebenenfalls zurückgenommene Schreibzugriffe. [Pressure Stall Information](https://docs.kernel.org/accounting/psi.html) zeigt Wartezeiten durch Speicher- oder E/A-Engpässe. Das Gerät nutzte beim Test [zRAM](https://docs.kernel.org/admin-guide/blockdev/zram.html). Ungefähr 4 GiB ausgelagerte Daten belegten komprimiert rund 1,53 GiB RAM einschließlich Verwaltungsdaten. Aus einem fast vollen zRAM allein lässt sich kein akuter Engpass ableiten.
 
-Der separate Testordner unter `/tmp` belegte rund 14 GiB auf dem Dateisystem. Davon entfielen rund 4,1 GiB auf Gradle, 4,3 GiB auf zwei SDKs und 2 GiB auf Go-Module und Go-Cache. Der Ordner enthält auch die temporäre Signierumgebung. Löschen spart **Platz**. Es würde beim nächsten lokalen Build viele erneute Downloads und Schreibvorgänge verursachen und kann den bisherigen Debug-Signierer entfernen.
+Der separate Testordner unter `/tmp` belegte bei der damaligen Messung rund 14 GiB auf dem Dateisystem. Heute verwenden die Builds die oben aufgeführten dauerhaften Pfade. Temporäre Arbeitsdateien entstehen beim Bauen weiterhin. Vor einer Bereinigung immer prüfen, ob der Schlüssel und die Begleitdateien im eigenen Benutzerkonto vorhanden sind.
 
 ## Optional selbst nachbauen
 
@@ -165,7 +216,7 @@ Dieser kleine Test kompiliert einen Text und verknüpft das Manifest mit jeder *
     echo '<resources><string name="name">Local smoke</string></resources>' > res/values/strings.xml
     echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.antigem.verify"><application android:label="@string/name"/></manifest>' > AndroidManifest.xml
     "$aapt" compile --dir res -o compiled.zip
-    for api in 36 37.0 37.1; do
+    for api in 34 36 37.0 37.1 37.2; do
         jar="$sdk/platforms/android-$api/android.jar"
         if [ ! -f "$jar" ]; then echo "Android $api fehlt"; continue; fi
         "$aapt" link -I "$jar" --manifest AndroidManifest.xml -o "test-$api.apk" compiled.zip
@@ -191,7 +242,7 @@ Dieser Aufruf baut die **einzelne Dev-App** ohne gemeinsame X11-UID. Für XFCE o
     :app:assembleDebug
 ```
 
-Dieser Aufruf prüft die geänderten Bereiche und baut die Debug-APK. Für die optionalen Tests an den echten Projektdateien vorher die [Testvariablen setzen](antigem-teststand.md#auf-einem-linux-laptop-nachbauen). Die Option `androidDevScriptsDir` bindet die Skripte des benachbarten Plugin-Forks in die Debug-App ein. Den Ordner für Beta 5 auf `toolchain-dev` prüfen. Wenn du die APK ohne lokale Plugin-Skripte bauen möchtest, diese Zeile weglassen. Für die vollständige Testsuite die vier Zeilen mit `--tests` weglassen und die Aufgabe `:app:assembleDebug` bei Bedarf separat ausführen. [Teststand und bekannte Einschränkungen](antigem-teststand.md).
+Dieser Aufruf prüft die geänderten Bereiche und baut die Debug-APK. Für die optionalen Tests an den echten Projektdateien vorher die [Testvariablen setzen](antigem-teststand.md#auf-einem-linux-laptop-nachbauen). Die Option `androidDevScriptsDir` bindet die Skripte des benachbarten Plugin-Forks in die Debug-App ein. Wenn du die APK ohne lokale Plugin-Skripte bauen möchtest, diese Zeile weglassen. Für die vollständige Testsuite die vier Zeilen mit `--tests` weglassen und die Aufgabe `:app:assembleDebug` bei Bedarf separat ausführen. [Teststand und bekannte Einschränkungen](antigem-teststand.md).
 
 ### 5. APK prüfen und zurück zum bisherigen Zustand
 
