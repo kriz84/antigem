@@ -1,5 +1,6 @@
 {
   "3.0.0-beta.4": [
+    "Let the phone build release unused Java heap at the first full collection after compilation. Keep the existing memory ceiling and the single Gradle worker.",
     "Merge 33 commits from GitHub main through 5eddf63e, including Beta 2 to Beta 4 and the subsequent Codex dependency fix. Keep the fork's Droidspaces and OpenWrt support, terminal shortcuts, local ARM64 builds and paired X11 installer.",
     "Bring in customizable bottom navigation, chat wallpapers, running command tracking, context variables and the built-in /antigem guide. Include upstream fixes for Teams database upgrades, Network Interceptor startup and Codex questions.",
     "Adapt the built-in guide to our Packages and tools menu. Explain how to select a build target, manage a guest workspace and open a separate chroot or Droidspaces terminal."

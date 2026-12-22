@@ -104,6 +104,10 @@ grep '^android\.aapt2FromMavenOverride' "${GRADLE_USER_HOME:-$HOME/.gradle}/grad
 
 ### Weniger Schreibzugriffe und RAM beim Bauen
 
+**Große Versionswechsel.** Beim ersten Beta-4-Build am 22.12.2026 hat Android die laufende App und ihre WebView wegen `LOW_MEMORY` beendet. Der Chroot-Build lief weiter. Nach der Kotlin-Kompilierung waren wieder 314 MiB im Java-Heap belegt, die JVM hielt aber noch 3.622 MiB bereit. Das [Handyskript](../scripts/build_dev_on_phone.sh) verwendet jetzt `-XX:-ShrinkHeapInSteps` mit dem seriellen Garbage Collector. Damit kann Java den ungenutzten Teil schon bei der ersten vollständigen Speicherbereinigung zurückgeben.
+
+Ein kleiner Vergleich mit demselben JDK ergab nach der ersten Bereinigung 15 statt 139 MiB reservierten Heap. Das ändert die Obergrenze von 3.650 MiB für die Kompilierung nicht. Die Speicherspitze beim Übersetzen bleibt möglich. Vor einem vollständigen Neubau offene Dateien speichern und laufenden Chats einen Namen geben, damit sich die Sitzung mit `codex resume --all` leicht wiederfinden lässt.
+
 Auf dem getesteten Telefon war der wirksamste Schritt, den dateigestützten Java-Heap aus der temporären Gradle-Konfiguration wegzulassen. [Java 21 beschreibt `-XX:AllocateHeapAt`](https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html) als Zuweisung des Heaps über eine Datei. Hier lag das entsprechende Verzeichnis auf dem Telefonspeicher unter `/tmp`. Ein Compiler verändert diese Speicherseiten laufend. Diese Option stammte aus einem früheren Build-Versuch auf dem Telefon. Sie ist keine allgemeine Vorgabe von AntiGem.
 
 **Für wiederholte Builds auf dem Telefon**

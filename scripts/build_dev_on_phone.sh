@@ -73,7 +73,8 @@ done
 
 jvm="-Xms128m -Xmx3650m -XX:MaxNewSize=272m -XX:TieredStopAtLevel=1"
 jvm+=" -XX:ReservedCodeCacheSize=220m -XX:MaxMetaspaceSize=600m -XX:ActiveProcessorCount=2"
-jvm+=" -XX:+UseSerialGC -XX:SoftRefLRUPolicyMSPerMB=10 -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8"
+# Let the first full collection after Kotlin return unused heap before dexing and packaging.
+jvm+=" -XX:+UseSerialGC -XX:-ShrinkHeapInSteps -XX:SoftRefLRUPolicyMSPerMB=10 -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8"
 "${gradle[@]}" --build-cache "-Dorg.gradle.jvmargs=$jvm" -Pkotlin.compiler.execution.strategy=in-process \
     "-PandroidDevScriptsDir=$setup" "-PdroidspacesAssetsDir=$engine" "-PdevGermanPack=$german" \
     "-Px11DevApk=$x11/termux-x11-dev.apk" "-Px11DevDeb=$x11/antigem-termux-x11-dev.deb" \
