@@ -51,6 +51,11 @@ internal object SettingsHomeIcons {
         moveTo(9f, 4f); verticalLineTo(20f)
         moveTo(5.5f, 8f); horizontalLineTo(6f)
     }
+    val BottomBar = icon("BottomBar") {
+        box(3f, 3f, 18f, 18f, 4f)
+        box(6f, 14f, 12f, 4f, 2f)
+        moveTo(8.5f, 16f); horizontalLineTo(10f)
+    }
     val Jump = icon("Jump") {
         moveTo(12f, 3f); verticalLineTo(16f)
         moveTo(6f, 10f); lineTo(12f, 16f); lineTo(18f, 10f)
@@ -113,6 +118,12 @@ internal object SettingsHomeIcons {
     val Font = icon("Font") {
         moveTo(3f,7f); verticalLineTo(4f); horizontalLineTo(21f); verticalLineTo(7f)
         moveTo(12f,4f); verticalLineTo(20f); moveTo(7f,20f); horizontalLineTo(17f)
+    }
+    val Wallpaper = icon("Wallpaper") {
+        box(3f, 3.5f, 18f, 17f, 3f)
+        ring(8f, 8.5f, 1.5f)
+        moveTo(3f, 17f); lineTo(8.5f, 12.5f); lineTo(12f, 15.5f)
+        moveTo(10f, 17.5f); lineTo(17f, 10.5f); lineTo(21f, 14.5f)
     }
     val Glass = icon("Glass") {
         box(6f,3f,15f,15f,3f)

@@ -31,7 +31,7 @@ Markdown go through one helper (temp file + rename) and are journaled in `growth
 | Table | Key columns |
 |---|---|
 | `chats` | id, kind (dm/group/team/side), title, memberIds, hostId, teamId, mutedUntil, notifyMode, createdAt |
-| `lines` | seq, chatId, speaker, text, replyTo, mentions, digest, taskRef, reactions, level, createdAt |
+| `lines` | seq, chatId, speaker, text, replyTo, mentions, digest, taskRef, reactions, level, createdAt, round, workSession?, workMs |
 | `letters` | id, to, kind, chatId, taskId, from, text, refs, priority, rootId, createdAt, deliveredAt, settledAt |
 | `sessions` | id, memberId, agent, nativeChatId, dmModel?, dmEffort?, place, chatId, taskId, lastLineSeq, lastLifeSeq, setupHash, contextTokens, freshFrom, freshCount, archived, createdAt, lastTurnAt |
 | `turns` | id, sessionId, memberId, startedAt, endedAt, outcome, finalText, evidence (json), usage (json) |
@@ -45,7 +45,12 @@ Markdown go through one helper (temp file + rename) and are journaled in `growth
 | `usage` | turnId, memberId, place, tokensIn, tokensOut, tokensCached, cost, at |
 | `allow` | memberId, key (command prefix / tool), createdAt |
 
-Schema versioned in `company.json`; migrations are code, tested offline.
+`TeamsDb` tracks the SQLite schema through `SQLiteOpenHelper`, independently of `company.json`.
+Version 8 links each new member reply to its session and duration through `lines.workSession` and
+`lines.workMs` (default 0). The `chat_sessions` index on `sessions(chatId, archived, createdAt DESC, id)`
+supports paginated session history.
+
+Redacted step previews are stored separately in the app’s no-backup directory in `team-work.db`, keyed by chat, session, line and step position. The group transcript, member prompts and history tools omit these details. Deleting the chat clears its previews.
 
 ## Member tools on `team_mcp`
 

@@ -29,16 +29,17 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        val upgrades = (oldVersion + 1)..newVersion
         // v2: life lines know the session they were written in ("since you were last here" leaves its own out)
-        if (oldVersion < 2) db.execSQL("ALTER TABLE life ADD COLUMN sessionId TEXT")
+        if (2 in upgrades) db.execSQL("ALTER TABLE life ADD COLUMN sessionId TEXT")
         // v3: chats remember what the user read and who is held; lines know the user message (round) they answer
-        if (oldVersion < 3) {
+        if (3 in upgrades) {
             db.execSQL("ALTER TABLE chats ADD COLUMN lastReadSeq INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE chats ADD COLUMN holds TEXT")
             db.execSQL("ALTER TABLE lines ADD COLUMN round INTEGER")
         }
         // v4: tasks know their card, where the report goes, a progress note and the user's words that started the tree
-        if (oldVersion < 4) {
+        if (4 in upgrades) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN requesterSession TEXT")
             db.execSQL("ALTER TABLE tasks ADD COLUMN cardChat TEXT")
             db.execSQL("ALTER TABLE tasks ADD COLUMN cardSeq INTEGER")
@@ -46,24 +47,35 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
             db.execSQL("ALTER TABLE tasks ADD COLUMN userWords TEXT")
         }
         // v5: growth (docs/teams/05-growth.md): what the user / a member last saw, and lookups by member
-        if (oldVersion < 5) {
+        if (5 in upgrades) {
             db.execSQL("CREATE TABLE seen (key TEXT PRIMARY KEY, value INTEGER NOT NULL)")
             db.execSQL("CREATE INDEX signals_member ON signals(memberId, id)")
             db.execSQL("CREATE INDEX signals_line ON signals(lineSeq)")
             db.execSQL("CREATE INDEX growth_member ON growth(memberId, id)")
         }
         // v6: tasks keep their questions and answers and know their routine; routines have a title (Phase 6)
-        if (oldVersion < 6) {
+        if (6 in upgrades) {
             db.execSQL("ALTER TABLE tasks ADD COLUMN qa TEXT")
             db.execSQL("ALTER TABLE tasks ADD COLUMN routineId TEXT")
             db.execSQL("ALTER TABLE routines ADD COLUMN title TEXT")
             db.execSQL("ALTER TABLE routines ADD COLUMN createdAt INTEGER NOT NULL DEFAULT 0")
         }
-        if (oldVersion < 7) {
+        if (7 in upgrades) {
             db.execSQL("ALTER TABLE sessions ADD COLUMN dmModel TEXT")
             db.execSQL("ALTER TABLE sessions ADD COLUMN dmEffort TEXT")
         }
+        // v8: link member replies to their sessions and page through a chat's sessions.
+        if (8 in upgrades) {
+            db.execSQL("ALTER TABLE lines ADD COLUMN workSession TEXT")
+            db.execSQL("ALTER TABLE lines ADD COLUMN workMs INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("CREATE INDEX chat_sessions ON sessions(chatId, archived, createdAt DESC, id)")
+        }
     }
+
+    internal fun chatSessions(chatId: String, offset: Int, limit: Int): List<TeamSession> =
+        readableDatabase.query("sessions", null, "chatId = ? AND taskId IS NULL", arrayOf(chatId), null, null,
+            "archived, createdAt DESC, id", "$offset, $limit")
+            .use { c -> generateSequence { if (c.moveToNext()) sessionOf(c) else null }.toList() }
 
     // ------------------------------------------------------------------ sessions
 
@@ -182,6 +194,7 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
     fun addLine(l: ai.antigem.data.teams.ChatLine): Long = writableDatabase.insert("lines", null, ContentValues().apply {
         put("chatId", l.chatId); put("speaker", l.speaker); put("text", l.text); l.replyTo?.let { put("replyTo", it) }
         put("mentions", l.mentions.joinToString(",")); put("digest", l.digest); put("taskRef", l.taskRef); put("reactions", l.reactions)
+        put("workSession", l.workSession); put("workMs", l.workMs)
         put("level", l.level); l.round?.let { put("round", it) }; put("createdAt", l.createdAt)
     })
 
@@ -189,6 +202,11 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
     fun lines(chatId: String, afterSeq: Long = 0, limit: Int = 500, beforeSeq: Long = Long.MAX_VALUE): List<ai.antigem.data.teams.ChatLine> =
         readableDatabase.rawQuery("SELECT * FROM lines WHERE chatId = ? AND seq > ? AND seq < ? ORDER BY seq DESC LIMIT ?",
             arrayOf(chatId, afterSeq.toString(), beforeSeq.toString(), limit.toString())).use { c -> generateSequence { if (c.moveToNext()) lineOf(c) else null }.toList() }.reversed()
+
+    internal fun newerBoundary(id: String, before: Long, count: Int): Long? =
+        readableDatabase.rawQuery("SELECT seq FROM lines WHERE chatId = ? AND seq >= ? ORDER BY seq LIMIT 1 OFFSET ?",
+            arrayOf(id, before.toString(), count.toString())
+        ).use { if (it.moveToFirst()) it.getLong(0) else null }
 
     fun lastLineSeq(chatId: String): Long =
         readableDatabase.rawQuery("SELECT MAX(seq) FROM lines WHERE chatId = ?", arrayOf(chatId)).use { c -> if (c.moveToNext()) c.getLong(0) else 0L }
@@ -203,6 +221,7 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
         replyTo = c.getColumnIndexOrThrow("replyTo").let { i -> if (c.isNull(i)) null else c.getLong(i) },
         mentions = (c.strOrNull("mentions") ?: "").split(',').filter { it.isNotBlank() }, digest = c.strOrNull("digest"),
         taskRef = c.strOrNull("taskRef"), reactions = c.strOrNull("reactions"), level = c.int("level"),
+        workSession = c.strOrNull("workSession"), workMs = c.long("workMs"),
         round = c.getColumnIndexOrThrow("round").let { i -> if (c.isNull(i)) null else c.getLong(i) }, createdAt = c.long("createdAt")
     )
 
@@ -485,7 +504,7 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
     private fun Cursor.long(col: String): Long = getLong(getColumnIndexOrThrow(col))
 
     companion object {
-        const val VERSION = 7
+        const val VERSION = 8
 
         val SCHEMA_V1 = listOf(
             """CREATE TABLE chats (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT, memberIds TEXT NOT NULL, hostId TEXT,

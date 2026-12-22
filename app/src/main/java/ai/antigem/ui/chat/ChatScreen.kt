@@ -1,9 +1,14 @@
 package ai.antigem.ui.chat
 
+import ai.antigem.AppViewMode
 import ai.antigem.data.agent.agy.AgyProvider
 import ai.antigem.theme.ChatType
 import ai.antigem.theme.EtaSurface
 import ai.antigem.theme.LocalChatScheme
+import ai.antigem.ui.components.BottomBarSidePadding
+import ai.antigem.ui.components.BottomBarVerticalPadding
+import ai.antigem.ui.components.pageImeTarget
+import ai.antigem.ui.components.EmbeddedTabs
 import ai.antigem.ui.components.ChatWindow
 import ai.antigem.ui.components.ChatHeaderBand
 import ai.antigem.ui.components.ChatToast
@@ -2000,17 +2005,14 @@ fun ChatScreen(
             // `/plu:` browses custom AntiGem plugins and their skills; custom commands join the normal list
             val customCommands = ai.antigem.data.remote.CustomSlashCommands.commands.toList()
             val installedPlugins = ai.antigem.ui.browser.BrowserExtensionManager.instance.extensions.toList()
-            val slashSuggestions = remember(scopeKey, slashQuery, effectiveSlashCommands, isSlashActive, customCommands, installedPlugins) {
-                if (!isSlashActive) emptyList()
-                else if (slashQuery.startsWith("plu:", ignoreCase = true)) ai.antigem.data.remote.PromptExpansion.pluginSuggestions(slashQuery.substring(4))
-                else {
-                    (ai.antigem.data.remote.PromptExpansion.baseSlashItems() + effectiveSlashCommands).filter { item ->
-                        slashQuery.isBlank() ||
-                        item.name.contains(slashQuery, ignoreCase = true) ||
-                        item.command.removePrefix("/").contains(slashQuery, ignoreCase = true) ||
-                        item.description.contains(slashQuery, ignoreCase = true)
-                    }
+            val slashSuggestions = remember(scopeKey, slashQuery, effectiveSlashCommands, isSlashActive, slash?.nothingBefore, customCommands, installedPlugins) {
+                if (!isSlashActive) return@remember emptyList()
+                val candidates = if (slashQuery.startsWith("plu:", ignoreCase = true)) {
+                    ai.antigem.data.remote.PromptExpansion.pluginSuggestions(slashQuery.substring(4))
+                } else {
+                    ai.antigem.data.remote.PromptExpansion.baseSlashItems(slash?.nothingBefore == true) + effectiveSlashCommands
                 }
+                slashMatches(candidates, slashQuery)
             }
 
             // a Claude command that needs no argument runs on tap (when nothing else is typed and no turn runs);
@@ -2388,11 +2390,12 @@ fun ChatScreen(
             )
         }
 
-        val pendingQuestion = remember(messages, isClaudeChat, isOpenCodeChat, isCodexChat) {
-            ai.antigem.ui.agents.findPendingQuestion(
-                currentConv?.agent ?: ai.antigem.domain.model.AgentKind.AGY,
-                messages
-            )
+        val asyncQuestion = if (isCodexChat && !isReadOnlyChat) {
+            viewModel.codexBackend.asyncQuestion.collectAsState().value?.takeIf { it.threadId == currentConv?.id }
+        } else null
+        val pendingQuestion = remember(messages, currentConv?.agent, asyncQuestion) {
+            ai.antigem.ui.agents.findPendingQuestion(currentConv?.agent ?: AgentKind.AGY, messages)
+                ?: asyncQuestion?.let { ai.antigem.ui.agents.PendingQuestion(AgentKind.CODEX, it.call, it.turnId) }
         }
         if (talkBackOn) {
             ChatTalkBackAnnouncer(
@@ -2530,7 +2533,10 @@ fun ChatScreen(
 
     val chatFooter: @Composable ColumnScope.() -> Unit = {
         if (isReadOnlyChat) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), content = chatAccessories)
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()), content = chatAccessories)
+            EmbeddedTabs(AppViewMode.CHAT, Modifier.padding(
+                horizontal = BottomBarSidePadding, vertical = BottomBarVerticalPadding
+            ))
         } else ChatInputBar(
             accessories = chatAccessories,
             pickerVisible = showModelSelector || showAttachmentSelector,
@@ -3447,6 +3453,11 @@ fun ChatScreen(
             ChatJumpButton(listState, inputExpanded, onBottomAreaTopChanged,
                 promptNavigation = { placement ->
                     PromptNavigator(listState, feedItems, arrowsModifier = placement)
+                },
+                commands = { config ->
+                    if (windowVisible && !isReadOnlyChat && !drawerState.revealed) {
+                        RunningCommandButton(viewModel, convKey, config)
+                    }
                 }
             ) {
                 PromptJumpHold.release(listState)
@@ -4275,7 +4286,8 @@ fun ChatScreen(
                 onDismiss = { currentToast = null },
                 modifier = Modifier
                     .navigationBarsPadding()
-                    .windowInsetsPadding(WindowInsets.imeAnimationTarget)
+                    .windowInsetsPadding(pageImeTarget())
+                    .padding(bottom = ai.antigem.ui.components.LocalBottomSpace.current)
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             )
         }
@@ -4287,7 +4299,8 @@ fun ChatScreen(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .navigationBarsPadding()
-            .windowInsetsPadding(WindowInsets.imeAnimationTarget)
+            .windowInsetsPadding(pageImeTarget())
+            .padding(bottom = ai.antigem.ui.components.LocalBottomSpace.current)
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .zIndex(99999f)
     ) { data ->
@@ -4326,7 +4339,7 @@ fun ChatScreen(
             themeMode = themeMode,
             onSetThemeMode = { viewModel.setThemeMode(it) },
             onClose = { showThemePanel = false },
-            modifier = Modifier.align(Alignment.BottomCenter).zIndex(9999f)
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = ai.antigem.ui.components.LocalBottomSpace.current).zIndex(9999f)
         )
     }
             } // Chat, drawer and their popups

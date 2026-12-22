@@ -1,7 +1,19 @@
 package ai.antigem.ui.settings
 
 import ai.antigem.BuildConfig
+import ai.antigem.domain.model.AgentKind
 import ai.antigem.i18n.L
+
+/** Shared by the Agents directory and the chat controls shortcut. */
+internal val AgentKind.settingsSection: SettingsSection
+    get() = when (this) {
+        AgentKind.AGY -> SettingsSection.ANTIGRAVITY
+        AgentKind.CLAUDE -> SettingsSection.CLAUDE
+        AgentKind.OPENCODE -> SettingsSection.OPENCODE
+        AgentKind.CODEX -> SettingsSection.CODEX
+        AgentKind.DSH -> SettingsSection.DSH
+        AgentKind.LOCAL -> SettingsSection.LOCAL
+    }
 
 /**
  * The Settings pages. A new entry is found by Settings search on its own (title and subtitle). A new ROW on any page is
@@ -19,6 +31,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     CHAT_HEADER({ L.settings.personal.chatHeader }, { L.settings.personal.chatHeaderHint }),
     CHAT_SIDEBAR({ L.settings.personal.chatSidebar }, { L.settings.personal.chatSidebarHint }),
     CHAT_JUMP({ L.settings.dialog.jumpToBottomButton }, { L.settings.dialog.jumpToBottomButtonHint }),
+    BOTTOM_NAVIGATION({ L.settings.bottomNav.title }, { L.settings.bottomNav.hint }),
     PILL_HANDLE({ L.settings.personal.pillHandle }, { L.settings.personal.pillHandleHint }),
     PILL_PAGES({ L.settings.dialog.pillGroupPages }, { L.settings.personal.pillPagesHint }),
     PILL_OVERVIEW({ L.settings.personal.pillAction }, { L.settings.personal.pillOverviewHint }),
@@ -39,6 +52,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     DATA_RECOVERY({ L.settings.home.data }, { L.settings.home.dataHint }),
     ABOUT_HELP({ L.settings.home.about }, { L.settings.home.aboutHint }),
     AGENT_SELECTION({ L.settings.home.selection }, { L.settings.home.selectionHint }),
+    CHAT_WALLPAPER({ L.settings.chatWallpaper.title }, { L.settings.chatWallpaper.hint }),
     GLASS_MOTION({ L.settings.alpha.glass }, { L.settings.alpha.glassHint }),
     THEMES({ L.settings.eta.colors }, { L.settings.dialog.lightAndDarkModeAndThe }),
     CUSTOM_FONTS({ L.settings.fonts.title }, { L.settings.fonts.hint }),
@@ -251,13 +265,13 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         TEAMS_HISTORY, TEAMS_FRESH, TEAMS_NOTIFICATIONS, TEAMS_BUDGET, TEAMS_KNOWLEDGE -> TEAMS
         TEAMS_RULE -> TEAMS_FRESH
         TEAMS_CARRY -> TEAMS_RULE
-        GLASS_MOTION, THEMES, TEXT_SIZE, CUSTOM_FONTS, PETS -> APPEARANCE
+        GLASS_MOTION, CHAT_WALLPAPER, THEMES, TEXT_SIZE, CUSTOM_FONTS, PETS -> APPEARANCE
         READ_ALOUD, MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, AGENT_PICKER, CHAT_HEADER, CHAT_SIDEBAR, CHAT_JUMP -> CHAT_NAVIGATION
         PILL_HANDLE, PILL_PAGES, PILL_OVERVIEW, PILL_POSITION -> FLOATING_PILLS
         LANGUAGE_STORE, LANGUAGE_CREATE -> LANGUAGE
         HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_TERMINAL, HOME_SECURITY -> HOME_SCREEN
         STEM_BUNDLE, STEM_INSTRUCTIONS -> STEM_RENDERING
-        MESSAGE_QUEUE, STEM_RENDERING, FLOATING_PILLS -> CHAT_NAVIGATION
+        MESSAGE_QUEUE, STEM_RENDERING, FLOATING_PILLS, BOTTOM_NAVIGATION -> CHAT_NAVIGATION
         ANTIGRAVITY, CLAUDE, OPENCODE, CODEX, DSH, LOCAL, AGENT_SELECTION -> AGENTS
         SERVERS, CONNECT_PC, GITHUB, GITLAB -> CONNECTIONS
         ADB_CONNECT, ANDROID_AUTOMATION, NETWORK_INTERCEPTOR, REA, ANDROID_DEV -> DEVICE_TOOLS
