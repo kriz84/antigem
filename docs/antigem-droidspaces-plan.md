@@ -19,18 +19,20 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 | 5 · IDE und Agenten | Gast-Bridge, Editor, Git, Dateien, Run und CLI-Agenten | Die Arbeitsumgebung für neue Gast-Chats mit Schritt 2 verbinden. Bestehende Chats behalten ihr Ziel. |
 | 6 · Werkzeuge | Zentrale Paketauswahl, Versionen und Installation pro Ziel | Android-Projekt vollständig im Gast bauen, danach NDK/CMake, Flutter und React Native prüfen. Dauerhafte PATH-Änderungen an das Gastkonto binden. |
 | 7 · Dateien und Android | Schreibbarer Projektordner und [eigene Bind-Mounts](antigem-container-und-pakete.md#eigene-bind-mounts) mit Zugriff und sichtbarer UID | Wechseldatenträger am Gerät prüfen, Dateitransfer bei eingeschränkten Rechten, Android-Dienste, [Desktop und Ton im Gast](#desktop-im-gast-mit-x11-oder-zygone). |
-| 8 · Containeroptionen | Containertyp mit Rückkehr, systemd-Dienste, Prozesse, [Ressourcengrenzen](#ressourcen-eines-gasts), DNS, IPv6, [NAT-Schnittstellen](#nat-verbindung-pro-gast), Offline, [OpenWrt als Gateway](#gateway-mit-openwrt-in-schritt-8), [Portbereiche über IPv4 und IPv6](#portbereiche-und-ipv6-in-schritt-8) sowie lokale und [portable Sicherungen](#portable-sicherung-in-schritt-8) | [Weitere Optionen](#weitere-optionen-der-droidspaces-app), Abbildgröße, Reparatur und sicheres Entfernen. |
+| 8 · Containeroptionen | Containertyp mit Rückkehr, systemd-Dienste, Prozesse, [Ressourcengrenzen](#ressourcen-eines-gasts), DNS, IPv6, [NAT-Schnittstellen](#nat-verbindung-pro-gast), Offline, [OpenWrt als Gateway](#gateway-mit-openwrt-in-schritt-8), [Portbereiche über IPv4 und IPv6](#portbereiche-und-ipv6-in-schritt-8) sowie lokale und [portable Sicherungen](#portable-sicherung-in-schritt-8) und [Speicherwechsel](#speicherwechsel-in-schritt-8) | [Weitere Optionen](#weitere-optionen-der-droidspaces-app), Reparatur und sicheres Entfernen. |
 | 9 · Diagnose | Engine- und Kernelprüfung, Zugriffstest und einzelne Gerätetests | Verständliche Diagnose pro Funktion, vollständiger Ablauf von der Installation bis zum Build und erneute Tests mit Termux und Chroot. |
 
 ### Empfohlene nächste Schritte
 
 1. **OpenWrt und Netzwerk.** Zwei Clients, zwei getrennte LANs und die Rückkehr nach einem Routerausfall wurden auf dem S24 Ultra geprüft. Die Adressabfrage ist [am Gerät geprüft](antigem-teststand.md#openwrt-als-gateway). Beim nächsten APK-Test die Anzeige für beide Router kontrollieren. Externes IPv6 erst nach einer erfolgreichen Gegenprobe über Android prüfen. Die eingehenden NAT-Portregeln zusätzlich von einem zweiten Gerät im LAN prüfen.
-2. **Portable Sicherung.** Dateien, Rechte und Neustart von Ubuntu und OpenWrt auf dem S24 Ultra geprüft. Beim nächsten APK-Test den vollständigen Dateidialog, einen Verzeichnisgast und den Import auf einem zweiten Gerät prüfen. Danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
+2. **Portable Sicherung.** Dateien, Rechte und Neustart von Ubuntu und OpenWrt auf dem S24 Ultra geprüft. Größenänderung, Wechsel zwischen Verzeichnis und Abbild sowie die Rückkehr sind mit Testgästen geprüft. Offen sind der vollständige Android-Dateidialog, der Import auf einem zweiten Gerät und das sichere Entfernen eines Gasts.
 3. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
 
 **Ganz zum Schluss** steht die optionale Erprobung von [Zygone](#desktop-im-gast-mit-x11-oder-zygone). Sie folgt erst nach der Abnahme der ursprünglichen neun Schritte einschließlich Termux:X11.
 
 ### Speicherwechsel in Schritt 8
+
+[Bedienung und Platzbedarf](antigem-container-und-pakete.md#gastspeicher-ändern) · [Teststand](antigem-teststand.md#speicherwechsel-und-dev-apk)
 
 1. Im Speichermenü eines gestoppten Gasts ein neues ext4-Limit von 4 bis 512 GiB oder ein Verzeichnis wählen. Ziel und Gastname müssen bestätigt werden.
 2. Unter der Gastsperre Revision, Mounts, Dateisystem und Platzreserve prüfen. Das bisherige Rootfs bleibt während der Arbeit erhalten. Der Wechsel teilt sich den Rückkehrplatz mit dem Wechsel des Containertyps.
@@ -392,7 +394,7 @@ Abgleich mit [Container settings](https://github.com/kriz84/Droidspaces-OSS/blob
 | Start und Prozesse | Eigene Umgebungsvariablen, Start beim Booten, temporäre Sitzung, benutzerdefiniertes Init-Programm | Die App startet standardmäßig bei Bedarf. Das Boot-Modul für die Engine ist davon getrennt. |
 | Isolation und Kompatibilität | Verschachtelte Sandboxes, zusätzliche Privilegien, SELinux-Modus und cgroup-v1-Kompatibilität | Die bestehende Wahl des Containertyps deckt diese Schalter nicht ab. Auswirkungen auf andere Gäste und Android vor einer Übernahme gesondert bewerten. |
 | Anzeige und Ton | Termux:X11, Anland, VirGL, PulseAudio, GPU und weitere Geräte | Zugriff und Lebensdauer der Sockets und Geräte für jeden Containertyp separat testen. |
-| Speicher und Freigaben | Externer Export, Migration ins Image, Größenänderung | Externe Ordner aus Abbildern heraushalten. Zugriffsrechte, Speicherbedarf und Rückkehr mit Testdaten prüfen. |
+| Speicher und Freigaben | Export, Import, Migration in beide Richtungen und Größenänderung | Große Installationen und Platzmangel auf einem separaten Testdatenträger prüfen. |
 
 **Verbleibende Unterschiede zur Droidspaces-App und zur Chroot-Verwaltung**
 
@@ -400,7 +402,7 @@ Abgleich mit [Container settings](https://github.com/kriz84/Droidspaces-OSS/blob
 |---|---|---|
 | Gast verwalten | Konto, sudo, Terminal, IDE, Paketmenü, Stopp, Neustart, offene Terminalzahl | Aktive Jobs und Dienste vor dem Beenden einzeln erfassen. Abmeldung, Reparatur und Entfernen eines Gasts mit Bestandsschutz prüfen. |
 | System | RAM-Limit, Swap, CPU-Kerne und je nach Kernel CPU-Zeit und Prozesslimit, Hostname, NAT mit eigenen DNS-Servern, Gast-IPv4, einzelne Ports und Bereiche für TCP/UDP über IPv4 und IPv6, Offline-Modus, IPv6 und Containertyp bei verwalteten Abbildern | Weitere Netzwerkmodi und Gerätetest auf einem Kernel mit CPU-Zeit und Prozesslimit. |
-| Speicher | Nutzung, Freigaben, lokale Abbildsicherung mit Prüfsumme und Rücksicherung | Den Import eines archivierten Verzeichnisgasts, Migration und Größenänderung auf separater Kopie testen. |
+| Speicher | Nutzung, Freigaben, Abbildsicherung und Archive, Größenänderung und Migration mit Rückkehr | Debian und große Werkzeugbestände prüfen. Entfernen und Reparatur getrennt planen. |
 | Laufendes System | IP, RAM, CPU, PID, Laufzeit, Prozessliste und [systemd-Dienste](antigem-container-und-pakete.md#systemd-dienste) mit Autostart, Protokollen und bestätigten Aktionen | X11 und Audio im passenden Namespace prüfen. |
 
 Beim Beenden aktive Sitzungen, Builds und Dienste anzeigen. Gastzustand, App-Neustart und verwaiste Prozesse abgleichen. Abbildgröße, Ressourcenlimits und freien Speicher nachvollziehbar darstellen. Export, Sicherung und Wiederherstellung nur mit konsistentem Gastzustand durchführen. Beim Löschen die konkrete Installation bestätigen und fremde Mounts ausschließen.

@@ -2,6 +2,23 @@
 
 Stand 22.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Speicherwechsel und Dev-APK
+
+**22.12.2026 · S24 Ultra · `main-dev`** · [Gastspeicher ändern](antigem-container-und-pakete.md#gastspeicher-ändern) · [Plan für Schritt 8](antigem-droidspaces-plan.md#speicherwechsel-in-schritt-8)
+
+Zwei eigene Testgäste in einer privaten Kopie der AntiGem-Engine. Ein eigener Mount-Namespace blendete das installierte Engine-Verzeichnis für alle Testbefehle aus. Das Test-Ubuntu bekam einen entbehrlichen Projektordner. Die Geräteprüfungen liefen direkt mit dem ARM64-Helfer bei gestoppten Gästen.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Ubuntu 24.04 | Von 4 auf 8 GiB vergrößert, zum Original samt lokaler Abbildsicherung zurückgekehrt. Danach von 4 auf 6 und von 6 auf 4 GiB gewechselt. |
+| Verzeichnis und Abbild | Bei Ubuntu in beide Richtungen getestet. Inhalt, Besitzer, Modus `0640`, versteckte Datei, Hardlink und symbolische Links blieben erhalten. Ein externer Link wurde beim Löschen der Kopie nicht verfolgt. Der Inhalt des gemeinsamen Projektordners blieb außerhalb der Kopie. |
+| Containertyp | Ubuntu unprivilegiert und privilegiert über ein Verzeichnis zurück in ein Abbild verschoben. UID und GID des privilegierten Gastkontos blieben 10459. Den Gast danach auf unprivilegiert zurückgestellt. Der gemeinsame Rückkehrplatz sperrte einen zweiten Wechsel. |
+| OpenWrt 24.10.7 | Vergrößern, beide Speicherrichtungen und Rückkehr in ein Verzeichnis geprüft. Aus dem Verzeichnis exportiert und in ein frisches Abbild importiert. Alle 1.347 Archiveinträge stimmten bei Inhalt, Links, Besitzer, Modus und Änderungszeit überein. |
+| Fehlerfälle | Fehlende, ungültige und unveränderte Zielgröße, falscher Bestätigungsname, veralteter Stand, belegte Sperre und eingehängte Freigabe abgewiesen. Nach einer gezielten Änderung in der Rückkehrkopie blieb beim Rückkehrversuch der aktuelle Gast ausgewählt. |
+| Aufräumen | Testgäste und temporäre Engine entfernt. Verzeichnisrechte der produktiven Engine, Gastnamen, Konfigurationsprüfsummen sowie Inodes, Größen und Änderungszeiten der vorhandenen Abbilder entsprachen dem Ausgangszustand. |
+
+Offen bleiben ein Neustart nach dem Speicherwechsel, die Bedienung des neuen Dialogs am Gerät, sehr große Werkzeugbestände und ein realer Platzmangel. Der automatisierte Test simuliert eine abgelehnte Platzreserve. Der Weg über den Android-Dateidialog und der Import auf ein anderes Gerät sind getrennte Abnahmepunkte.
+
 ## Portable Droidspaces-Sicherung
 
 **22.12.2026 · S24 Ultra · `main-dev` nach der Beta-4-APK** · [Bedienung](antigem-container-und-pakete.md#portable-droidspaces-sicherung) · Sprachen `d905a9e`.

@@ -191,11 +191,27 @@ Beim Gerätetest unter Android blieb die sichtbare UID im unprivilegierten Gast 
 
 **Grenzen.** Bis zu 16 eigene Einträge mit zusammen 1400 Byte für Pfade und Optionen. Die Quellen müssen vorhandene lokale Unterordner im gemeinsamen Hauptspeicher oder auf einer Speicherkarte mit einer Kennung wie `ABCD-1234` sein. Außer `Android/media` bleiben die Unterordner von `Android` für eigene Einträge gesperrt. Ziele liegen unter `/mnt`, `/media` oder `/srv`. Verschachtelte Freigaben, symbolische Links im Quellpfad, relative Pfade, Kommas, Doppelpunkte und Steuerzeichen sind ausgeschlossen. Fehlt vor dem Start eine Quelle, Speicher wieder verbinden oder die Freigabe im gestoppten Gast ändern. Lokale Abbildsicherungen enthalten keine extern eingebundenen Dateien.
 
+### Gastspeicher ändern
+
+Unter **Wo Agenten laufen → Droidspaces → Gast → Containeroptionen → Speicher und Sicherungen** kannst du ein vorhandenes Ubuntu, Debian oder OpenWrt vergrößern, verkleinern oder in ein Verzeichnis verschieben. Der Gast behält seinen Namen, sein Konto, seinen Containertyp, seine Netzwerkkonfiguration und seine Freigaben.
+
+1. Sichere wichtige Dateien und den gemeinsamen Projektordner separat. Beende die Arbeit im Gast, trenne gegebenenfalls die IDE und stoppe den Gast.
+2. Tippe auf **Gastspeicher ändern**. Für ein ext4-Abbild gib eine ganze Zahl von 4 bis 512 GiB ein. Für einen Wechsel vom Abbild ins Verzeichnis aktiviere **Verzeichnis ohne Abbild**. Von dort kannst du später wieder ein Abbild erstellen.
+3. Überprüfe das Ziel, gib den Namen des Gasts exakt ein und wähle **Kopieren und wechseln**. Lass AntiGem bis zur Abschlussmeldung geöffnet. Das Kopieren und erneute Lesen kann bei großen Systemen einige Zeit dauern.
+4. Starte den Gast und prüfe deine Werkzeuge, Konten und Projekte. Die Ausgabe von `df -h /` zeigt den Platz des eingebundenen Dateisystems. Ein ext4-Abbild braucht selbst etwas Platz für die Verwaltung. Bei einem Verzeichnis gilt der freie Speicher des Telefons.
+5. Wenn alles stimmt, stoppe den Gast und wähle **Vorige Kopie löschen**. Möchtest du zurück, wähle **Zum Original zurückkehren**. Diese Aktion aktiviert den früheren Stand samt Einstellungen und lokaler Abbildsicherung. Spätere Änderungen im Gast sind dann nicht mehr aktiv. Geteilte Projektdateien bleiben auf dem neuesten Stand. Nach der Prüfung kannst du die übrig gebliebene Arbeitskopie löschen.
+
+**Platzbedarf.** Beispiel für 64 auf 32 GiB. Das neue Dateisystem muss alle Dateien und Metadaten aufnehmen können. Die angezeigte Belegung des bisherigen Abbilds liefert nur einen Anhaltspunkt. AntiGem erstellt ein neues, mit seinen Daten wachsendes Abbild, prüft während des Kopierens auf 512 MiB freien Platz im Telefonspeicher und vergleicht den fertigen Inhalt mit der Quelle. Bei Platzmangel bleibt das Original ausgewählt. Prüfe vor dem nächsten Versuch, ob eine ungenutzte Arbeitskopie Platz belegt.
+
+**Rückkehrplatz.** Der Speicherwechsel und der [Wechsel des Containertyps](#containertyp) verwenden denselben Platz für die frühere Installation. Solange er belegt ist, bleibt der nächste Wechsel gesperrt. Eine vorhandene lokale Abbildsicherung bleibt beim Original und wird mit ihm gelöscht. Für eine unabhängige Kopie vorher ein [Archiv exportieren](#portable-droidspaces-sicherung).
+
+**Verzeichnisbetrieb.** Wie bei der Installation erhält die Gruppe des abgebildeten Root-Kontos bei einem unprivilegierten Verzeichnisgast das Recht, die Engine-Verzeichnisse zu durchqueren. Die Gruppe darf deren Inhalt weder auflisten noch ändern. Eine lokale Abbildsicherung und ein Wechsel des Containertyps erfordern ein ext4-Abbild. Der Export in eine Archivdatei funktioniert auch aus einem Verzeichnis.
+
 ### Sicherung und Wiederherstellung
 
 **Jeder Image-Gast hat einen lokalen Sicherungsplatz.** Das Abbild enthält die Linux-Konten, private Daten, installierte Programme und alle Dateien innerhalb des Gastdateisystems. Die Konfiguration und extern eingebundene Ordner wie `~/projects` und `/sdcard` bleiben beim Wiederherstellen auf ihrem aktuellen Stand. Sichere Projekte zusätzlich. Die lokale Kopie kann bei einem Verlust des Handys oder des gesamten Gastverzeichnisses ebenfalls verloren gehen.
 
-1. Den Gast stoppen und **Containeroptionen → Sicherung und Wiederherstellung** öffnen. Der belegte Platz auf dem Handy kann viel kleiner als die maximal mögliche Abbildgröße sein. Für den Vorgang braucht es Platz für eine weitere Kopie.
+1. Den Gast stoppen und **Containeroptionen → Speicher und Sicherungen → Sicherung und Wiederherstellung** öffnen. Der belegte Platz auf dem Handy kann viel kleiner als die maximal mögliche Abbildgröße sein. Für den Vorgang braucht es Platz für eine weitere Kopie.
 2. **Sicherung erstellen** wählen, bestätigen und die App geöffnet lassen. Erst nach der Prüfung erscheinen Datum und Größe. Für das Ersetzen einer vorhandenen Sicherung den exakten Containernamen eintippen.
 3. Zum Zurücksetzen **Linux wiederherstellen** wählen. Dabei gehen nach der Sicherung im Gast entstandene Änderungen verloren. Namen eingeben, bestätigen und erst nach Erfolg wieder starten. Die Sicherung bleibt erhalten.
 4. **Sicherung löschen** entfernt nach Namensbestätigung nur die lokale Kopie. Der Container bleibt bestehen.
@@ -204,10 +220,10 @@ Der Helfer aus der APK arbeitet im privaten Gastverzeichnis. Er sperrt den Start
 
 ### Portable Droidspaces-Sicherung
 
-**Stand im Quellcode nach der Beta-4-APK.** Die lokale Kopie bleibt für das Zurücksetzen desselben Gasts erhalten. Eine Archivdatei lässt sich unter einem neuen Namen auf demselben Gerät einlesen. Das Format ist auch für die Übertragung auf ein anderes kompatibles ARM64-Gerät mit der AntiGem-Engine vorgesehen. Dieser Gerätewechsel steht als Test noch aus.
+Die lokale Kopie bleibt für das Zurücksetzen desselben Gasts erhalten. Eine Archivdatei lässt sich unter einem neuen Namen auf demselben Gerät einlesen. Das Format ist auch für die Übertragung auf ein anderes kompatibles ARM64-Gerät mit der AntiGem-Engine vorgesehen. Dieser Gerätewechsel steht als Test noch aus.
 
 1. Speichere deine Arbeit, trenne bei Bedarf den IDE-Workspace und stoppe den Gast.
-2. Öffne **Containeroptionen → Sicherung und Wiederherstellung → Archiv exportieren**.
+2. Öffne **Containeroptionen → Speicher und Sicherungen → Archiv exportieren**.
 3. Wähle das Dateiformat und die Stufe. Tippe auf **Speicherort auswählen** und halte AntiGem bis zur Abschlussmeldung geöffnet. Das Ziel muss große Dateien unterstützen.
 4. Sichere **`~/projects` separat**. Die Sicherung enthält Linux-Dateien, Konten, private Home-Verzeichnisse und installierte Werkzeuge. Android-Ordner, die Inhalte von Freigaben, die lokale Abbildkopie sowie virtuelle Verzeichnisse wie `/proc` und `/sys` bleiben draußen.
 
