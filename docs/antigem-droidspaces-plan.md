@@ -30,6 +30,14 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 **Ganz zum Schluss** steht die optionale Erprobung von [Zygone](#desktop-im-gast-mit-x11-oder-zygone). Sie folgt erst nach der Abnahme der ursprünglichen neun Schritte einschließlich Termux:X11.
 
+### Speicherwechsel in Schritt 8
+
+1. Im Speichermenü eines gestoppten Gasts ein neues ext4-Limit von 4 bis 512 GiB oder ein Verzeichnis wählen. Ziel und Gastname müssen bestätigt werden.
+2. Unter der Gastsperre Revision, Mounts, Dateisystem und Platzreserve prüfen. Das bisherige Rootfs bleibt während der Arbeit erhalten. Der Wechsel teilt sich den Rückkehrplatz mit dem Wechsel des Containertyps.
+3. Dateien und Rechte ohne laufenden Gast in einen privaten Bereich kopieren. Keine Android- oder Projektordner einhängen. Das Ziel neu lesen und vor dem Tausch mit der Quelle vergleichen. Nur den Speicherpfad in der Konfiguration ändern.
+4. Beide Verzeichnisse atomar tauschen. Die bisherige Installation samt lokaler Abbildsicherung für eine bestätigte Rückkehr behalten. Unterbrochene Kopien separat erkennen und verwerfen können.
+5. Mit getrennten Testgästen Vergrößern, Verkleinern, beide Speicherrichtungen, Ablehnung ungültiger Ziele, Rückkehr und Aufräumen erproben. Anschließend die vollständige Dev-APK erstellen und prüfen.
+
 ### Portable Sicherung in Schritt 8
 
 **Umgesetzt auf `main-dev`.** [Bedienung](antigem-container-und-pakete.md#portable-droidspaces-sicherung) · [Teststand](antigem-teststand.md#portable-droidspaces-sicherung) · [TAR-Format und Prüfung](../agy_ide_bridge/cmd/guestctl/archive.go) · [Privater Mount und Veröffentlichung](../agy_ide_bridge/cmd/guestctl/portable.go) · [Kompression](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestArchive.kt)

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -116,6 +117,12 @@ func (numericInfo) Uname() (string, error) { return "", nil }
 func (numericInfo) Gname() (string, error) { return "", nil }
 
 func packArchive(dst io.Writer, root string, a archiveInfo, skip map[string]bool) error {
+	return writeArchive(dst, root, a, skip, false)
+}
+
+// A local move also checks the destination by reading it back. Access and
+// inode-change times cannot be compared across filesystems.
+func writeArchive(dst io.Writer, root string, a archiveInfo, skip map[string]bool, local bool) error {
 	if !a.valid() {
 		return invalid
 	}
@@ -153,6 +160,9 @@ func packArchive(dst io.Writer, root string, a archiveInfo, skip map[string]bool
 		if st.Dev != dev {
 			return busy
 		}
+		if local && fi.Mode()&os.ModeDevice != 0 {
+			return unsupported
+		}
 		if fi.Mode()&(os.ModeSocket|os.ModeDevice) != 0 {
 			return nil
 		}
@@ -169,6 +179,9 @@ func packArchive(dst io.Writer, root string, a archiveInfo, skip map[string]bool
 		}
 		h.Name = filepath.Join("rootfs", rel)
 		h.Format = tar.FormatPAX
+		if local {
+			h.AccessTime, h.ChangeTime = time.Time{}, time.Time{}
+		}
 		if !a.owns(h) {
 			return accountConflict
 		}

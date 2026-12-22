@@ -83,6 +83,19 @@ func (g *guest) inspectCopy() error {
 		return damaged
 	}
 	key := g.original + directoryID(slot) + raw
+	if marker, err := read(slot + "/storage"); err == nil {
+		if !matchesStoragePair(marker, g.dir, dir) {
+			return changed
+		}
+		key += marker
+		g.state.StorageCopy = true
+		g.state.CopyDirectory = directoryID(dir+"/rootfs") != "" && missing(dir+"/rootfs.img")
+	} else if !os.IsNotExist(err) {
+		return invalid
+	} else if readErr != nil && (g.state.Router || g.state.Image == 0) && missing(dir+"/rootfs") {
+		// Interrupted before writing the storage marker. No tree exists yet.
+		g.state.StorageCopy = true
+	}
 	// A staging directory, including one left after rollback, cannot be booted
 	// or used as a restore point. Only the exact recorded original qualifies.
 	g.state.TypeCopy = "partial"
@@ -124,7 +137,7 @@ func (g *guest) inspectCopy() error {
 					g.state.PreviousForwards, _ = parseForwards(fields["port_forwards"])
 					g.state.PreviousUpstreams, _ = parseUplinks(fields["upstream_interfaces"])
 					for _, entry := range strings.Split(fields["bind_mounts"], ",") {
-						if m, e := parseMount(entry, !g.state.Isolated); e == nil && !m.ReadOnly {
+						if m, e := parseMount(entry, fields["unprivileged"] == "1"); e == nil && !m.ReadOnly {
 							g.state.PreviousMounts = append(g.state.PreviousMounts, m)
 						}
 					}
@@ -140,20 +153,24 @@ func (g *guest) inspectCopy() error {
 	return nil
 }
 
-func (g *guest) typeAction(lock *os.File) error {
-	if g.Confirm != g.Name || g.state.Image == 0 {
+func (g *guest) copyAction(lock *os.File) error {
+	storage := g.Action == "storage" || g.state.StorageCopy
+	if g.Confirm != g.Name || (!storage && g.state.Image == 0) {
 		return invalid
 	}
 	slot, dir := g.slot(), g.slot()+"/guest"
-	if g.Action == "convert" {
-		if !g.state.CanConvert || g.state.TypeCopy != "" {
+	if g.Action == "convert" || g.Action == "storage" {
+		if g.state.TypeCopy != "" || g.Action == "convert" && !g.state.CanConvert || g.Action == "storage" && !g.validStorageTarget() {
 			return unsupported
 		}
 		if err := g.state.Settings.checkSources(); err != nil {
 			return err
 		}
-		if g.state.Free < g.state.Allocated+512*mib {
+		if (!storage && g.state.Free < g.state.Allocated+512*mib) || g.state.Free < 512*mib {
 			return space
+		}
+		if err := knownTree(g.dir, g.state.Image == 0); err != nil {
+			return err
 		}
 		if err := os.Mkdir(slot, 0700); err != nil {
 			return err
@@ -183,18 +200,22 @@ func (g *guest) typeAction(lock *os.File) error {
 		if err := g.unchanged(); err != nil {
 			return err
 		}
-		return dropCopy(slot)
+		return dropCopy(slot, storage)
 	}
-	if err := knownTree(g.dir); err != nil {
-		return err
-	}
-	if g.Action == "convert" {
+	if g.Action == "storage" {
+		if err := g.prepareStorage(dir); err != nil {
+			return err
+		}
+	} else if g.Action == "convert" {
 		if err := g.prepareConversion(dir); err != nil {
 			return err
 		}
 	} else {
 		if g.state.TypeCopy != "previous" {
 			return changed
+		}
+		if err := knownTree(g.dir, g.state.Image == 0); err != nil {
+			return err
 		}
 		if err := g.verifyOriginal(dir); err != nil {
 			return err
@@ -236,7 +257,7 @@ func syncDir(path string) error {
 	return fd.Sync()
 }
 
-func knownTree(dir string) error {
+func knownTree(dir string, directory bool) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
@@ -244,6 +265,12 @@ func knownTree(dir string) error {
 	for _, f := range entries {
 		switch "/" + f.Name() {
 		case "/rootfs":
+			if directory {
+				if directoryID(dir+"/rootfs") == "" {
+					return invalid
+				}
+				continue
+			}
 			if !privateDir(dir + "/rootfs") {
 				return invalid
 			}
@@ -252,6 +279,9 @@ func knownTree(dir string) error {
 				return busy
 			}
 		case "/rootfs.img", "/.antigem-system", "/.antigem-projects", "/container.config", backupName:
+			if directory && (f.Name() == "rootfs.img" || "/"+f.Name() == backupName) {
+				return invalid
+			}
 			if _, e := regular(dir + "/" + f.Name()); e != nil {
 				return e
 			}
@@ -264,23 +294,34 @@ func knownTree(dir string) error {
 
 // Remove individual known files only. A mounted or unexpected directory
 // never becomes a recursive delete target, including after an interruption.
-func dropCopy(slot string) error {
+func dropCopy(slot string, storage bool) error {
 	dir := slot + "/guest"
 	if err := os.Remove(slot + "/preparing"); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
-		if err := knownTree(dir); err != nil {
+		directory := storage && missing(dir+"/rootfs.img")
+		if err := knownTree(dir, directory); err != nil {
 			return err
 		}
 		if err := os.Remove(slot + "/record"); err != nil && !os.IsNotExist(err) {
 			return err
+		}
+		// Only the recorded inactive rootfs may contain a directory tree.
+		// The helper holds both locks in a private, mount-free namespace.
+		if directory {
+			if err := removeStorageTree(dir); err != nil {
+				return err
+			}
 		}
 		for _, name := range []string{"/rootfs", "/rootfs.img", backupName, "/container.config", "/.antigem-projects", "/.antigem-system", ""} {
 			if err := os.Remove(dir + name); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 		}
+	}
+	if err := os.Remove(slot + "/storage"); err != nil && !os.IsNotExist(err) {
+		return err
 	}
 	if err := os.Remove(slot); err != nil {
 		return err
@@ -391,22 +432,30 @@ func (g *guest) prepareConversion(dir string) error {
 	if err = out.Sync(); err != nil {
 		return err
 	}
-	if err = knownTree(dir); err != nil {
+	if err = knownTree(dir, false); err != nil {
 		return err
 	}
-	record := conversion{g.Name, g.Profile, g.source, directoryID(g.dir), directoryID(dir), fmt.Sprintf("%x", sum), g.owner}
+	return g.saveRecord(dir, fmt.Sprintf("%x", sum))
+}
+
+func (g *guest) saveRecord(dir, checksum string) error {
+	record := conversion{g.Name, g.Profile, g.source, directoryID(g.dir), directoryID(dir), checksum, g.owner}
 	data, err := json.Marshal(record)
 	if err != nil {
 		return err
 	}
-	if err := writeNew(g.slot()+"/preparing", string(data)); err != nil {
+	return g.writeRecord("record", string(data))
+}
+
+func (g *guest) writeRecord(file, value string) error {
+	if err := writeNew(g.slot()+"/preparing", value); err != nil {
 		return err
 	}
-	return os.Rename(g.slot()+"/preparing", g.slot()+"/record")
+	return os.Rename(g.slot()+"/preparing", g.slot()+"/"+file)
 }
 
 func (g *guest) verifyOriginal(dir string) error {
-	if err := knownTree(dir); err != nil {
+	if err := knownTree(dir, g.state.StorageCopy && g.state.CopyDirectory); err != nil {
 		return err
 	}
 	data, err := read(g.slot() + "/record")
@@ -431,21 +480,28 @@ func (g *guest) verifyOriginal(dir string) error {
 		return damaged
 	}
 	old := guest{request: g.request, dir: g.dir, raw: raw}
-	if old.parse(share) != nil || old.state.Isolated == g.state.Isolated || old.owner != g.owner || old.source != g.source {
+	if old.parseAt(share, dir) != nil || (old.state.Isolated == g.state.Isolated) != g.state.StorageCopy || old.owner != g.owner || old.source != g.source {
 		return damaged
 	}
-	fi, err := regular(dir + "/rootfs.img")
-	if err != nil || fi.Size() != g.state.Image {
-		return damaged
-	}
-	img, err := os.Open(dir + "/rootfs.img")
-	if err != nil {
-		return err
-	}
-	defer img.Close()
-	sum, err := transfer(img, nil, g.state.Image, g.Name+"\n"+g.Profile+"\n"+share+raw)
-	if err != nil || fmt.Sprintf("%x", sum) != r.Checksum {
-		return damaged
+	if g.state.StorageCopy {
+		old.identity = g.Name + "\n" + g.Profile + "\n" + share
+		if err := old.verifyStorage(dir, r.Checksum); err != nil {
+			return err
+		}
+	} else {
+		fi, err := regular(dir + "/rootfs.img")
+		if err != nil || fi.Size() != g.state.Image {
+			return damaged
+		}
+		img, err := os.Open(dir + "/rootfs.img")
+		if err != nil {
+			return err
+		}
+		defer img.Close()
+		sum, err := transfer(img, nil, g.state.Image, g.Name+"\n"+g.Profile+"\n"+share+raw)
+		if err != nil || fmt.Sprintf("%x", sum) != r.Checksum {
+			return damaged
+		}
 	}
 	if old.customNAT {
 		return unsupported

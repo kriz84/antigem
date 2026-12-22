@@ -140,6 +140,29 @@ func reserveStorage() error {
 	return nil
 }
 
+// Only format an exclusively created image in a private staging directory.
+func mountNewImage(dir string, size int64) error {
+	image, root := dir+"/rootfs.img", dir+"/rootfs"
+	var err error
+	if err = writeNew(image, ""); err != nil {
+		return err
+	}
+	if err = os.Truncate(image, size); err != nil {
+		return err
+	}
+	format := "/system/bin/mke2fs"
+	if _, e := os.Stat(format); e != nil {
+		format = "/system/bin/mkfs.ext4"
+	}
+	if err = exec.Command(format, "-t", "ext4", "-F", "-m", "0", "-L", "rootfs", image).Run(); err != nil {
+		return err
+	}
+	if err = exec.Command(bb, "mount", "-t", "ext4", "-o", "loop,rw,nosuid,nodev,noexec,noatime", image, root).Run(); err != nil {
+		return err
+	}
+	return nil
+}
+
 // Always format a fresh private image. Never trust host settings in an archive.
 func importArchive(raw string) error {
 	var t archiveTarget
@@ -182,25 +205,11 @@ func importArchive(raw string) error {
 		}
 		_ = os.Remove(dir)
 	}()
-	image := dir + "/rootfs.img"
 	if err = os.Mkdir(root, 0700); err != nil {
 		return err
 	}
-	if err = writeNew(image, ""); err != nil {
-		return err
-	}
 	size := int64(t.Size) << 30
-	if err = os.Truncate(image, size); err != nil {
-		return err
-	}
-	format := "/system/bin/mke2fs"
-	if _, e := os.Stat(format); e != nil {
-		format = "/system/bin/mkfs.ext4"
-	}
-	if err = exec.Command(format, "-t", "ext4", "-F", "-m", "0", "-L", "rootfs", image).Run(); err != nil {
-		return err
-	}
-	if err = exec.Command(bb, "mount", "-t", "ext4", "-o", "loop,rw,nosuid,nodev,noexec,noatime", image, root).Run(); err != nil {
+	if err = mountNewImage(dir, size); err != nil {
 		return err
 	}
 	mounted = true

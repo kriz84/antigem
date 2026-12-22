@@ -36,6 +36,7 @@ var (
 )
 
 type request struct {
+	GiB      *int    `json:"gib,omitempty"`
 	Name     string  `json:"name"`
 	Profile  string  `json:"profile"`
 	PID      int     `json:"pid"`
@@ -46,6 +47,9 @@ type request struct {
 }
 
 type report struct {
+	StorageCopy       bool          `json:"storageCopy,omitempty"`
+	CanStore          bool          `json:"canStore,omitempty"`
+	CopyDirectory     bool          `json:"copyDirectory,omitempty"`
 	Router            bool          `json:"router,omitempty"`
 	Routers           []string      `json:"routers,omitempty"`
 	Clients           []string      `json:"clients,omitempty"`
@@ -126,10 +130,31 @@ func main() {
 	if len(os.Args) == 4 && os.Args[1] == "archive-worker" {
 		os.Exit(portableWorker(os.Args[2], os.Args[3]))
 	}
-	if len(os.Args) != 2 {
+	var err error
+	switch {
+	case len(os.Args) == 3 && os.Args[1] == "storage-worker":
+		if os.Geteuid() != 0 || privateMounts() != nil {
+			os.Exit(45)
+		}
+		err = run(os.Args[2], false)
+	case len(os.Args) == 2:
+		var r request
+		_ = json.Unmarshal([]byte(os.Args[1]), &r)
+		switch r.Action {
+		case "storage", "rollback", "dropcopy":
+			cmd := exec.Command("/proc/self/exe", "storage-worker", os.Args[1])
+			cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: unix.CLONE_NEWNS}
+			cmd.Stdout = os.Stdout
+			if cmd.Run() != nil {
+				os.Exit(45)
+			}
+			return
+		default:
+			err = run(os.Args[1], false)
+		}
+	default:
 		os.Exit(45)
 	}
-	err := run(os.Args[1], false)
 	if err != nil {
 		code := "failed"
 		for _, e := range []error{invalid, changed, busy, damaged, space, unsupported, accountConflict, addressTaken, portTaken, networkUnknown, mountError, ipv6PortsUnavailable, gatewayInvalid, gatewayPinned} {
@@ -203,7 +228,7 @@ func checkPID(r request) error {
 
 func offline(dir string) error {
 	mounts, err := os.ReadFile("/proc/self/mountinfo")
-	if err != nil || strings.Contains(string(mounts), " "+dir+"/") {
+	if err != nil || strings.Contains(string(mounts), " "+dir+"/") || strings.Contains(string(mounts), " "+dir+" ") {
 		return busy
 	}
 	loops, err := os.ReadDir("/sys/block")
@@ -312,11 +337,11 @@ func run(raw string, export bool) error {
 			return busy
 		}
 	}
-	if r.Action == "convert" || r.Action == "rollback" || r.Action == "dropcopy" {
-		if g.state.Router {
+	if r.Action == "storage" || r.Action == "convert" || r.Action == "rollback" || r.Action == "dropcopy" {
+		if g.state.Router && r.Action != "storage" && !g.state.StorageCopy {
 			return unsupported
 		}
-		if err = g.typeAction(lock); err != nil {
+		if err = g.copyAction(lock); err != nil {
 			return err
 		}
 	} else if r.Action == "save" {
@@ -379,6 +404,12 @@ func (g *guest) load() error {
 		} else if !os.IsNotExist(e) {
 			return invalid
 		}
+	} else {
+		fi, e := os.Lstat(g.dir + "/rootfs")
+		if e != nil || !fi.IsDir() {
+			return invalid
+		}
+		key += signature(fi)
 	}
 	g.original = digest(key)
 	if err = g.inspectCopy(); err != nil {
@@ -405,6 +436,7 @@ func (g *guest) probe() {
 			g.state.Resources.Quota = string(caps["cpu_limit"]) == "1"
 			g.state.Resources.Pinning = string(caps["cpu_pinning"]) == "1"
 			g.state.Resources.Pids = string(caps["pids_limit"]) == "1"
+			g.state.CanStore = g.canStore(caps)
 			g.state.CanConvert = !g.state.Router && g.canConvert(caps)
 			g.state.HasBridge = string(caps["bridge"]) == "1"
 			g.state.CanNetwork = string(caps["net_ns"]) == "1" && string(caps["veth"]) == "1" &&
@@ -425,7 +457,7 @@ func (g *guest) unchanged() error {
 	}
 	fresh := guest{request: g.request, dir: g.dir}
 	if e := fresh.load(); e != nil || fresh.original != g.original ||
-		(g.Action != "convert" && fresh.state.Revision != g.Revision) {
+		(g.Action != "convert" && g.Action != "storage" && fresh.state.Revision != g.Revision) {
 		return changed
 	}
 	return nil
