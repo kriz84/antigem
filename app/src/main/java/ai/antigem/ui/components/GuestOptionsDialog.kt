@@ -35,13 +35,17 @@ internal fun GuestOptionsDialog(
 ) {
     val context = LocalContext.current
     val controller = remember(context, guest, share) { GuestController(context, guest, share) }
+    var exporting by remember(guest) { mutableStateOf<GuestOptions?>(null) }
+    exporting?.let { state ->
+        GuestExportDialog(guest, share, state) { exporting = null }
+    }
     val services = remember(guest, details, share) {
         if (details != null && details.container == guest && share != null &&
             Droidspaces.setupAccount(details, share) != null) GuestServices(details, share) else null
     }
     GuestOptionsPanel(guest, share?.source, { controller.inspect() }, { opts ->
         if (details == null) null else Droidspaces().vitals(details, share, opts)
-    }, controller::apply, onClose, services = if (services == null) null else { close ->
+    }, controller::apply, onClose, onExport = { exporting = it }, services = if (services == null) null else { close ->
         GuestServicesDialog(services, close)
     })
 }
@@ -56,7 +60,8 @@ internal fun GuestOptionsPanel(
     observe: suspend (GuestOptions) -> GuestVitals?,
     apply: suspend (GuestAction, GuestOptions, GuestSettings, String) -> Unit,
     onClose: () -> Unit,
-    services: (@Composable (close: () -> Unit) -> Unit)? = null
+    services: (@Composable (close: () -> Unit) -> Unit)? = null,
+    onExport: ((GuestOptions) -> Unit)? = null
 ) {
     val t = L.droidspaces
     val scope = rememberCoroutineScope()
@@ -230,7 +235,20 @@ internal fun GuestOptionsPanel(
                                 Section.TYPE -> TypeOptions(current, running) { pending = it }
                                 Section.FOLDERS -> FolderOptions(current, edit, running, projects,
                                     "/home/${guest.managed?.id}/projects", live) { draft = it }
-                                Section.STORAGE -> ImageOptions(current, running) { pending = it }
+                                Section.STORAGE -> {
+                                    ImageOptions(current, running) { pending = it }
+                                    if (onExport != null) {
+                                        HorizontalDivider()
+                                        Text(t.archiveSource, style = MaterialTheme.typography.titleMedium)
+                                        Text(t.archiveHint, style = MaterialTheme.typography.bodySmall)
+                                        if (running && current.image == 0L) Text(t.optOffline)
+                                        OutlinedButton(onClick = { onExport(current) }, enabled = !running && working == null,
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                            Icon(Icons.Outlined.FileUpload, null)
+                                            Text(t.archiveExport, Modifier.padding(start = 8.dp))
+                                        }
+                                    }
+                                }
                                 Section.PROCESSES -> {
                                     Text(t.optProcessesHint, style = MaterialTheme.typography.bodySmall)
                                     val procs = live?.processes.orEmpty()

@@ -6,6 +6,7 @@ import ai.antigem.data.local.droidspaces.Droidspaces
 import ai.antigem.data.local.droidspaces.Engine
 import ai.antigem.data.local.droidspaces.GuestIde
 import ai.antigem.i18n.L
+import ai.antigem.ui.components.GuestCreation
 import ai.antigem.theme.AppColors
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.ui.settings.chroot.ChrootNote
@@ -33,7 +34,7 @@ import kotlinx.coroutines.CancellationException
 /** A running container is not necessarily the agent or IDE destination. */
 @Composable
 internal fun DroidspacesRuntimeCard(refresh: Int,
-                                   manage: (String?) -> Unit, create: () -> Unit) {
+                                   manage: (String?) -> Unit, create: (GuestCreation) -> Unit) {
     val context = LocalContext.current
     val t = L.droidspaces
     val installs by ChrootManager.installs.collectAsState()
@@ -70,9 +71,15 @@ internal fun DroidspacesRuntimeCard(refresh: Int,
             }
             GuestRows(items.orEmpty(), active?.target, manage)
             if (items != null) {
-                OutlinedButton(onClick = create, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 50.dp)
+                OutlinedButton(onClick = { create(GuestCreation.CATALOG) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 50.dp)
                     .searchableSetting(SettingsSection.SERVERS, L.droidspaces.createGuest, keywords = "rootfs repository ubuntu debian linux containers")) {
                     Text("+  ${t.createGuest}")
+                }
+                OutlinedButton(onClick = { create(GuestCreation.ARCHIVE) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 50.dp)
+                        .searchableSetting(SettingsSection.SERVERS, L.droidspaces.archiveImport,
+                            keywords = "Droidspaces backup restore tar.gz tar.xz Sicherung")) {
+                    Text(t.archiveImport)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

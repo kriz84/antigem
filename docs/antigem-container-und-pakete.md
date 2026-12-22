@@ -1,6 +1,6 @@
 # Mehrere Linux-Container und Pakete in AntiGem
 
-21.12.2026 · `main-dev` auf Basis von V3 Beta 1 · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
+22.12.2026 · `main-dev` auf Basis von V3 Beta 4 · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
 
 - [Umstieg auf V3 und neue Branches](antigem-v3-migration.md)
 
@@ -23,6 +23,7 @@ Unter **Where agents run → Droidspaces-Engine** den Namen antippen und **Conta
 | die Internetverbindung wählen, eine Gastadresse festlegen oder einen Dienst freigeben | **[NAT und Ports](#nat-und-ports)** öffnen. Die Übersicht zeigt die IPv4-Adresse, bei manueller Auswahl die erste Schnittstelle und die Zahl der Weiterleitungen. |
 | CPU-Kerne, RAM und Swap festlegen | **[Ressourcengrenzen](#ressourcengrenzen)** öffnen. Beim laufenden Gast hier auch die tatsächlich gemeldeten Grenzen prüfen. |
 | einen Handyordner einbinden | Unter **Freigaben → [Eigene Bind-Mounts](#eigene-bind-mounts)** eine lokale Quelle und ein Gastziel wählen. |
+| den Gast auf ein anderes Gerät mitnehmen | [Archiv exportieren und importieren](#portable-droidspaces-sicherung). Die gemeinsamen Projekte separat sichern. |
 | Werkzeuge installieren | **Einstellungen → Pakete und Werkzeuge** öffnen und das gewünschte System wählen. Die Gastkarte enthält einen Hinweis auf diese gemeinsame Auswahl. |
 
 ### Ressourcengrenzen
@@ -199,7 +200,35 @@ Beim Gerätetest unter Android blieb die sichtbare UID im unprivilegierten Gast 
 3. Zum Zurücksetzen **Linux wiederherstellen** wählen. Dabei gehen nach der Sicherung im Gast entstandene Änderungen verloren. Namen eingeben, bestätigen und erst nach Erfolg wieder starten. Die Sicherung bleibt erhalten.
 4. **Sicherung löschen** entfernt nach Namensbestätigung nur die lokale Kopie. Der Container bleibt bestehen.
 
-Der Helfer aus der APK arbeitet im privaten Gastverzeichnis. Er sperrt den Start in AntiGem, prüft Zustand und Abbild vor dem Austausch erneut und kopiert nur belegte Bereiche. Die Kopie `.antigem-rootfs.v1` enthält am Ende eine Prüfsumme. Sie ist für die Wiederherstellung desselben Gasts vorgesehen und enthält sensible Daten. Verzeichnisinstallationen erhalten keine Abbildaktionen. Für eine portable Sicherung, Größenänderung oder Migration ist ein eigener Ablauf vorgesehen.
+Der Helfer aus der APK arbeitet im privaten Gastverzeichnis. Er sperrt den Start in AntiGem, prüft Zustand und Abbild vor dem Austausch erneut und kopiert nur belegte Bereiche. Die Kopie `.antigem-rootfs.v1` enthält am Ende eine Prüfsumme. Sie ist für die Wiederherstellung desselben Gasts vorgesehen und enthält sensible Daten. Verzeichnisinstallationen erhalten keine Abbildaktionen. Für den Wechsel auf ein anderes Gerät gibt es eine eigene Archivfunktion.
+
+### Portable Droidspaces-Sicherung
+
+**Stand im Quellcode nach der Beta-4-APK.** Die lokale Kopie bleibt für das Zurücksetzen desselben Gasts erhalten. Eine Archivdatei lässt sich unter einem neuen Namen auf demselben Gerät einlesen. Das Format ist auch für die Übertragung auf ein anderes kompatibles ARM64-Gerät mit der AntiGem-Engine vorgesehen. Dieser Gerätewechsel steht als Test noch aus.
+
+1. Speichere deine Arbeit, trenne bei Bedarf den IDE-Workspace und stoppe den Gast.
+2. Öffne **Containeroptionen → Sicherung und Wiederherstellung → Archiv exportieren**.
+3. Wähle das Dateiformat und die Stufe. Tippe auf **Speicherort auswählen** und halte AntiGem bis zur Abschlussmeldung geöffnet. Das Ziel muss große Dateien unterstützen.
+4. Sichere **`~/projects` separat**. Die Sicherung enthält Linux-Dateien, Konten, private Home-Verzeichnisse und installierte Werkzeuge. Android-Ordner, die Inhalte von Freigaben, die lokale Abbildkopie sowie virtuelle Verzeichnisse wie `/proc` und `/sys` bleiben draußen.
+
+| Format | Voreinstellung | Wofür eignet es sich? |
+|---|---|---|
+| `.tar.gz` | Stufe 6 | Regelmäßige Sicherungen. Für einen schnelleren Export eine niedrigere Stufe wählen. |
+| `.tar.xz` | Stufe 3 | Wenn eine kleinere Datei wichtig ist. Hohe Stufen kosten Zeit und RAM. Die Schätzung gilt für den Kompressor allein. Reicht der Speicher der App nicht aus, bleibt der Export auf dieser Stufe gesperrt. |
+
+Der Regler reicht bei beiden Formaten von 1 bis 9. Während der Übertragung kannst du mit **Abbrechen** aussteigen. Beim abschließenden Speichern ist der Abbruch gesperrt. Die App komprimiert während des Lesens. Sie braucht keine vollständige unkomprimierte Zwischenkopie.
+
+**Das Archiv ist unverschlüsselt.** Es kann private SSH-Schlüssel, Zugangsdaten, Anwendungsdaten und Rechnerkennungen enthalten. Bewahre es geschützt auf. Die eingebaute SHA-256-Prüfung kann Beschädigungen erkennen. Sie bestätigt keine vertrauenswürdige Herkunft.
+
+**Wiederherstellen**
+
+1. Unter **Where agents run** oder **Manage Workspace** auf der Droidspaces-Karte **Archiv importieren** wählen. Das geht auch ohne bereits installierten Gast. Für Ubuntu und Debian muss ein verwendbarer lokaler Projektordner eingerichtet sein.
+2. Ein mit dieser AntiGem-Droidspaces-Funktion erzeugtes Archiv auswählen. Das Dateiformat erkennt die App am Inhalt. Chroot-Sicherungen, Katalogabbilder und Exporte der separaten Droidspaces-App besitzen einen anderen Aufbau.
+3. Profil, neuen Namen und Abbildgröße prüfen. Eine vorhandene Installation bleibt erhalten. Bei einem Konflikt schlägt AntiGem einen freien Namen vor. Das neue mitwachsende ext4-Abbild darf 4 bis 512 GiB groß sein. Auf dem Handy muss Platz für die entpackten Daten und eine Reserve von 512 MiB bleiben.
+4. Bei vertrauter Quelle das Häkchen setzen und **Als neuen Container importieren** wählen. Erst nach vollständiger Prüfung erscheint der neue Gast. Er bleibt **gestoppt und unprivilegiert**. Bei einer privilegierten Quelle prüft der Helfer die Zuordnung der Konten und bricht bei Konflikten ab.
+5. Vor dem ersten Start die Einstellungen prüfen. Die Kopie erhält NAT und einen neuen Containernamen. Zusätzliche Freigaben, Portregeln und Gateway-Zuordnungen werden nicht übernommen. Ubuntu und Debian bekommen beim Start Schreibzugriff auf den im Dialog angezeigten Projektordner des Zielgeräts. OpenWrt erhält keinen Projektordner. Eigene Einstellungen **innerhalb** von OpenWrt gehören zum Dateisystem und bleiben erhalten.
+
+[Gerätetests und offene Prüfungen](antigem-teststand.md#portable-droidspaces-sicherung)
 
 ## Einen weiteren Gast erstellen
 

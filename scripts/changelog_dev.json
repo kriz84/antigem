@@ -1,5 +1,8 @@
 {
   "3.0.0-beta.4": [
+    "Add portable backups for stopped AntiGem Droidspaces guests. Choose .tar.gz or .tar.xz and a compression level from 1 to 9. Show XZ memory requirements and allow cancellation during transfer. Keep the existing local image recovery slot.",
+    "Import an AntiGem Droidspaces archive from the container list or workspace manager. Preview the Linux profile and image size, pick a free name and verify the file before publishing a fresh, stopped, unprivileged guest. Reconnect current projects for Ubuntu and Debian. Exclude Android shares, port rules and device configuration.",
+    "Verify the archive checksum, compression trailer, links, ownership and available storage. Test backups on the S24 Ultra with Ubuntu and OpenWrt, including an offline privileged Ubuntu source. Update the English and German dialogs, language index, Gitea pin, tests and guide.",
     "After the Beta 4 APK, show each OpenWrt router’s actual WAN and LAN addresses and the default IPv4 gateway on assigned guests. Leave missing addresses blank during startup. Update English, German and the Gitea language pin.",
     "Test two OpenWrt routers with Ubuntu and Debian on the S24 Ultra. Verify local IPv6, isolation with overlapping subnets, different DHCP ranges and recovery after a controlled router outage. Keep internet IPv6 and incoming connections from a second device open for testing.",
     "Document where X11 Desktop installs packages with a guest workspace active. Plan guest X11 tests and a separate evaluation of Zygone while Android stays running.",

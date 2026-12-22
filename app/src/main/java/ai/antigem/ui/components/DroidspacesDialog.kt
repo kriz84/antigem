@@ -65,10 +65,12 @@ internal fun DroidspacesNewShell(preferred: LinuxRuntime.Guest?, onClose: () -> 
     if (manage) DroidspacesDialog(initialFailure = failure, onClose = onClose)
 }
 
+internal enum class GuestCreation { CATALOG, ARCHIVE }
+
 @Composable
 internal fun DroidspacesDialog(
     initialName: String? = null,
-    create: Boolean = false,
+    create: GuestCreation? = null,
     initialFailure: Droidspaces.Problem? = null,
     onTabOpened: () -> Unit = {},
     onClose: () -> Unit
@@ -83,6 +85,7 @@ internal fun DroidspacesDialog(
     var sudoTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
     var confirmModule by remember { mutableStateOf(false) }
     var setup by remember { mutableStateOf<SetupTarget?>(null) }
+    var importing by remember { mutableStateOf<SetupTarget?>(null) }
     var stop by remember { mutableStateOf<Droidspaces.Container?>(null) }
     var restart by remember { mutableStateOf(false) }
     var options by remember { mutableStateOf(false) }
@@ -158,17 +161,18 @@ internal fun DroidspacesDialog(
         }
     }
 
-    fun openCatalog() {
+    fun openCreation(method: GuestCreation) {
         perform(t.checking) {
             refresh(null, engine::check)
             val current = requireNotNull(status)
-            if (current.checks?.routerReady == true || current.projects != null && current.checks?.ubuntuBase == true &&
+            if (method == GuestCreation.ARCHIVE) importing = engine.setupTarget(current)
+            else if (current.checks?.routerReady == true || current.projects != null && current.checks?.ubuntuBase == true &&
                 (current.checks.ubuntuReady || current.projects.owner in 10000..65533)) setup = engine.setupTarget(current)
         }
     }
 
     LaunchedEffect(Unit) {
-        if (create) openCatalog()
+        if (create != null) openCreation(create)
         else if (initialFailure == null) perform(t.loading) { refresh(initialName) }
     }
     environment?.let { target ->
@@ -201,6 +205,12 @@ internal fun DroidspacesDialog(
                     }
                 }) { Text(t.sudoSetup) }
             })
+    }
+    importing?.let { current ->
+        GuestImportDialog(current, containers.map { it.name }.toSet(), onClose = { importing = null }) { name ->
+            importing = null
+            perform(t.loading) { refresh(name) }
+        }
     }
     setup?.let { current ->
         RootfsCatalogDialog(current, containers.map { it.name }.toSet(), onClose = { setup = null }) { image, draft ->
@@ -337,9 +347,14 @@ internal fun DroidspacesDialog(
                         } else if (guest == null) {
                             val current = status
                             if (ready && current != null) {
-                                Button(onClick = ::openCatalog, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                Button(onClick = { openCreation(GuestCreation.CATALOG) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                                     Icon(Icons.Outlined.Add, null)
                                     Text(t.createGuest, Modifier.padding(start = 8.dp))
+                                }
+                                OutlinedButton(onClick = { openCreation(GuestCreation.ARCHIVE) },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                    Icon(Icons.Outlined.FileDownload, null)
+                                    Text(t.archiveImport, Modifier.padding(start = 8.dp))
                                 }
                                 if (current.checks != null && !current.checks.routerReady && (current.projects == null || !current.checks.ubuntuBase ||
                                     (!current.checks.ubuntuReady && current.projects.owner !in 10000..65533))) {

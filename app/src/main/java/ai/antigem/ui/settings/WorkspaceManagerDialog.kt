@@ -8,6 +8,7 @@ import ai.antigem.data.local.chroot.ChrootManager
 import ai.antigem.data.local.droidspaces.GuestIde
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
+import ai.antigem.ui.components.GuestCreation
 import ai.antigem.ui.components.DroidspacesDialog
 import ai.antigem.ui.ide.GuestIdeBar
 import ai.antigem.ui.settings.chroot.ChrootManageScreen
@@ -37,7 +38,7 @@ internal fun WorkspaceManagerDialog(onClose: () -> Unit) {
     var review by remember { mutableStateOf<ChrootChange?>(null) }
     var chroot by remember { mutableStateOf<String?>(null) }
     var guest by remember { mutableStateOf<String?>(null) }
-    var create by remember { mutableStateOf(false) }
+    var create by remember { mutableStateOf<GuestCreation?>(null) }
     var engine by remember { mutableStateOf(false) }
     var environment by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(1) }
@@ -62,11 +63,11 @@ internal fun WorkspaceManagerDialog(onClose: () -> Unit) {
             if (BuildConfig.HAS_CHROOT && BuildConfig.TARGET_ABI == "arm64") {
                 DroidspacesRuntimeCard(refresh, manage = {
                     guest = it
-                    create = false
+                    create = null
                     engine = true
                 }, create = {
                     guest = null
-                    create = true
+                    create = it
                     engine = true
                 })
             }

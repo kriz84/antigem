@@ -2,6 +2,34 @@
 
 Stand 22.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Portable Droidspaces-Sicherung
+
+**22.12.2026 · S24 Ultra · `main-dev` nach der Beta-4-APK** · [Bedienung](antigem-container-und-pakete.md#portable-droidspaces-sicherung) · Sprachen `d905a9e`.
+
+| Test | Ergebnis |
+|---|---|
+| OpenWrt 24.10.7 mit XZ 3 | 1.347 Einträge im ersten Export und Import verglichen. Die Kopie startete mit `procd`. |
+| Ubuntu 24.04 mit Gzip 6 | 10.039 Einträge im ersten Durchlauf verglichen. Die Kopie startete mit `systemd`, UID 1000 und Schreibzugriff auf einen eigenen Test-Projektordner. |
+| Sicherung nach der ersten Nutzung | Im laufenden Gast eine Datei mit Modus `0640`, einen Hardlink und einen symbolischen Link erstellt. Nach dem Stopp exportiert, in einen zweiten Gast importiert und erneut exportiert. Bei OpenWrt stimmten 1.346 Einträge und bei Ubuntu 10.060 Einträge überein. Verglichen wurden Inhalt, Typ, Pfad, Links, UID/GID, Modus, Änderungszeit und die übernommenen erweiterten Attribute. Die Datei in der externen Projektfreigabe fehlte wie vorgesehen im Archiv. |
+| Privilegierte Quelle | Eine gesonderte Ubuntu-Testinstallation mit der Besitzer-ID 10459 blieb gestoppt. Der Import legte eine unprivilegierte Kopie an. Geprüft wurden Gastkonto, Besitzer des Home-Verzeichnisses und Zuordnung der Projektfreigabe zu UID 1000. |
+| Fehlerfälle am Gerät | Der Helfer lehnte einen Export im Betrieb, einen belegten Zielnamen, einen gegenüber der Vorschau geänderten Header sowie das fehlende Abschlusssignal ab. Der vorhandene Gast blieb erhalten. |
+| Aufräumen | Testgäste und ihre Protokolle entfernt. Die Weiterleitung für IPv4 und IPv6 und die Liste der Testbrücken entsprachen dem Ausgangszustand. Die zwei vorhandenen Systeme blieben gestoppt. Konfigurationsprüfsummen, Projektmarkierungen und die geprüften Abbild-Metadaten waren unverändert. |
+
+**Kompressionsvergleich.** Dasselbe OpenWrt-TAR nach dem ersten Start mit 16.666.112 Byte. Je ein Lauf mit dem Kotlin-Code unter Java 21 im Chroot. Zeiten für Kompression und Lesen der Vorschau, ohne Export aus ext4 und ohne Android-Dateidialog. Jede Datei ließ sich wieder bytegenau dekomprimieren. Die RAM-Angaben stammen aus der Schätzung des XZ-Encoders.
+
+| Format | Stufe | Archiv in Byte | Zeit | XZ-RAM |
+|---|---|---|---|---|
+| Gzip | 1 | 4.607.834 | 251 ms | – |
+| Gzip | 6 | 4.206.266 | 565 ms | – |
+| Gzip | 9 | 4.181.809 | 1774 ms | – |
+| XZ | 1 | 3.404.904 | 1005 ms | 9 MiB |
+| XZ | 3 | 3.346.068 | 2035 ms | 31 MiB |
+| XZ | 6 | 3.026.364 | 6156 ms | 93 MiB |
+
+- Gezielter Kotlin- und Compose-Build der Änderungen gegen die vorhandenen Debug-Abhängigkeiten. Das Gradle-Modul `i18n-core` wurde neu übersetzt. Alle 111 Droidspaces-JUnit-Tests, 43 Go-Tests mit fünf zusätzlichen Untertests und 32 Python-Tests bestanden. `go vet` für `cmd/guestctl` und die Validierung aller zwölf Sprachpakete waren erfolgreich.
+- Für den Vergleich wurden die TAR-Daten und das Ergebnis des Kotlin-Decoders vorübergehend im privaten Testverzeichnis gespeichert. Die App verwendet Prozess-Pipes. Der Helfer las die geprüften Daten vom Testgerät. Die Kombination aus Android-Dateidialog, Kompression und Root-Prozess muss mit der nächsten APK noch durchgehend geprüft werden.
+- Ebenfalls offen sind ein Verzeichnisgast auf dem Handy, Debian als Archivquelle, der Wechsel auf ein zweites Gerät und große reale Werkzeuginstallationen. Dieser Durchlauf hat keine APK gebaut oder installiert.
+
 ## Beta 4 und dauerhafte Build-Werkzeuge
 
 **AntiGem-3.0.0-beta.4-Dev.apk** · ARM64-Debug · `ai.antidev` · Code 175 · App aus `7f875ad0` · GitHub `main` bis `5eddf63e` · Sprachen `94ca832`.

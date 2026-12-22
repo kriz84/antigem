@@ -19,16 +19,26 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 | 5 · IDE und Agenten | Gast-Bridge, Editor, Git, Dateien, Run und CLI-Agenten | Die Arbeitsumgebung für neue Gast-Chats mit Schritt 2 verbinden. Bestehende Chats behalten ihr Ziel. |
 | 6 · Werkzeuge | Zentrale Paketauswahl, Versionen und Installation pro Ziel | Android-Projekt vollständig im Gast bauen, danach NDK/CMake, Flutter und React Native prüfen. Dauerhafte PATH-Änderungen an das Gastkonto binden. |
 | 7 · Dateien und Android | Schreibbarer Projektordner und [eigene Bind-Mounts](antigem-container-und-pakete.md#eigene-bind-mounts) mit Zugriff und sichtbarer UID | Wechseldatenträger am Gerät prüfen, Dateitransfer bei eingeschränkten Rechten, Android-Dienste, [Desktop und Ton im Gast](#desktop-im-gast-mit-x11-oder-zygone). |
-| 8 · Containeroptionen | Containertyp mit Rückkehr, systemd-Dienste, Prozesse, [Ressourcengrenzen](#ressourcen-eines-gasts), DNS, IPv6, [NAT-Schnittstellen](#nat-verbindung-pro-gast), Offline, [OpenWrt als Gateway](#gateway-mit-openwrt-in-schritt-8), [Portbereiche über IPv4 und IPv6](#portbereiche-und-ipv6-in-schritt-8) und lokale Abbildsicherung | [Weitere Optionen](#weitere-optionen-der-droidspaces-app), portabler Export und Import, Abbildgröße, Reparatur und sicheres Entfernen. |
+| 8 · Containeroptionen | Containertyp mit Rückkehr, systemd-Dienste, Prozesse, [Ressourcengrenzen](#ressourcen-eines-gasts), DNS, IPv6, [NAT-Schnittstellen](#nat-verbindung-pro-gast), Offline, [OpenWrt als Gateway](#gateway-mit-openwrt-in-schritt-8), [Portbereiche über IPv4 und IPv6](#portbereiche-und-ipv6-in-schritt-8) sowie lokale und [portable Sicherungen](#portable-sicherung-in-schritt-8) | [Weitere Optionen](#weitere-optionen-der-droidspaces-app), Abbildgröße, Reparatur und sicheres Entfernen. |
 | 9 · Diagnose | Engine- und Kernelprüfung, Zugriffstest und einzelne Gerätetests | Verständliche Diagnose pro Funktion, vollständiger Ablauf von der Installation bis zum Build und erneute Tests mit Termux und Chroot. |
 
 ### Empfohlene nächste Schritte
 
 1. **OpenWrt und Netzwerk.** Zwei Clients, zwei getrennte LANs und die Rückkehr nach einem Routerausfall wurden auf dem S24 Ultra geprüft. Die Adressabfrage ist [am Gerät geprüft](antigem-teststand.md#openwrt-als-gateway). Beim nächsten APK-Test die Anzeige für beide Router kontrollieren. Externes IPv6 erst nach einer erfolgreichen Gegenprobe über Android prüfen. Die eingehenden NAT-Portregeln zusätzlich von einem zweiten Gerät im LAN prüfen.
-2. **Portable Sicherung.** Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
+2. **Portable Sicherung.** Dateien, Rechte und Neustart von Ubuntu und OpenWrt auf dem S24 Ultra geprüft. Beim nächsten APK-Test den vollständigen Dateidialog, einen Verzeichnisgast und den Import auf einem zweiten Gerät prüfen. Danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
 3. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
 
 **Ganz zum Schluss** steht die optionale Erprobung von [Zygone](#desktop-im-gast-mit-x11-oder-zygone). Sie folgt erst nach der Abnahme der ursprünglichen neun Schritte einschließlich Termux:X11.
+
+### Portable Sicherung in Schritt 8
+
+**Umgesetzt auf `main-dev`.** [Bedienung](antigem-container-und-pakete.md#portable-droidspaces-sicherung) · [Teststand](antigem-teststand.md#portable-droidspaces-sicherung) · [TAR-Format und Prüfung](../agy_ide_bridge/cmd/guestctl/archive.go) · [Privater Mount und Veröffentlichung](../agy_ide_bridge/cmd/guestctl/portable.go) · [Kompression](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestArchive.kt)
+
+1. **Bestehende Wege beibehalten.** Im Chroot steuert `ChrootManager` Start, Stopp, Ausführung und Sicherung über `chrootctl.sh`. Das Chroot liefert den Projektpfad. Die lokale Abbildkopie in `guestctl/image.go` bleibt für die Rückkehr auf demselben Gerät erhalten.
+2. **Export.** In den Containeroptionen eines gestoppten Gasts eine Datei über den Android-Dateidialog anlegen. Gzip und XZ mit einstellbarer Kompression wie bei Linux anbieten. Den Speicherbedarf von XZ vorab anzeigen. `guestctl` prüft Sperre, PID, Revision und Mounts und liest das Rootfs in einem privaten Mount-Namespace. Geräteordner, laufzeitabhängige Inhalte und Freigaben auslassen.
+3. **Transport.** Ein versioniertes TAR mit Profil, Verzeichnissen, Dateien, Links, Rechten und Prüfsumme über die Prozess-Pipes übertragen. Kompression und Zugriff auf die Dokumente liegen im App-Prozess. Keine temporäre unkomprimierte Archivkopie anlegen. Archive können Zugangsdaten enthalten.
+4. **Import.** In der Containerliste ein eigenes AntiGem-Droidspaces-Archiv auswählen, Profil vorab anzeigen und neuen Namen sowie Abbildgröße bestätigen. Im neuen ext4-Abbild die Daten ohne Ausführen von Gastprogrammen wiederherstellen. Pfade, Eigentümer, Speicher, Inhalt und Abschluss prüfen. Die vorhandene Veröffentlichung unter Sperre darf kein Ziel ersetzen. Der neue Gast bleibt gestoppt und unprivilegiert. Aktuellen Projektordner nur für Entwicklungsgäste einbinden. Gerätebezogene Konfiguration, fremde Mounts und Ports bleiben draußen.
+5. **Abnahme.** Beide Kompressionsformate, ungültige Archive, Abbruch, Namenskonflikte, Links, Benutzerrechte und ausgeschlossene Ordner prüfen. Wiederhergestellte Gäste nur mit isolierten Testdaten testen. Erst danach Größenänderung und Migration angehen.
 
 ### Gateway mit OpenWrt in Schritt 8
 
@@ -318,7 +328,7 @@ Im Ubuntu-Gast kann APT die Desktop-Pakete installieren. Für ein Bild auf dem H
 2. Unter Android die Installation, Projektherkunft, PID und Konfiguration prüfen. Kernelmerkmale bestimmen die verfügbaren Limits. Laufzeitdaten und Mountrechte getrennt von den gespeicherten Werten anzeigen. Der normale Gastbenutzer prüft den Zugriff.
 3. Änderungen an Hostname, DNS, Speicherlimit und Freigaben nur im Stillstand zulassen. Einen gleichzeitigen Start verhindern. Die vorhandene Projektzuordnung und fremde Konfigurationsfelder bewahren. Isolation, Boot und NAT bleiben unverändert.
 4. Für sparse Images eine lokale Sicherung und Wiederherstellung mit Integritätsprüfung umsetzen. Das Gastdateisystem getrennt von externen Freigaben und der Konfiguration sichern. Erst nach vollständiger Prüfung atomar ersetzen. Verzeichnisinstallationen erhalten keine Image-Aktionen.
-5. In einem entbehrlichen Gast Konfiguration, Zugriffsrechte, Neustart, geänderte Testdatei, Rücksicherung und Fehlerfälle prüfen. Die echten Installationen bleiben unangetastet. Portabler Export, weitere Netzmodi, Dienstverwaltung und Desktop folgen getrennt nach ihrem Funktionstest.
+5. In einem entbehrlichen Gast Konfiguration, Zugriffsrechte, Neustart, geänderte Testdatei, Rücksicherung und Fehlerfälle prüfen. Die echten Installationen bleiben unangetastet. Für die portable Sicherung gilt der [eigene Testablauf](#portable-sicherung-in-schritt-8).
 
 ### systemd-Dienste ab 20.12.2026
 
@@ -382,7 +392,7 @@ Abgleich mit [Container settings](https://github.com/kriz84/Droidspaces-OSS/blob
 |---|---|---|
 | Gast verwalten | Konto, sudo, Terminal, IDE, Paketmenü, Stopp, Neustart, offene Terminalzahl | Aktive Jobs und Dienste vor dem Beenden einzeln erfassen. Abmeldung, Reparatur und Entfernen eines Gasts mit Bestandsschutz prüfen. |
 | System | RAM-Limit, Swap, CPU-Kerne und je nach Kernel CPU-Zeit und Prozesslimit, Hostname, NAT mit eigenen DNS-Servern, Gast-IPv4, einzelne Ports und Bereiche für TCP/UDP über IPv4 und IPv6, Offline-Modus, IPv6 und Containertyp bei verwalteten Abbildern | Weitere Netzwerkmodi und Gerätetest auf einem Kernel mit CPU-Zeit und Prozesslimit. |
-| Speicher | Nutzung, Freigaben, lokale Abbildsicherung mit Prüfsumme und Rücksicherung | Portabler Export und Import, Verzeichnisgäste, Migration und Größenänderungen auf separater Kopie testen. |
+| Speicher | Nutzung, Freigaben, lokale Abbildsicherung mit Prüfsumme und Rücksicherung | Den Import eines archivierten Verzeichnisgasts, Migration und Größenänderung auf separater Kopie testen. |
 | Laufendes System | IP, RAM, CPU, PID, Laufzeit, Prozessliste und [systemd-Dienste](antigem-container-und-pakete.md#systemd-dienste) mit Autostart, Protokollen und bestätigten Aktionen | X11 und Audio im passenden Namespace prüfen. |
 
 Beim Beenden aktive Sitzungen, Builds und Dienste anzeigen. Gastzustand, App-Neustart und verwaiste Prozesse abgleichen. Abbildgröße, Ressourcenlimits und freien Speicher nachvollziehbar darstellen. Export, Sicherung und Wiederherstellung nur mit konsistentem Gastzustand durchführen. Beim Löschen die konkrete Installation bestätigen und fremde Mounts ausschließen.

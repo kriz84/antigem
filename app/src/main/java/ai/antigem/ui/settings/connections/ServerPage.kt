@@ -7,6 +7,7 @@ import ai.antigem.data.pc.PcConnect
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.RemoteServerManager
 import ai.antigem.i18n.L
+import ai.antigem.ui.components.GuestCreation
 import ai.antigem.ui.chat.ChatViewModel
 import ai.antigem.ui.settings.*
 import ai.antigem.ui.settings.SettingsSection.*
@@ -289,15 +290,15 @@ private fun ServerDraft.Location() {
 private fun GuestRuntimes() {
     var showContainers by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
-    var create by remember { mutableStateOf(false) }
+    var create by remember { mutableStateOf<GuestCreation?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var shell by remember { mutableStateOf(false) }
-    fun open(name: String?, creating: Boolean) {
+    fun open(name: String?, creating: GuestCreation?) {
         create = creating
         selected = name
         showContainers = true
     }
-    DroidspacesRuntimeCard(refresh, manage = { open(it, false) }, create = { open(null, true) })
+    DroidspacesRuntimeCard(refresh, manage = { open(it, null) }, create = { open(null, it) })
     if (!LocalSettingsPresented.current) return
     if (showContainers) ai.antigem.ui.components.DroidspacesDialog(
         initialName = selected, create = create, onTabOpened = { shell = true }
