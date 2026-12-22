@@ -7,6 +7,19 @@ edit it by hand.
 For what the app can do today, see the [README](README.md) and the [docs](https://antigem.github.io/docs/). The whole
 documentation as one text file, for AI tools: [llms-full.txt](https://antigem.github.io/llms-full.txt).
 
+## 3.0.0-beta.3 (beta) · 2026-12-22
+
+1. Follow Teams members’ tool calls, thinking and elapsed time live. Group chats now show avatars and group messages by sender
+2. Expand a member’s sessions in the sidebar to browse them in read-only mode, or review the work behind a reply. Long histories now load in pages to reduce memory use
+3. Pick or create variables directly in the context editor, get suggestions as you type and preview your draft
+4. Preview pet actions with buttons that stay visible
+5. Fixed missing live replies and flickering in Antigravity chats when loading conversation history
+6. Antigravity and Codex commands now stay visible when they move to the background. You can also stop detached Antigravity tasks
+7. OpenCode now restores active shells after reconnecting, tracks when they exit and lets you stop individual shells
+8. Fixed plain web links picking up adjacent Chinese, Japanese or Korean text, trailing punctuation and Markdown formatting
+9. Fixed a chat crash caused by empty inline LaTeX expressions
+10. The Antigravity custom provider option is temporarily hidden from Settings, search and the built-in guide
+
 ## 3.0.0-beta.2 (beta) · 2026-12-21
 
 1. Customize your chat background in Settings → Appearance → Chat wallpaper. Preview 18 built-in scenes, follow light and dark mode, or choose your own photo. Adjust the fade or soften your photo
@@ -48,7 +61,7 @@ documentation as one text file, for AI tools: [llms-full.txt](https://antigem.gi
 22. Plugins now refresh MCP schemas automatically after updates and show clearer errors when missing approval cancels an install or update
 23. Fixed a UI focus crash when removing focused views in lists, fixed sidebar lag when opening Settings, and fixed floating text selection and navigation pill positioning in right-to-left (Arabic) layouts
 
-## 3.0.0-alpha.2 (alpha) · 2026-12-21
+## 3.0.0-alpha.2 (alpha) · 2026-12-22
 
 1. Added more options to Settings. The update is still in progress.
 
@@ -57,7 +70,7 @@ documentation as one text file, for AI tools: [llms-full.txt](https://antigem.gi
 1. First AntiGem v3 alpha preview (installs side-by-side as Alpha / ai.antialp)
 2. Improved chat screen,sidebar(setting is in partial pending)
 
-## 2.0.9 · 2026-12-21
+## 2.0.9 · 2026-12-22
 
 1. This is the final update for AntiGem v2: development is now shifting to AntiGem v3 (alpha testing starting soon), and the next update will go straight to v3
 2. Queue follow-up messages while any agent is replying. Edit, reorder or remove messages, pause the queue, or send each one manually

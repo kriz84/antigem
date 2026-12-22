@@ -45,21 +45,12 @@
   ],
   "is_critical": false,
   "beta": {
-    "version_code": 173,
-    "version_name": "3.0.0-beta.2",
+    "version_code": 175,
+    "version_name": "3.0.0-beta.4",
     "changelog": [
-      "Customize your chat background in Settings → Appearance → Chat wallpaper. Preview 18 built-in scenes, follow light and dark mode, or choose your own photo. Adjust the fade or soften your photo",
-      "Type /antigem followed by a question in chat to get help with settings, shortcuts and troubleshooting from the built-in guide for your version of AntiGem",
-      "Choose and test voices from Fish Audio, ElevenLabs or a custom API in Settings → Chat & navigation → Read aloud. Chat and Jarvis can use separate voices and providers",
-      "Read aloud now loads the next part of a reply while you listen and caches online audio so you can skip back or replay it without another API request during the same session",
-      "A counter appears in chat when commands run for more than five seconds. Tap it to see each command, its status and elapsed time, or stop it where supported",
-      "Open the current agent's settings directly from the chat controls menu",
-      "The model picker is now centered and takes up at most half the window height",
-      "Fixed missing Codex questions so you can answer while Codex works or after it finishes. Tap an agent question's heading to collapse or expand it without losing your selections or typed answers",
-      "Chats now reconnect after a dropped connection and catch up on missed replies when you return to the app. Fixed Antigravity chats getting stuck after sending a message",
-      "Screenshots and other images returned by tools now stay grouped with the surrounding agent steps",
-      "Fixed large OpenCode screenshots failing to load. Expand the tool card to load the full image and tap to retry if needed",
-      "Settings search now keeps results visible and accepts new searches while the index refreshes"
+      "Added a customizable bottom navigation bar. Pin and reorder your favorite pages in Settings → Chat & navigation → Bottom navigation",
+      "Fixed a database version mismatch that could prevent Teams from opening after an update. Your existing chats and team data are preserved",
+      "Network Interceptor now checks its engine at startup and automatically repairs it if a terminal package update replaced it"
     ]
   },
   "alpha": {

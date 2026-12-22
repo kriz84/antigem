@@ -1270,7 +1270,11 @@ private fun IdeContent(
                     )
                 )
             },
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = when {
+                ai.antigem.ui.components.LocalBottomBar.current == null -> MaterialTheme.colorScheme.background
+                runnerSession != null -> ai.antigem.theme.ThemeTerminal.bg
+                else -> ai.antigem.theme.AppColors.editorBg
+            },
             // Navigation bars too, so the editor, viewers and run terminal never sit under 3-button navigation
             contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.navigationBars)
         ) { paddingValues ->
@@ -2286,6 +2290,7 @@ private fun IdeContent(
 
             // In-IDE Full Working Isolated Terminal Overlay (Bottom Sheet / Maximize)
             runnerSession?.let { session ->
+                ai.antigem.ui.components.TerminalBottomEdge(ai.antigem.AppViewMode.IDE)
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
