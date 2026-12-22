@@ -7,6 +7,9 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 
 ## 3.0.0-beta.4
 
+- Resize a stopped Droidspaces guest or switch between a directory and an ext4 image under Storage and backups. Choose 4–512 GiB for an image and confirm the guest name. Keep the isolation mode, network settings and shared folders.
+- Copy the offline filesystem privately and read it back before switching. Keep the original with its local backup for verified undo. Protect the shared recovery slot against conflicting type changes and incomplete copies.
+- Add English and German storage dialogs, update the language index and Gitea pin, and test the storage workflow with separate Ubuntu and OpenWrt guests on the S24 Ultra.
 - Add portable backups for stopped AntiGem Droidspaces guests. Choose .tar.gz or .tar.xz and a compression level from 1 to 9. Show XZ memory requirements and allow cancellation during transfer. Keep the existing local image recovery slot.
 - Import an AntiGem Droidspaces archive from the container list or workspace manager. Preview the Linux profile and image size, pick a free name and verify the file before publishing a fresh, stopped, unprivileged guest. Reconnect current projects for Ubuntu and Debian. Exclude Android shares, port rules and device configuration.
 - Verify the archive checksum, compression trailer, links, ownership and available storage. Test backups on the S24 Ultra with Ubuntu and OpenWrt, including an offline privileged Ubuntu source. Update the English and German dialogs, language index, Gitea pin, tests and guide.

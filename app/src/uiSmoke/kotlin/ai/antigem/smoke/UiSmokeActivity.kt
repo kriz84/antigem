@@ -162,7 +162,7 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                             upstreams = if (running) listOf("wlan0", "rmnet*") else emptyList(),
                             natIp = "172.29.2.15", forwards = if (running) listOf(PortForward(8080, 80, "tcp")) else emptyList()),
                             true, GuestSettings.folders, true, (if (router) 4L else 64L) shl 30, 2L shl 30, 130L shl 30,
-                            1L shl 30, 1797606000L, canConvert = !router, canNetwork = true, hasIpv6 = true, hasIpv6Ports = true,
+                            1L shl 30, 1797606000L, canConvert = !router, canStore = true, canNetwork = true, hasIpv6 = true, hasIpv6Ports = true,
                             router = router, hasBridge = true, routers = if (router) emptyList() else listOf("openwrt-2410"),
                             clients = if (router) listOf("debian-13") else emptyList(),
                             canMapOwner = true, resources = ResourceCaps(cores, pinning = true, swap = true, quota = !running, pids = !running)))
@@ -176,16 +176,20 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                             64000000, 60000000, "running", mapOf("/home/debian/projects" to "rw", "/mnt/My Music" to "ro", "/media/share" to "rw"),
                             listOf("1 systemd", "55 systemd-logind"), activeCores = "0-1,3", swapAllowed = false,
                             owners = mapOf("/mnt/My Music" to 65534, "/media/share" to 65534))
-                    }, { action, before, edit, _ ->
+                    }, { action, before, edit, _, gib ->
                         snapshot = when (action) {
                             GuestAction.SAVE -> before.copy(settings = edit)
+                            GuestAction.STORAGE -> before.copy(image = requireNotNull(gib).toLong() shl 30,
+                                canStore = false, storageCopy = true, typeCopy = "previous",
+                                copySize = before.allocated + before.backup, copyBackup = true, saved = 0, backup = 0)
                             GuestAction.CONVERT -> before.copy(isolated = !before.isolated, canConvert = false,
                                 typeCopy = "previous", copySize = before.allocated + before.backup,
                                 copyBackup = true, previousForwards = before.settings.forwards,
                                 previousUpstreams = before.settings.upstreams, saved = 0, backup = 0)
-                            GuestAction.ROLLBACK -> before.copy(isolated = !before.isolated, typeCopy = "partial",
+                            GuestAction.ROLLBACK -> before.copy(isolated = if (before.storageCopy) before.isolated else !before.isolated,
+                                image = if (before.storageCopy) (if (router) 4L else 64L) shl 30 else before.image, typeCopy = "partial",
                                 copyBackup = false, saved = 1797606000L, backup = 1L shl 30)
-                            GuestAction.DROPCOPY -> before.copy(typeCopy = "", canConvert = true,
+                            GuestAction.DROPCOPY -> before.copy(typeCopy = "", canConvert = !router, canStore = true, storageCopy = false,
                                 copySize = 0, copyBackup = false)
                             else -> before
                         }

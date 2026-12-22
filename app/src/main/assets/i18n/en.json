@@ -14746,7 +14746,21 @@
     "droidspaces.archiveWritten": "Written",
     "droidspaces.archiveCleanup": "Export failed. Check the destination for an incomplete file.",
     "droidspaces.archiveUnsupported": "The target needs support for an unprivileged guest, an ext4 image and the selected Linux profile.",
-    "droidspaces.archiveMore": "Choose another archive"
+    "droidspaces.archiveMore": "Choose another archive",
+    "droidspaces.storageTitle": "Storage and backups",
+    "droidspaces.storageChange": "Change guest storage",
+    "droidspaces.storageApply": "Copy and switch",
+    "droidspaces.storageHint": "Resize the ext4 image or move the system between an image and a directory.",
+    "droidspaces.storageKeep": "AntiGem keeps the original system, settings and local backup for undo. Shared projects stay in place. Allow space for both copies and 512 MiB of free space.",
+    "droidspaces.storageLimit": "Choose a different size. A smaller image must fit all files and filesystem data.",
+    "droidspaces.storagePrivate": "The mapped root group needs traversal permission on the AntiGem engine folders. It cannot list or edit those folders.",
+    "droidspaces.storageWorking": "Copying and verifying the guest. Keep AntiGem open.",
+    "droidspaces.storageChanged": "Storage changed. Start and check the guest before deleting the previous copy.",
+    "droidspaces.storageFailed": "The target or the phone has too little space. The original guest is still active. Check for an unused copy before trying again.",
+    "droidspaces.storageBlocked": "Check loop, ext4 and mount namespace support and the guest settings before changing storage.",
+    "droidspaces.storageSlot": "A storage copy is still available. Manage it under Storage and backups before changing the container type.",
+    "droidspaces.storageTypeSlot": "A copy from a container type change still exists. Manage it under Container type before changing storage.",
+    "droidspaces.storageVerify": "The filesystem or its copy did not pass verification. The current guest stays selected."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

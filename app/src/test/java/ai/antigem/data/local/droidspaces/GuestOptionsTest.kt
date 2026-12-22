@@ -58,6 +58,36 @@ class GuestOptionsTest {
         assertFalse(source.allows(GuestAction.DROPCOPY, guest.name, guest))
     }
 
+    @Test fun storageRequiresExplicitTargetFreeSpaceStoppedGuestAndFreeUndoSlot() {
+        val state = before.copy(canStore = true)
+        val change = GuestAction.STORAGE
+        assertTrue(state.needsName(change))
+        for (size in listOf(0, 4, 8, 24, 512)) assertTrue(state.allows(change, guest.name, guest, gib = size))
+        for (size in listOf(null, -1, 3, 16, 513)) assertFalse(state.allows(change, guest.name, guest, gib = size))
+        assertFalse(state.allows(change, "other", guest, gib = 4))
+        assertFalse(state.allows(change, guest.name, running, gib = 4))
+        assertFalse(state.copy(typeCopy = "partial").validTarget(8))
+        assertFalse(state.copy(free = (512L shl 20) - 1).validTarget(8))
+        assertFalse(state.copy(image = 0).validTarget(0))
+        assertTrue(state.copy(image = 0).validTarget(4))
+        assertFalse(before.validTarget(4))
+    }
+
+    @Test fun storageUndoAlsoWorksForDirectoriesAndRouters() {
+        val router = Droidspaces.Container("router", profile = GuestSystem.OPENWRT)
+        for (target in listOf(guest, router)) {
+            val state = before.copy(router = target.router, image = 0, canStore = true)
+            assertTrue(state.allows(GuestAction.STORAGE, target.name, target, gib = 4))
+            val saved = state.copy(storageCopy = true, typeCopy = "previous")
+            assertTrue(saved.allows(GuestAction.ROLLBACK, target.name, target))
+            assertTrue(saved.allows(GuestAction.DROPCOPY, target.name, target))
+            assertFalse(saved.allows(GuestAction.CONVERT, target.name, target))
+            assertFalse(saved.allows(GuestAction.DROPCOPY, "", target))
+            assertFalse(saved.copy(typeCopy = "partial").allows(GuestAction.ROLLBACK, target.name, target))
+            assertFalse(saved.copy(storageCopy = false).allows(GuestAction.ROLLBACK, target.name, target))
+        }
+    }
+
     @Test fun networkSettingsRespectKernelAndAllowOnlyIsolatedModes() {
         val nat = before.copy(canNetwork = true, hasIpv6 = true)
         val offline = settings.copy(network = "none")

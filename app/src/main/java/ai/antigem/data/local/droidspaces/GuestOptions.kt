@@ -109,7 +109,8 @@ internal data class GuestOptions(
     val previousUpstreams: List<String> = emptyList(),
     val hasIpv6Ports: Boolean = false,
     val router: Boolean = false, val routers: List<String> = emptyList(),
-    val clients: List<String> = emptyList(), val hasBridge: Boolean = false
+    val clients: List<String> = emptyList(), val hasBridge: Boolean = false,
+    val canStore: Boolean = false, val storageCopy: Boolean = false, val copyDirectory: Boolean = false
 ) {
     fun needsName(action: GuestAction, draft: GuestSettings = settings) = when (action) {
         GuestAction.SAVE -> draft.forwards.any { it !in settings.forwards } ||
@@ -120,21 +121,29 @@ internal data class GuestOptions(
 
     val enoughForCopy get() = free >= allocated + (512L shl 20)
 
-    fun allows(action: GuestAction, confirm: String, container: Droidspaces.Container, draft: GuestSettings = settings): Boolean =
-        container.system != null && container.router == router && container.pid == null &&
-            (!router || action !in setOf(GuestAction.CONVERT, GuestAction.ROLLBACK, GuestAction.DROPCOPY)) &&
-            (action == GuestAction.SAVE || image > 0 && when (action) {
-                GuestAction.BACKUP -> true
-                GuestAction.RESTORE, GuestAction.DISCARD -> saved > 0
-                GuestAction.CONVERT -> canConvert && typeCopy.isEmpty() && enoughForCopy
-                GuestAction.ROLLBACK -> typeCopy == "previous"
-                GuestAction.DROPCOPY -> typeCopy == "previous" || typeCopy == "partial"
-                GuestAction.SAVE -> true
-            }) &&
-            (!needsName(action, draft) || confirm == container.name)
+    fun validTarget(gib: Int?) = canStore && typeCopy.isEmpty() && free >= (512L shl 20) &&
+        gib != null && (gib == 0 || gib in 4..512) && (gib.toLong() shl 30) != image
+
+    fun allows(
+        action: GuestAction, confirm: String, container: Droidspaces.Container,
+        draft: GuestSettings = settings, gib: Int? = null
+    ): Boolean {
+        if (container.system == null || container.router != router || container.pid != null ||
+            needsName(action, draft) && confirm != container.name) return false
+        val copyAllowed = storageCopy || !router && image > 0
+        return when (action) {
+            GuestAction.SAVE -> true
+            GuestAction.BACKUP -> image > 0
+            GuestAction.RESTORE, GuestAction.DISCARD -> image > 0 && saved > 0
+            GuestAction.CONVERT -> !router && image > 0 && canConvert && typeCopy.isEmpty() && enoughForCopy
+            GuestAction.STORAGE -> validTarget(gib)
+            GuestAction.ROLLBACK -> copyAllowed && typeCopy == "previous"
+            GuestAction.DROPCOPY -> copyAllowed && typeCopy in listOf("previous", "partial")
+        }
+    }
 }
 
-internal enum class GuestAction { SAVE, BACKUP, RESTORE, DISCARD, CONVERT, ROLLBACK, DROPCOPY }
+internal enum class GuestAction { SAVE, BACKUP, RESTORE, DISCARD, CONVERT, STORAGE, ROLLBACK, DROPCOPY }
 internal class OptionFailure(val reason: String) : Exception(reason)
 private val settingsJson = Json { encodeDefaults = true }
 
@@ -144,16 +153,16 @@ internal class GuestController(context: Context, private val guest: Droidspaces.
 
     suspend fun inspect(): GuestOptions = Json.decodeFromJsonElement(request("inspect"))
 
-    suspend fun apply(action: GuestAction, before: GuestOptions, settings: GuestSettings, confirm: String) {
-        require(before.allows(action, confirm, guest, settings))
+    suspend fun apply(action: GuestAction, before: GuestOptions, settings: GuestSettings, confirm: String, gib: Int?) {
+        require(before.allows(action, confirm, guest, settings, gib))
         if (action == GuestAction.SAVE) require(settings.valid(before))
         withContext(NonCancellable) {
-            val result = request(action.name.lowercase(), before.revision, confirm, settings.takeIf { action == GuestAction.SAVE })
+            val result = request(action.name.lowercase(), before.revision, confirm, settings.takeIf { action == GuestAction.SAVE }, gib)
             check(result["ok"]?.jsonPrimitive?.booleanOrNull == true)
         }
     }
 
-    private suspend fun request(action: String, revision: String = "", confirm: String = "", settings: GuestSettings? = null) =
+    private suspend fun request(action: String, revision: String = "", confirm: String = "", settings: GuestSettings? = null, gib: Int? = null) =
         withContext(Dispatchers.IO) {
             val system = requireNotNull(guest.system)
             val guard = Droidspaces.workspaceGuard(guest, share)
@@ -165,11 +174,12 @@ internal class GuestController(context: Context, private val guest: Droidspaces.
                 put("pid", guest.pid ?: 0)
                 put("revision", revision)
                 put("confirm", confirm)
+                if (action == "storage") put("gib", requireNotNull(gib))
                 if (settings != null) put("settings", settingsJson.encodeToJsonElement(settings))
             }
             val output = withGuestTool(app) { setup ->
                 val script = guard + setup + "\"\$tool\" ${RunCommand.quote(json.toString())}"
-                rootCommand(script, if (action in listOf("restore", "backup", "convert", "rollback")) 1_800_000 else 45_000)
+                rootCommand(script, if (action in listOf("restore", "backup", "convert", "storage", "rollback", "dropcopy")) 1_800_000 else 45_000)
             }
             val response = Json.parseToJsonElement(output).jsonObject
             response["error"]?.let { throw OptionFailure(it.jsonPrimitive.content) }

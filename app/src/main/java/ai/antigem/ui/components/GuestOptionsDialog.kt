@@ -58,7 +58,7 @@ internal fun GuestOptionsPanel(
     projects: String?,
     inspect: suspend () -> GuestOptions,
     observe: suspend (GuestOptions) -> GuestVitals?,
-    apply: suspend (GuestAction, GuestOptions, GuestSettings, String) -> Unit,
+    apply: suspend (GuestAction, GuestOptions, GuestSettings, String, Int?) -> Unit,
     onClose: () -> Unit,
     services: (@Composable (close: () -> Unit) -> Unit)? = null,
     onExport: ((GuestOptions) -> Unit)? = null
@@ -76,7 +76,7 @@ internal fun GuestOptionsPanel(
     var draft by remember { mutableStateOf<GuestSettings?>(null) }
     val running = guest.pid != null
 
-    fun update(action: GuestAction? = null, name: String = "") {
+    fun update(action: GuestAction? = null, name: String = "", gib: Int? = null) {
         if (working != null) return
         val before = state
         val settings = draft
@@ -85,6 +85,7 @@ internal fun GuestOptionsPanel(
         failure = null
         working = when (action) {
             GuestAction.BACKUP, GuestAction.RESTORE -> t.optWorking
+            GuestAction.STORAGE -> t.storageWorking
             GuestAction.CONVERT -> t.optTypeBusy
             GuestAction.ROLLBACK -> t.optWorking
             else -> t.loading
@@ -92,12 +93,13 @@ internal fun GuestOptionsPanel(
         scope.launch {
             try {
                 if (action != null) {
-                    apply(action, requireNotNull(before), requireNotNull(settings), name)
+                    apply(action, requireNotNull(before), requireNotNull(settings), name, gib)
                     success = when (action) {
                         GuestAction.SAVE -> t.optSaved
                         GuestAction.BACKUP -> t.optBackedUp
                         GuestAction.RESTORE -> t.optRestored
                         GuestAction.DISCARD -> t.optDiscarded
+                        GuestAction.STORAGE -> t.storageChanged
                         GuestAction.CONVERT -> t.optTypeChanged
                         GuestAction.ROLLBACK -> t.optRolledBack
                         GuestAction.DROPCOPY -> t.optDropped
@@ -134,9 +136,9 @@ internal fun GuestOptionsPanel(
                     "mount" -> t.mountFailure
                     "invalid" -> t.optInvalid
                     "changed" -> t.changed
-                    "damaged" -> t.optDamaged
+                    "damaged" -> if (action == GuestAction.STORAGE || before?.storageCopy == true) t.storageVerify else t.optDamaged
                     "busy" -> t.optBusy
-                    "space" -> t.optSpace
+                    "space" -> if (action == GuestAction.STORAGE) t.storageFailed else t.optSpace
                     "unsupported" -> t.optUnsupported
                     "account" -> t.optConflict
                     else -> when ((e as? Droidspaces.Failure)?.problem) {
@@ -174,7 +176,7 @@ internal fun GuestOptionsPanel(
     val edit = draft
     val action = pending
     if (action != null && current != null && edit != null) {
-        ConfirmOptions(guest, current, edit, action, { pending = null }) { update(action, it) }
+        ConfirmOptions(guest, current, edit, action, { pending = null }) { name, gib -> update(action, name, gib) }
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val limit = LocalConfiguration.current.screenHeightDp.dp * .87f
@@ -192,7 +194,7 @@ internal fun GuestOptionsPanel(
                             Section.NAT -> if (guest.router) t.routerWan else t.optNatTitle
                             Section.TYPE -> t.optType
                             Section.FOLDERS -> t.optFolders
-                            Section.STORAGE -> t.optBackup
+                            Section.STORAGE -> t.storageTitle
                             Section.PROCESSES -> t.optProcesses
                         }, style = MaterialTheme.typography.titleLarge)
                         Text("${guest.name} · ${if (running) t.running else t.stopped}",
@@ -236,12 +238,13 @@ internal fun GuestOptionsPanel(
                                 Section.FOLDERS -> FolderOptions(current, edit, running, projects,
                                     "/home/${guest.managed?.id}/projects", live) { draft = it }
                                 Section.STORAGE -> {
+                                    StorageOptions(current, running) { pending = it }
+                                    HorizontalDivider()
                                     ImageOptions(current, running) { pending = it }
                                     if (onExport != null) {
                                         HorizontalDivider()
                                         Text(t.archiveSource, style = MaterialTheme.typography.titleMedium)
                                         Text(t.archiveHint, style = MaterialTheme.typography.bodySmall)
-                                        if (running && current.image == 0L) Text(t.optOffline)
                                         OutlinedButton(onClick = { onExport(current) }, enabled = !running && working == null,
                                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                                             Icon(Icons.Outlined.FileUpload, null)
@@ -316,15 +319,18 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
         !state.canNetwork -> t.optNetLocked
         else -> settings.natSummary(state.router)
     }) { navigate(Section.NAT) }
-    if (!state.router) MenuRow(Icons.Outlined.Security, t.optType, when (state.typeCopy) {
+    if (!state.router) MenuRow(Icons.Outlined.Security, t.optType, when (if (state.storageCopy) "" else state.typeCopy) {
         "previous" -> t.optPrevious
         "partial" -> t.optPartial
         else -> state.typeLabel()
     }) { navigate(Section.TYPE) }
     if (!state.router) MenuRow(Icons.Outlined.Folder, t.optFolders, (listOf("~/projects") +
         settings.shares.map { GuestSettings.mount(it) } + settings.mounts.map { it.target }).joinToString(" · ")) { navigate(Section.FOLDERS) }
-    MenuRow(Icons.Outlined.Backup, t.optBackup, if (state.image == 0L) t.diskSize
-        else "${t.optUsage} · ${storage(state.allocated)}") { navigate(Section.STORAGE) }
+    MenuRow(Icons.Outlined.Backup, t.storageTitle, when {
+        state.storageCopy -> if (state.typeCopy == "previous") t.optPrevious else t.optPartial
+        state.image == 0L -> t.directory
+        else -> "ext4 · ${storage(state.image)}"
+    }) { navigate(Section.STORAGE) }
     if (running && !state.router) MenuRow(Icons.Outlined.Memory, t.optProcesses, "PID · systemd") { navigate(Section.PROCESSES) }
     Text(if (state.router) t.routerIsolation else t.packagePath, style = MaterialTheme.typography.bodySmall)
 }
@@ -385,16 +391,7 @@ private fun TypeOptions(state: GuestOptions, running: Boolean, choose: (GuestAct
     if (running) Text(t.optOffline, color = MaterialTheme.colorScheme.primary)
     HorizontalDivider()
     if (state.typeCopy.isNotEmpty()) {
-        val undo = state.typeCopy == "previous"
-        Text(if (undo) t.optPrevious else t.optPartial, style = MaterialTheme.typography.titleMedium)
-        Metric(t.optUsage, storage(state.copySize))
-        if (state.copyBackup) Text(t.optCopyBackup)
-        Text(if (undo) t.optRollbackHint else t.optPartialHint)
-        if (running) return
-        if (undo) OutlinedButton(onClick = { choose(GuestAction.ROLLBACK) }, modifier = width) { Text(t.optRollback) }
-        TextButton(onClick = { choose(GuestAction.DROPCOPY) }, modifier = width) {
-            Text(state.dropLabel(), color = MaterialTheme.colorScheme.error)
-        }
+        if (state.storageCopy) Text(t.storageSlot) else RecoveryOptions(state, running, choose)
         return
     }
     if (state.image <= 0L || !state.canConvert) {
@@ -549,19 +546,55 @@ internal fun Access(live: GuestVitals?, path: String) {
 }
 
 @Composable
-private fun ImageOptions(state: GuestOptions, running: Boolean, choose: (GuestAction) -> Unit) {
+private fun RecoveryOptions(state: GuestOptions, running: Boolean, choose: (GuestAction) -> Unit) {
+    val t = L.droidspaces
+    val width = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+    val undo = state.typeCopy == "previous"
+    Text(if (undo) t.optPrevious else t.optPartial, style = MaterialTheme.typography.titleMedium)
+    if (state.copyDirectory) Text(t.directory) else Metric(t.optUsage, storage(state.copySize))
+    if (state.copyBackup) Text(t.optCopyBackup)
+    Text(if (undo) t.optRollbackHint else t.optPartialHint)
+    if (running) return
+    if (undo) OutlinedButton(onClick = { choose(GuestAction.ROLLBACK) }, modifier = width) { Text(t.optRollback) }
+    TextButton(onClick = { choose(GuestAction.DROPCOPY) }, modifier = width) {
+        Text(state.dropLabel(), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun StorageOptions(state: GuestOptions, running: Boolean, choose: (GuestAction) -> Unit) {
     val t = L.droidspaces
     Metric(t.optFree, storage(state.free))
-    if (state.copyBackup) Text("${t.optType} · ${t.optCopyBackup}")
+    if (state.image > 0L) {
+        Metric(t.optUsage, storage(state.allocated))
+        Metric(t.optCapacity, storage(state.image))
+        LinearProgressIndicator(progress = { (state.allocated.toFloat() / state.image).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth())
+    } else Text(t.directory, style = MaterialTheme.typography.titleMedium)
+    if (running) Text(t.optOffline, color = MaterialTheme.colorScheme.primary)
+    when {
+        state.storageCopy -> RecoveryOptions(state, running, choose)
+        state.typeCopy.isNotEmpty() -> Text(t.storageTypeSlot)
+        !state.canStore -> Text(t.storageBlocked)
+        state.free < (512L shl 20) -> Text(t.optSpace, color = MaterialTheme.colorScheme.error)
+        !running -> {
+            Text(t.storageHint, style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = { choose(GuestAction.STORAGE) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Icon(Icons.Outlined.Storage, null)
+                Text(t.storageChange, Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageOptions(state: GuestOptions, running: Boolean, choose: (GuestAction) -> Unit) {
+    val t = L.droidspaces
+    Text(t.optBackup, style = MaterialTheme.typography.titleMedium)
     if (state.image <= 0L) {
         Text(t.optNoImage)
         return
     }
-    Metric(t.optUsage, storage(state.allocated))
-    Metric(t.optCapacity, storage(state.image))
-    LinearProgressIndicator(progress = { (state.allocated.toFloat() / state.image).coerceIn(0f, 1f) },
-        modifier = Modifier.fillMaxWidth())
-    HorizontalDivider()
     val exists = state.saved > 0L
     if (exists) {
         Text(t.optLast, style = MaterialTheme.typography.titleMedium)
@@ -569,10 +602,7 @@ private fun ImageOptions(state: GuestOptions, running: Boolean, choose: (GuestAc
         Metric(t.optUsage, storage(state.backup))
     } else Text(t.optNoBackup, style = MaterialTheme.typography.titleMedium)
     Text(t.optBackupHint)
-    if (running) {
-        Text(t.optOffline, color = MaterialTheme.colorScheme.primary)
-        return
-    }
+    if (running) return
     val width = Modifier.fillMaxWidth().heightIn(min = 52.dp)
     Button(modifier = width, onClick = { choose(GuestAction.BACKUP) }) { Text(if (exists) t.optReplace else t.optCreate) }
     if (exists) {
@@ -586,7 +616,7 @@ private fun ImageOptions(state: GuestOptions, running: Boolean, choose: (GuestAc
 @Composable
 private fun ConfirmOptions(
     guest: Droidspaces.Container, state: GuestOptions, edit: GuestSettings, action: GuestAction,
-    dismiss: () -> Unit, confirm: (String) -> Unit
+    dismiss: () -> Unit, confirm: (String, Int?) -> Unit
 ) {
     val t = L.droidspaces
     val label = when (action) {
@@ -594,12 +624,18 @@ private fun ConfirmOptions(
         GuestAction.RESTORE -> t.optRestore
         GuestAction.DISCARD -> t.optDiscard
         GuestAction.SAVE -> L.common.save
+        GuestAction.STORAGE -> t.storageApply
         GuestAction.CONVERT -> state.convertLabel()
         GuestAction.ROLLBACK -> t.optRollback
         GuestAction.DROPCOPY -> state.dropLabel()
     }
     var name by remember(guest, action) { mutableStateOf("") }
-    AlertDialog(onDismissRequest = dismiss, title = { Text(label) }, text = {
+    var directory by remember(guest, action) { mutableStateOf(false) }
+    var capacity by remember(guest, action) {
+        mutableStateOf(if (state.image > 0L) (state.image shr 30).toString() else if (state.router) "4" else "64")
+    }
+    val gib = if (action != GuestAction.STORAGE) null else if (directory) 0 else capacity.toIntOrNull()?.takeIf { it in 4..512 }
+    AlertDialog(onDismissRequest = dismiss, title = { Text(if (action == GuestAction.STORAGE) t.storageChange else label) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(guest.name, style = MaterialTheme.typography.titleMedium)
             when (action) {
@@ -640,6 +676,31 @@ private fun ConfirmOptions(
                         Text(t.mountConfirm)
                     }
                 }
+                GuestAction.STORAGE -> {
+                    Metric(t.diskSize, if (state.image > 0) "ext4 · ${storage(state.image)}" else t.directory)
+                    Metric(t.optFree, storage(state.free))
+                    if (state.image > 0L) Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                            .toggleable(directory, role = Role.Switch) { directory = it },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(t.directory, Modifier.weight(1f))
+                        Switch(directory, onCheckedChange = null)
+                    }
+                    if (directory) {
+                        Text(t.setupDirectory)
+                        if (state.isolated) Text(t.storagePrivate)
+                    } else {
+                        OutlinedTextField(capacity, { value ->
+                            if (value.length <= 3 && value.all { it in '0'..'9' }) capacity = value
+                        }, label = { Text(t.setupSize) }, prefix = { Text("ext4") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            isError = gib == null, supportingText = { Text(t.setupRange) })
+                        if (gib != null && (gib.toLong() shl 30) <= state.image) Text(t.storageLimit)
+                    }
+                    Text(t.storageKeep, style = MaterialTheme.typography.bodyMedium)
+                }
                 GuestAction.BACKUP -> Text(if (state.saved > 0L) t.optOverwrite else t.optBackupHint)
                 GuestAction.RESTORE -> Text(t.optRestoreHint)
                 GuestAction.DISCARD -> Text(t.optDeleteHint)
@@ -652,7 +713,7 @@ private fun ConfirmOptions(
                     for (m in state.settings.mounts.filterNot { it.readOnly }) MountDescription(m)
                 }
                 GuestAction.ROLLBACK -> {
-                    if (state.isolated) Text(t.optTypeShared, color = MaterialTheme.colorScheme.error)
+                    if (state.isolated && !state.storageCopy) Text(t.optTypeShared, color = MaterialTheme.colorScheme.error)
                     Text(t.optRollbackHint)
                     if (state.previousMounts.isNotEmpty()) {
                         Text(t.mountWriteHint, color = MaterialTheme.colorScheme.error)
@@ -675,6 +736,6 @@ private fun ConfirmOptions(
                 label = { Text(t.optConfirmName) })
         }
     }, confirmButton = {
-        Button(onClick = { confirm(name) }, enabled = state.allows(action, name, guest, edit)) { Text(label) }
+        Button(onClick = { confirm(name, gib) }, enabled = state.allows(action, name, guest, edit, gib)) { Text(label) }
     }, dismissButton = { TextButton(onClick = dismiss) { Text(L.common.cancel) } })
 }
