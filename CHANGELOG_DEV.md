@@ -7,6 +7,8 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 
 ## 3.0.0-beta.4
 
+- After the Beta 4 APK, show each OpenWrt router’s actual WAN and LAN addresses and the default IPv4 gateway on assigned guests. Leave missing addresses blank during startup. Update English, German and the Gitea language pin.
+- Test two OpenWrt routers with Ubuntu and Debian on the S24 Ultra. Verify local IPv6, isolation with overlapping subnets, different DHCP ranges and recovery after a controlled router outage. Keep internet IPv6 and incoming connections from a second device open for testing.
 - Document where X11 Desktop installs packages with a guest workspace active. Plan guest X11 tests and a separate evaluation of Zygone while Android stays running.
 - Verify the signed Beta 4 APK, both IDE bridges, Droidspaces, X11 and the packaged guide. Record 833 passing Android unit tests, two skipped tests and nine tests blocked by the same five missing Codex recordings as in Beta 1.
 - Let the phone build release unused Java heap at the first full collection after compilation. Keep the existing memory ceiling and the single Gradle worker.

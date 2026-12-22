@@ -169,7 +169,9 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                     }
                     GuestOptionsPanel(guest, if (router) null else "/home/ubuntu/projects", { snapshot }, {
                         if (router) GuestVitals("10m 15s", "172.29.2.15", 14336, 1048576, 1, 4194304,
-                            4130000, "procd", emptyMap(), emptyList(), activeCores = "0-1,3", swapAllowed = false)
+                            4130000, "procd", emptyMap(), emptyList(), activeCores = "0-1,3", swapAllowed = false,
+                            wan = GuestVitals.Link("172.29.2.15/16", "fd61:676d:0:92b8:69:24ff:fea1:93ed/64"),
+                            lan = GuestVitals.Link("192.168.42.1/24", "fdcc:64d9:8179::1/64"))
                         else if (!running) null else GuestVitals("15m 20s", "172.29.2.15", 22440, 1048576, 3,
                             64000000, 60000000, "running", mapOf("/home/debian/projects" to "rw", "/mnt/My Music" to "ro", "/media/share" to "rw"),
                             listOf("1 systemd", "55 systemd-logind"), activeCores = "0-1,3", swapAllowed = false,

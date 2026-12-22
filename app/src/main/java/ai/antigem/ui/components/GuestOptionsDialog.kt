@@ -270,7 +270,13 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
                 if (live == null) Text(t.optNoVitals) else {
                     Metric("PID ${guest.pid}", live.initState ?: "—")
                     Metric(t.optSince, live.uptime)
-                    Metric(t.optAddress, live.ip)
+                    if (state.router) {
+                        RouterLink("WAN · eth0", live.wan)
+                        RouterLink("LAN · eth1", live.lan)
+                    } else {
+                        Metric(t.optAddress, live.ip)
+                        if (settings.network == "gateway") Metric(t.gatewayTitle, live.gatewayIp.orEmpty())
+                    }
                     live.ramKb?.let { Metric("RAM", storage(it * 1024)) }
                     live.limitKb?.let { Metric(t.optLimit, if (it == 0L) t.optUnlimited else storage(it * 1024)) }
                     live.cpuPermill?.let { Metric("CPU", "%.1f %%".format(it / 10.0)) }
@@ -316,6 +322,16 @@ private fun MenuRow(icon: ImageVector, label: String, hint: String, click: () ->
                 Text(hint, style = MaterialTheme.typography.bodySmall)
             }
             Icon(Icons.Outlined.ChevronRight, null)
+        }
+    }
+}
+
+@Composable
+private fun RouterLink(label: String, link: GuestVitals.Link?) {
+    Column(Modifier.fillMaxWidth()) {
+        Metric(label, link?.ipv4.orEmpty())
+        link?.ipv6?.let {
+            Text("IPv6 · $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

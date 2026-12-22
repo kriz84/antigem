@@ -8,7 +8,7 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 ## Was ist fertig und was kommt als Nächstes?
 
-**Stand 21.12.2026 mit [OpenWrt als Gateway](antigem-container-und-pakete.md#openwrt-als-gateway).** Ubuntu und Debian sind Entwicklungsumgebungen. OpenWrt ist ein eigener Router für ausgewählte Gäste. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
+**Stand 22.12.2026 mit [OpenWrt als Gateway](antigem-container-und-pakete.md#openwrt-als-gateway).** Ubuntu und Debian sind Entwicklungsumgebungen. OpenWrt ist ein eigener Router für ausgewählte Gäste. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
 
 | Schritt | In AntiGem verfügbar | Noch offen |
 |---|---|---|
@@ -24,9 +24,11 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 ### Empfohlene nächste Schritte
 
-1. **Netzwerk weiter testen.** IPv6 nach einer erfolgreichen Gegenprobe außerhalb des Routers erneut testen. Mehrere Clients, separate LANs und den Ausfall eines laufenden Routers prüfen. Die eingehenden NAT-Portregeln zusätzlich von einem zweiten Gerät im LAN prüfen.
+1. **OpenWrt und Netzwerk.** Zwei Clients, zwei getrennte LANs und die Rückkehr nach einem Routerausfall wurden auf dem S24 Ultra geprüft. Die Adressabfrage ist [am Gerät geprüft](antigem-teststand.md#openwrt-als-gateway). Beim nächsten APK-Test die Anzeige für beide Router kontrollieren. Externes IPv6 erst nach einer erfolgreichen Gegenprobe über Android prüfen. Die eingehenden NAT-Portregeln zusätzlich von einem zweiten Gerät im LAN prüfen.
 2. **Portable Sicherung.** Einen Export ohne eingebundene externe Ordner in einen neuen Gast importieren und den Bestand vergleichen. Erst danach Größenänderung, Migration und Entfernen mit Testdaten erproben.
 3. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
+
+**Ganz zum Schluss** steht die optionale Erprobung von [Zygone](#desktop-im-gast-mit-x11-oder-zygone). Sie folgt erst nach der Abnahme der ursprünglichen neun Schritte einschließlich Termux:X11.
 
 ### Gateway mit OpenWrt in Schritt 8
 
@@ -39,7 +41,9 @@ Der Router ist ein eigener, unprivilegierter Gast. Sein WAN verwendet das besteh
 1. Das [ARM64-Routerabbild von Droidspaces](https://github.com/Droidspaces/Droidspaces-rootfs-builder) im Katalog erkennen, Download und Profil im Installer gegenprüfen. Die vorhandene Extraktionsumgebung, procd-Anpassungen, UID-Verschiebung und atomare Veröffentlichung wiederverwenden. Der Router erhält weder Projektordner noch Android-Freigaben.
 2. Im Root-Helfer den Profiltyp und die Zuordnung zwischen Router und Clients validieren. Jeder Router erhält ein separates LAN. Nur ein OpenWrt-Gast mit NAT ist als Ziel zulässig. Keine freie Wahl einer Android-Schnittstelle. Vor dem Start den Router und vor seinem Stopp laufende Clients unter der gemeinsamen Sperre prüfen.
 3. Im Assistenten und im Editor die Routerwahl anbieten und die Startreihenfolge anzeigen. Die Routerverwaltung erhält eine eigene lokale Konsole, Ressourcen und Sicherungen. IDE, Agenten, sudo und Android-Pakete bleiben bei den Entwicklergästen.
-4. Fehlerfälle, Wiederherstellung und Wechsel zu NAT automatisiert testen. Auf dem Gerät nur mit zwei separaten Testgästen DHCP, DNS, Verbindung, Stoppfolge und Abbau prüfen. Anschließend die Testgäste entfernen. Die bestehende Android-Verbindung und vorhandene Gäste bleiben unverändert.
+4. Fehlerfälle, Wiederherstellung und Wechsel zu NAT automatisiert testen. Auf dem Gerät mit separaten Testgästen DHCP, DNS, Verbindung, Stoppfolge und Abbau prüfen. Ubuntu und Debian zuerst gemeinsam und danach an getrennten Routern betreiben. Anschließend die Testgäste entfernen. Die bestehende Android-Verbindung und vorhandene Gäste bleiben unverändert.
+
+**Adressanzeige für mehrere Router.** Bei der manuellen Aktualisierung der Containeroptionen liest `GuestVitals` im bereits geprüften Gast die Adressen von WAN (`eth0`) und LAN (`eth1`) getrennt aus. Die Interface-Namen sind fest. Die Reihenfolge der Sammelanzeige der Engine ist dafür unerheblich. Bei Gateway-Clients ermittelt das normale Gastkonto die IPv4-Standardroute von `eth0`. Fehlende Adressen erscheinen als Strich. Die Zuordnung laufender Gäste sagt nichts über die Internetverbindung aus. Die Abfrage nutzt die vorhandene Sitzung und ändert die Routerkonfiguration nicht.
 
 ### NAT-Verbindung pro Gast
 
@@ -292,7 +296,7 @@ Für frische Systeme lädt **System vorbereiten und APT aktualisieren** den Pake
 
 **Stand der Beta 4 am 22.12.2026.** Unter **Terminal → Linux Integrations → X11 Desktop** zeigt die [Statuskarte](../app/src/main/java/ai/antigem/ui/settings/terminal/X11DesktopPage.kt#L95-L108) das lokale Ziel an. Der [X11-Manager](../app/src/main/java/ai/antigem/data/x11/X11DesktopManager.kt#L465-L489) ermittelt es über [ChrootSetup](../app/src/main/java/ai/antigem/data/local/chroot/ChrootSetup.kt#L26-L30) und [LinuxRuntime](../app/src/main/java/ai/antigem/data/local/LinuxRuntime.kt#L32-L38). Installation, Reparatur und Start bleiben beim aktiven Ubuntu-Chroot oder bei AntiGems Termux-Umgebung. **Use as Workspace** verbindet die [Gast-IDE](../app/src/main/java/ai/antigem/data/local/droidspaces/GuestIde.kt#L59-L94) separat. Ist Ubuntu 26.04 das lokale Chroot und Ubuntu 24.04 der Gast-Workspace, installiert die X11-Seite XFCE in Ubuntu 26.04.
 
-Im Ubuntu-Gast kann APT die Desktop-Pakete installieren. Für ein Bild auf dem Handy braucht die Sitzung zusätzlich eine Verbindung zu Android. Wir prüfen die folgenden Wege in der Desktop-Phase nach den Netzwerk-, Sicherungs- und Build-Tests.
+Im Ubuntu-Gast kann APT die Desktop-Pakete installieren. Für ein Bild auf dem Handy braucht die Sitzung zusätzlich eine Verbindung zu Android. Termux:X11 gehört zu Schritt 7. Der optionale Zygone-Versuch folgt erst nach Schritt 9.
 
 1. **Termux:X11 zuerst.** Vor dem Installieren das Ziel mit System, Container und Konto anzeigen. Das Paketmenü für die Installation verwenden. Für Start und Stopp dieselbe Auswahl prüfen. Wird der Gast beendet oder ersetzt, den Auftrag abbrechen. Die bisherige [X11-Verbindung des Chroots](../app/src/main/java/ai/antigem/data/x11/X11DesktopManager.kt#L586-L655) bleibt unabhängig. Im Gast zuerst XFCE mit D-Bus, XKB und X11-Socket als normaler Benutzer prüfen, danach LXQt und Ton.
 2. **Zygone optional erproben.** Der [Normalbetrieb](https://github.com/ravindu644/zygone/blob/b98039880302482a99e78fad23e1bc8f4e5c38b2/docs/ARCHITECTURE.md#how-it-works) lässt Android weiterlaufen. Ein eigener Dienst auf dem Handy zeigt das Bild über Android an, leitet Eingaben weiter und gibt Ton aus. Für denselben XFCE-Desktop dient [Xwayland](https://github.com/ravindu644/zygone/blob/b98039880302482a99e78fad23e1bc8f4e5c38b2/docs/desktops/xfce/README.md) als Übersetzer. Plasma unterstützt Wayland direkt. Pro Gast nur einen Desktop automatisch starten. Zygone ist bislang ein Vorschlag. Das [Root-Modul und die optionale Begleit-App](https://github.com/ravindu644/zygone/blob/b98039880302482a99e78fad23e1bc8f4e5c38b2/docs/INSTALL.md) sind keine Voraussetzung für den bisherigen X11-Weg.
@@ -363,7 +367,7 @@ Abgleich mit [Container settings](https://github.com/kriz84/Droidspaces-OSS/blob
 | Gruppe | Weitere Funktionen im Referenzprojekt | Was vorher zu prüfen ist |
 |---|---|---|
 | NAT | [IPv6-Weiterleitungen und Portbereiche umgesetzt](#portbereiche-und-ipv6-in-schritt-8) | Zugriff von einem anderen Gerät im LAN und das Verhalten bei wechselnden IPv6-Adressen testen. |
-| Gateway | [OpenWrt 24.10.7 als Router für Ubuntu und Debian](#gateway-mit-openwrt-in-schritt-8) | IPv6 ins Internet, mehrere Clients, getrennte Router und abweichende LANs testen. |
+| Gateway | [OpenWrt 24.10.7 als Router für Ubuntu und Debian](#gateway-mit-openwrt-in-schritt-8) | Gemeinsames LAN, getrennte Router, abweichendes LAN und lokales IPv6 geprüft. IPv6 ins Internet bleibt offen. |
 | Macvlan | Eigene LAN-Adresse über eine kabelgebundene Schnittstelle | Der Kernelcheck auf dem Testgerät meldete `macvlan=0`. |
 | Host | Gemeinsames Netzwerk mit Android | Nur bei privilegierten Gästen möglich. Ein Dienst kann direkt Android-Ports belegen. Änderungen am Netzwerk können die Verbindung des Handys beeinträchtigen. |
 | Ressourcen | [Kernauswahl, RAM und Swap umgesetzt](#ressourcen-eines-gasts) | CPU-Zeit und Prozesslimit auf einem unterstützten Kernel praktisch prüfen. |

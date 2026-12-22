@@ -14704,9 +14704,9 @@
     "droidspaces.routerTitle": "OpenWrt · Router for guests",
     "droidspaces.routerRequirements": "OpenWrt needs an unprivileged container, a terminal, NAT and a network bridge.",
     "droidspaces.routerIsolation": "The router runs in an unprivileged container without shared folders. Projects, Android storage and the IDE workspace stay separate.",
-    "droidspaces.routerTopology": "WAN uses Android NAT on eth0. The first client connects eth1. OpenWrt supplies DHCP and DNS on 192.168.41.1. Only guests assigned to this router use it.",
+    "droidspaces.routerTopology": "OpenWrt uses Android NAT on eth0. The first client connects the private LAN on eth1. OpenWrt provides DHCP and DNS on that LAN.",
     "droidspaces.routerServices": "SSH and the web interface are off by default. Manage OpenWrt in the local console with uci and opkg.",
-    "droidspaces.routerClients": "Connected clients",
+    "droidspaces.routerClients": "Running guests assigned to this router",
     "droidspaces.routerWan": "WAN · NAT via Android",
     "droidspaces.routerConsole": "OpenWrt console",
     "droidspaces.routerConsoleHint": "Root inside the unprivileged router. Closing the console keeps OpenWrt running.",
@@ -14717,7 +14717,7 @@
     "droidspaces.gatewayInstall": "To enable Gateway, create an OpenWrt router from the Droidspaces catalog first.",
     "droidspaces.gatewayBridge": "Gateway requires kernel bridge support.",
     "droidspaces.routerOffline": "Start the assigned OpenWrt router first and wait for procd. The client stays stopped.",
-    "droidspaces.routerBusy": "Stop the connected clients before stopping the router. You can see them in Container options.",
+    "droidspaces.routerBusy": "Stop all running guests assigned to this router first. You can find them in Container options.",
     "droidspaces.gatewayPinned": "Stop the previous OpenWrt router before disconnecting its last client so the private bridge can be removed."
   },
   "notes": {

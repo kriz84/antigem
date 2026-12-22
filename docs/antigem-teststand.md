@@ -17,6 +17,25 @@ SHA-256 der APK · `b4effe9e81a680e8eefda683a692d174fc5a7f7c08686bc2eda7f306f0c8
 
 ## OpenWrt als Gateway
 
+### Zwei Router mit Ubuntu und Debian am 22.12.2026
+
+S24 Ultra · `main-dev` nach Beta 4 · Engine und `guestctl` der installierten Beta 4 · Sprachstand `cc84cef` für den nächsten Build. Getestet wurden vier temporäre, unprivilegierte Gäste. Ubuntu 24.04 und Debian 13 hatten eigene Testordner. Die beiden OpenWrt-Router 24.10.7 erhielten keine Android-Freigaben.
+
+| Versuch | Ergebnis |
+|---|---|
+| Gemeinsames LAN | Beide Gäste nutzten `192.168.41.1`. DHCP, DNS und paralleles HTTPS über IPv4 funktionierten. Beide erreichten den HTTP-Testdienst des jeweils anderen Gasts über IPv4 und lokale IPv6-Adressen. |
+| Getrennte Router | Nach dem Wechsel von Debian zum zweiten Router nutzten beide LANs zunächst `192.168.41.0/24`. Die lokalen Testdienste waren im jeweils anderen LAN in beiden Richtungen weder über IPv4 noch über IPv6 erreichbar. Beide Gäste kamen weiter per IPv4 ins Internet. |
+| Reihenfolge | Der Helfer lehnte den Clientstart vor dem Router, den Routerstopp mit laufendem Client und das Entfernen der letzten Zuordnung bei aktiver Brücke ab. |
+| Kontrollierter Ausfall | Die Engine stoppte den zweiten Testrouter außerhalb der App. Ubuntu blieb online. Debian konnte keine externe HTTPS-Verbindung mehr aufbauen und wich nicht auf direktes NAT aus. Rund zwölf Sekunden nach erneutem Start des Routers antwortete die Gegenstelle wieder. Beide Client-PIDs blieben gleich. |
+| Anderes LAN | Der zweite Router wechselte auf `192.168.42.1/24`. Debian erhielt `192.168.42.130`. Ubuntu blieb auf `192.168.41.101` am ersten Router. Die neue Statusabfrage las beide WAN- und LAN-Adressen sowie beide Standardgateways korrekt. |
+| Externes IPv6 | Auf `wlan0` war IPv6 aktiviert. Eine global nutzbare Adresse und eine IPv6-Standardroute über WLAN fehlten. Zwei HTTPS-Gegenproben aus dem Chroot scheiterten bereits ohne OpenWrt. Der Test bleibt offen, ebenso die eingehenden NAT-Regeln von einem zweiten Gerät im LAN. |
+
+- Gezielter Kotlin- und Compose-Build der Änderungen gegen die vorhandenen Debug-Klassen. Alle 106 Droidspaces-Tests einschließlich zehn Gateway-Tests sowie 20 Python-Tests für Controller und Installer und die Go-Tests in `cmd/guestctl` bestanden. Die Abfrage lief auf den Routern mit der App-Prüfung. Bei den Clients ersetzte die Prüfung der temporären Freigabe den Projektpfad der Haupt-App. Die Ausgabe aller vier Gäste durchlief den neuen Kotlin-Parser.
+- Alle zwölf Sprachpakete bestanden die Validierung. Die neue Anzeige muss beim nächsten APK-Build noch am Bildschirm überprüft werden. Für diese Prüfung wurde keine APK gebaut oder installiert.
+- Nach dem Versuch wurden die Testgäste, ihre Protokolle und die leeren Testbrücken entfernt. IPv4- und IPv6-Weiterleitung entsprachen wieder dem Ausgangszustand. Die beiden vorhandenen Container blieben gestoppt. Konfigurationsprüfsummen, Projektmarkierungen und die geprüften Abbild-Metadaten waren unverändert.
+
+### Erster Test mit Beta 1
+
 **AntiGem-3.0.0-beta.1-Gateway.apk** · ARM64-Debug · `ai.antidev` · Code 172 · `main-dev` · Build aus `95d02f06` · Sprachen `94ca832`. [Router einrichten, prüfen und wieder trennen](antigem-container-und-pakete.md#openwrt-als-gateway)
 
 SHA-256 der APK · `a87330a0474096086a34c28c8b308f4331ab543c3d55568c26a9685e274a1494`
@@ -41,7 +60,7 @@ Die beiden Testgäste wurden über den Installer und die Droidspaces-Engine auf 
 - Alle 20 Go-Pakete mit Tests und 43 Python-Tests in sieben Skripten bestanden. Der deutsche Sprachstand umfasst 2170 von 14238 Texten, darunter alle 521 Droidspaces-Texte. Die sechs Android-Setup-Dateien, die deutsche Übersetzung und die getestete `guestctl`-Binary stimmen bytegenau mit der APK überein. Alle 139 geprüften Klassen sind im DEX vorhanden. Signaturvergleich zur installierten Dev-App und X11-Paarprüfung erfolgreich.
 - Die separate Test-App zeigte die Oberflächen mit Beispieldaten auf einem virtuellen Bildschirm mit 1080 × 2340 Pixeln und 295 dpi. Im dunklen Design auf Deutsch wurden der Routerassistent, die 4-GiB-Vorgabe, der WAN-Dialog, die Clientliste und der Wechsel eines Debian-Gasts zu Gateway samt Bestätigung geprüft. Im hellen Design auf Englisch wurden die Routeransicht, die Gateway-Auswahl für ein neues Ubuntu und die Portregeln bei direktem NAT geprüft.
 - Die erste Ansicht nannte beim Router auch Ports, obwohl keine Portregeln bearbeitet werden können. Der korrigierte Build zeigt dort nur WAN und bietet die 4-GiB-Vorgabe direkt an. Beide Änderungen wurden erneut geprüft. Test-App und virtueller Bildschirm wurden entfernt. Die installierte Dev-APK blieb unverändert.
-- Offen bleiben der vollständige Ablauf in der installierten Haupt-App mit vorhandenen Daten, mehrere gleichzeitig verbundene Clients, Debian als echter Client, getrennte Router, unerwarteter Routerausfall und IPv6 ins Internet. Für diesen Test wurden weder WLAN noch USB oder Hotspot in die Brücke aufgenommen.
+- Zum Zeitpunkt dieser Beta 1 standen der vollständige Ablauf in der installierten Haupt-App, mehrere Clients, Debian, getrennte Router, Routerausfall und IPv6 ins Internet noch aus. Für diesen Test wurden weder WLAN noch USB oder Hotspot in die Brücke aufgenommen.
 
 ## AntiGem V3 Beta 1 auf main und main-dev
 

@@ -112,6 +112,53 @@ class GatewayTest {
         assertTrue(runCatching { GuestVitals.parse(guest.copy(pid = 4322), info) }.isFailure)
     }
 
+    @Test fun routerAddressesComeFromInterfacesEvenWhenTheEngineListsLanFirst() {
+        val guest = router.copy(pid = 4321)
+        val info = """{"name":"lan","pid":4321,"ip":"192.168.42.1, 172.29.2.3"}"""
+        val stats = GuestVitals.parse(guest, """
+            $info
+            eth1 inet6 fd12:3456::1/64
+            eth0 inet 172.29.2.3/16
+            eth1 inet 192.168.42.1/24
+            eth0 inet6 fd61:676d::3/64
+            gateway 172.29.0.1
+        """.trimIndent())
+        assertEquals(GuestVitals.Link("172.29.2.3/16", "fd61:676d::3/64"), stats.wan)
+        assertEquals(GuestVitals.Link("192.168.42.1/24", "fd12:3456::1/64"), stats.lan)
+        assertNull(stats.gatewayIp)
+    }
+
+    @Test fun routerDoesNotInventAnAddressBeforeDhcpOrTrustInvalidRows() {
+        val guest = router.copy(pid = 4321)
+        val info = """{"name":"lan","pid":4321,"ip":"172.29.2.3"}"""
+        val before = GuestVitals.parse(guest, "$info\neth0 inet 172.29.2.3/16")
+        assertEquals(GuestVitals.Link(null, null), before.lan)
+        for (row in listOf("eth1 inet 192.168.42.999/24", "eth1 inet 192.168.42.1/33",
+            "eth1 inet6 fd10::1/129", "eth1 inet6 1::2::3/64", "eth1 inet6 example.org/64",
+            "eth1 inet 10.1.1.2,10.1.1.3/24", "eth10 inet 10.0.0.1/8", "eth1 inet 10.0.0.1/8 extra")) {
+            assertEquals(row, before.lan, GuestVitals.parse(guest, "$info\n$row").lan)
+        }
+    }
+
+    @Test fun onlyGatewayClientsReportAnObservedDefaultRoute() {
+        val client = Droidspaces.Container("builder", 225, profile = GuestSystem.TRIXIE)
+        val info = """{"name":"builder","pid":225,"networking_mode":"gateway"}"""
+        val details = Droidspaces.Details(client, "gateway", "systemd", true, false, listOf(GuestSystem.TRIXIE.account))
+        val share = ProjectsShare("/data/local/ubuntu", "ubuntu", 10459)
+        val state = target.limits(true)
+        val opts = state.copy(settings = state.settings.copy(network = "gateway", gateway = "lan"))
+        assertTrue(GuestVitals.command(details, share, opts).contains("ip -4 route show default dev eth0"))
+        assertFalse(GuestVitals.command(details, share, state).contains("ip -4 route show default"))
+        val rows = "\ngateway 192.168.42.1\neth0 inet 192.168.42.110/24"
+        val stats = GuestVitals.parse(client, info + rows)
+        assertEquals("192.168.42.1", stats.gatewayIp)
+        assertNull(stats.wan)
+        assertNull(stats.lan)
+        assertNull(GuestVitals.parse(client, info).gatewayIp)
+        assertNull(GuestVitals.parse(client, "$info\ngateway invalid").gatewayIp)
+        assertNull(GuestVitals.parse(client, info.replace("gateway", "nat") + rows).gatewayIp)
+    }
+
     @Test fun creatingAClientValidatesTheSelectedGatewayAgain() {
         val projects = ProjectsShare("/data/local/ubuntu", "ubuntu", 10459)
         val ready = target.copy(share = projects, checks = EngineChecks(checks.passed + setOf("idmapped_binds", "cgroup_ns")))

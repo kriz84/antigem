@@ -2,6 +2,7 @@ package ai.antigem.data.local.droidspaces
 
 import ai.antigem.data.ide.RunCommand
 import kotlinx.serialization.json.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** A manually refreshed snapshot. Never read a root account's access bits or process arguments. */
 internal data class GuestVitals(
@@ -10,8 +11,12 @@ internal data class GuestVitals(
     val processes: List<String>,
     val activeCores: String? = null, val swapAllowed: Boolean? = null,
     val cpuBudget: Double? = null, val taskLimit: Long? = null,
-    val owners: Map<String, Int> = emptyMap()
+    val owners: Map<String, Int> = emptyMap(),
+    val wan: Link? = null, val lan: Link? = null, val gatewayIp: String? = null
 ) {
+    /** The engine's comma-separated IP list does not identify which address belongs to which link. */
+    data class Link(val ipv4: String?, val ipv6: String?)
+
     /** Missing fields are unknown. Do not flag them as a conflicting kernel limit. */
     fun differsFrom(saved: GuestSettings): Boolean =
         limitKb != null && limitKb != saved.memoryMiB * 1024 ||
@@ -25,10 +30,14 @@ internal data class GuestVitals(
             val guest = details.container
             if (guest.router) {
                 require(details.unprivileged == true && !details.extendedAccess && details.init == "procd")
-                val script = """
+                val script = $$"""
                     [ "$(cat /proc/1/comm)" = procd ] || exit 45
                     printf 'init procd\n'
                     df -kP / | awk 'NR==2 {print "disk",$2,$4}'
+                    for dev in eth0 eth1; do
+                        ip addr show dev "$dev" 2>/dev/null | awk -v dev="$dev" '
+                            $1=="inet" || ($1=="inet6" && $3=="scope" && $4=="global") {print dev,$1,$2}'
+                    done
                 """.trimIndent()
                 val router = Droidspaces.named(guest)
                 return Droidspaces.workspaceGuard(guest, null) + Droidspaces.guard(guest) +
@@ -36,6 +45,9 @@ internal data class GuestVitals(
             }
             val user = Droidspaces.setupAccount(details, share) ?: throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
             val named = Droidspaces.named(guest)
+            val route = if (options.settings.network == "gateway")
+                """ip -4 route show default dev eth0 2>/dev/null | awk '$1=="default" && $2=="via" {print "gateway",$3; exit}'"""
+            else ""
             val paths = listOf("/home/${user.name}/projects") + options.settings.shares.map {
                 require(it in GuestSettings.folders)
                 GuestSettings.mount(it)
@@ -45,6 +57,7 @@ internal data class GuestVitals(
                 [ "$(id -u)" = '$${user.uid}' ] && [ "$(cat /proc/1/comm)" = systemd ] || exit 45
                 df -kP / | awk 'NR==2 {print "disk",$2,$4}'
                 printf 'init %s\n' "$(systemctl is-system-running 2>/dev/null)"
+                $$route
                 mounted=$(awk '{print $5}' /proc/self/mountinfo | sed 's/\\040/ /g')
                 for p in $${paths.joinToString(" ") { RunCommand.quote(it) }}; do
                     mode=absent
@@ -61,6 +74,23 @@ internal data class GuestVitals(
             """.trimIndent()
             return Droidspaces.workspaceGuard(guest, share) + Droidspaces.guard(guest) +
                 "; $named --json info && exec $named --user=${user.name} run -- /bin/sh -c ${RunCommand.quote(script)}"
+        }
+
+        private fun ipv4(value: String) = value.isNotEmpty() && ',' !in value && GuestSettings.validDns(value)
+
+        private fun link(rows: List<String>, device: String): Link {
+            fun address(family: String, bits: Int): String? {
+                val prefix = "$device $family "
+                val cidr = rows.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix) ?: return null
+                val ip = cidr.substringBefore('/')
+                val length = cidr.substringAfter('/', "").toIntOrNull() ?: return null
+                if (length !in 0..bits || cidr != "$ip/$length") return null
+                if (bits == 32) return cidr.takeIf { ipv4(ip) }
+                // Parse numeric IPv6 locally. Never resolve a name supplied by the guest.
+                return cidr.takeIf { ip.matches(Regex("[0-9a-fA-F:]{2,39}")) && ':' in ip &&
+                    "http://[$ip]/".toHttpUrlOrNull() != null }
+            }
+            return Link(address("inet", 32), address("inet6", 128))
         }
 
         internal fun parse(guest: Droidspaces.Container, output: String): GuestVitals {
@@ -105,7 +135,12 @@ internal data class GuestVitals(
                     else -> null
                 },
                 owners = owners,
-                taskLimit = info["pids_limit"]?.jsonPrimitive?.longOrNull?.takeIf { it >= 0 }
+                taskLimit = info["pids_limit"]?.jsonPrimitive?.longOrNull?.takeIf { it >= 0 },
+                wan = if (guest.router) link(rows, "eth0") else null,
+                lan = if (guest.router) link(rows, "eth1") else null,
+                gatewayIp = if (!guest.router && info["networking_mode"]?.jsonPrimitive?.content.equals("gateway", true))
+                    rows.firstOrNull { it.startsWith("gateway ") }?.removePrefix("gateway ")?.takeIf(::ipv4)
+                else null
             )
         }
     }
