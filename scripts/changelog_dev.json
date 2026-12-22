@@ -1,5 +1,6 @@
 {
   "3.0.0-beta.4": [
+    "Verify the signed Beta 4 APK, both IDE bridges, Droidspaces, X11 and the packaged guide. Record 833 passing Android unit tests, two skipped tests and nine tests blocked by the same five missing Codex recordings as in Beta 1.",
     "Let the phone build release unused Java heap at the first full collection after compilation. Keep the existing memory ceiling and the single Gradle worker.",
     "Merge 33 commits from GitHub main through 5eddf63e, including Beta 2 to Beta 4 and the subsequent Codex dependency fix. Keep the fork's Droidspaces and OpenWrt support, terminal shortcuts, local ARM64 builds and paired X11 installer.",
     "Bring in customizable bottom navigation, chat wallpapers, running command tracking, context variables and the built-in /antigem guide. Include upstream fixes for Teams database upgrades, Network Interceptor startup and Codex questions.",

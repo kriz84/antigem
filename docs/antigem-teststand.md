@@ -1,6 +1,19 @@
 # AntiGem Dev ausprobieren und den Build prüfen
 
-Stand 21.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+Stand 22.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+
+## Beta 4 und dauerhafte Build-Werkzeuge
+
+**AntiGem-3.0.0-beta.4-Dev.apk** · ARM64-Debug · `ai.antidev` · Code 175 · App aus `7f875ad0` · GitHub `main` bis `5eddf63e` · Sprachen `94ca832`.
+
+SHA-256 der APK · `b4effe9e81a680e8eefda683a692d174fc5a7f7c08686bc2eda7f306f0c8e0d1`
+
+- [Offline auf dem Handy bauen](antigem-ubuntu-arm64-build-tools.md#antigem-dev-im-ubuntu-chroot-bauen). Das lokale Ubuntu 26.04 behält SDK, NDKs und CMake unter `/opt/antigem/android-sdk`. Alle fünf Plattformen wurden mit `aapt2` geprüft. NDK 27, 28 und 29 kompilierten ARM64-Bibliotheken. Vier Module mit NDK 27 und 28, CMake 3.22.1 und 3.31.6 sowie `ndk-build` bestanden zusammen in einem Offline-Lauf.
+- Der vollständige Beta-4-Build dauerte beim ersten Durchlauf rund 29 Minuten. Android beendete dabei die laufende Beta 1 und WebView wegen Speichermangels. Der Chroot-Build lief weiter. Der Wiederholungsbuild mit angepasster Java-Speicherfreigabe und den vorhandenen Zwischenergebnissen bestand. Ein weiterer vollständiger Kaltstart mit dieser Einstellung steht aus.
+- Die APK enthält beide IDE-Bridges mit Version `3.0.0-beta.4`, Network Interceptor, die geprüfte Droidspaces-Engine, BusyBox, `guestctl` und die signierten X11-Begleitdateien. Paketkennung und Zertifikat stimmen mit der Gateway-APK überein. Das eingebaute `/antigem`-Handbuch enthält die Pfade zu **Packages and tools** und **Where agents run** sowie die getrennten Shell-Ziele.
+- Die zusammengeführte englische Sprachdatei enthält alle 19 Änderungen des Forks und 74 Änderungen von GitHub `main`. Alle 2.170 Schlüssel des deutschen Pakets sind vorhanden. Für die 67 neuen Schlüssel gilt der englische Rückfall.
+- Alle 43 Python-Tests und die Go-Tests in 21 Paketen bestanden. In `:app:testDebugUnitTest` bestanden 833 von 844 Tests, darunter sieben Gateway-Tests, fünf Navigationstests und acht Tests für das Handbuch. Zwei OpenCode-Tests wurden übersprungen. Die neun schon bei Beta 1 betroffenen Codex-Tests scheiterten erneut. Unter `app/src/test/resources/codex` fehlen `history_meta.json`, `history_turns.json`, `live_model_switch.jsonl`, `live_review.jsonl` und `midturn.json`. Der Lauf enthielt alle neun Methoden.
+- Die SQL-Anweisungen für die Teams-Datenbank wurden mit Testnachrichten in SQLite für die Versionen 7 und 8 geprüft. Nachrichten, Sitzungsdaten und der Index `chat_sessions` wurden kontrolliert. Installation, Upgrade mit echten Daten und Bedienung der neuen Navigation auf dem Gerät stehen noch aus.
 
 ## OpenWrt als Gateway
 
