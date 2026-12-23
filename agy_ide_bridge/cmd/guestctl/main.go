@@ -81,6 +81,13 @@ type report struct {
 
 func main() {
 	unix.Umask(0077)
+	if len(os.Args) >= 2 && os.Args[1] == "processes" {
+		err := reviewProcesses(os.Args[2:])
+		if err == revisionChanged {
+			os.Exit(63)
+		}
+		os.Exit(installExit(err))
+	}
 	if len(os.Args) == 2 && os.Args[1] == "uplinks" {
 		os.Exit(installExit(listUplinks()))
 	}

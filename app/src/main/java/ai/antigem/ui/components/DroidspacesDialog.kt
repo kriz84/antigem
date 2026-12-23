@@ -226,11 +226,11 @@ internal fun DroidspacesDialog(
         }
     }
     stop?.let { running ->
-        GuestStopDialog(running, restart, activeWorkspace?.target?.container?.name == running.name,
-            details, status?.projects, onDismiss = { stop = null }) { reviewed ->
+        GuestStopDialog(client, running, restart, activeWorkspace?.target?.container?.name == running.name,
+            details, status?.projects, onDismiss = { stop = null }) { reviewed, snapshot ->
             stop = null
             perform(if (restart) t.optRestarting else t.stopping) {
-                client.stop(running, reviewed)
+                client.stop(running, snapshot, reviewed)
                 GuestShortcut.terminal.forget(running)
                 refresh(running.name)
                 if (restart) {
@@ -328,6 +328,7 @@ internal fun DroidspacesDialog(
                                 Droidspaces.Problem.GATEWAY -> t.gatewayInvalid
                                 Droidspaces.Problem.ROUTER_OFFLINE -> t.routerOffline
                                 Droidspaces.Problem.ROUTER_BUSY -> t.routerBusy
+                                Droidspaces.Problem.WORK_CHANGED -> t.stopProcessChanged
                                 Droidspaces.Problem.FAILED -> t.failed
                             }, color = MaterialTheme.colorScheme.error)
                         } else if (guest == null) {

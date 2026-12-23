@@ -13,7 +13,7 @@ Unter **Where agents run → Droidspaces-Engine** den Namen antippen und **Conta
 | Ich möchte … | So geht es |
 |---|---|
 | die aktuelle Auslastung sehen | Beim laufenden Gast zeigt die Übersicht PID, systemd-Zustand, Laufzeit, IPv4, RAM, wirksames RAM-Limit, CPU und freien Platz im Gast. Der runde Pfeil fragt den aktuellen Stand erneut ab. |
-| sehen, was im Gast läuft | **Prozesse** zeigt bis zu 100 PIDs und Programmnamen aus der Sicht des Linux-Kontos. Auch kurzlebige Prozesse der Abfrage können auftauchen. Befehlsargumente bleiben ausgeblendet. |
+| sehen, was im Gast läuft | Unter **[Prozesse](#programme-im-gast-finden)** nach dem Programmnamen oder der PID im Gast suchen. Auch nach einem Neustart von AntiGem kannst du prüfen, ob ein Programm im laufenden Gast noch aktiv ist. |
 | einen Dienst steuern | Im laufenden Gast **[systemd-Dienste](#systemd-dienste)** öffnen. Ein einzelner Dienst lässt sich unabhängig vom Container starten oder stoppen. |
 | die Konfiguration des Containers ändern | Arbeit speichern, einen verbundenen IDE-Workspace trennen, zurück zur Gastkarte und [den Stopp prüfen](#vor-dem-stopp-oder-neustart). Ein Stopp beendet auch laufende Dienste und Builds. **Container neu starten** verbindet Stopp und manuellen Start. |
 | den Containertyp wechseln | **[Containertyp](#containertyp)** öffnen. Auf einem unterstützten Image-Gast lässt sich eine geprüfte Kopie umstellen und zum Original zurückkehren. |
@@ -26,15 +26,24 @@ Unter **Where agents run → Droidspaces-Engine** den Namen antippen und **Conta
 | den Gast auf ein anderes Gerät mitnehmen | [Archiv exportieren und importieren](#portable-droidspaces-sicherung). Die gemeinsamen Projekte separat sichern. |
 | Werkzeuge installieren | **Einstellungen → Pakete und Werkzeuge** öffnen und das gewünschte System wählen. Die Gastkarte enthält einen Hinweis auf diese gemeinsame Auswahl. |
 
+### Programme im Gast finden
+
+Ab der nächsten Dev-APK unter **Where agents run → Droidspaces-Engine → Gast → Containeroptionen → Prozesse**. Die Ansicht ist für laufende Ubuntu-, Debian- und OpenWrt-Gäste vorgesehen. Sie öffnet keine Shell. Du kannst direkt nach `codex`, `java`, `dnsmasq` oder einer Nummer suchen. Die Suche läuft auf dem Handy in der geladenen Liste. **Aktualisieren** liest die Prozesse erneut. Es gibt keine laufende Abfrage im Hintergrund.
+
+- Die Nummern in der Liste gelten innerhalb des Gasts. PID 1 ist dort das Init-Programm, üblicherweise `systemd` oder `procd`. Die Gastkarte zeigt die PID dieses Prozesses aus Sicht von Android. Für den Vergleich mit `ps -e -o pid,comm` im Ubuntu-Terminal nimm die Liste.
+- Ein weiterlaufender Prozess kann auch ohne AntiGem-Tab sichtbar sein. Ein Suchtreffer stellt kein geschlossenes Terminal wieder her. Mehrere Programme können denselben kurzen Namen haben. Ein Skript erscheint oft unter dem Namen seines Interpreters.
+- Die Ansicht zeigt PID 1 und bis zu 1.024 weitere Prozesse. Wenn der Zugriff oder die Anzahl die Liste einschränkt, erscheint ein Hinweis. Bei fehlendem Direktzugriff können die Containeroptionen auf die ältere Momentaufnahme aus dem Linux-Konto zurückgreifen, sofern sie verfügbar ist. Sie zeigt bis zu 100 Einträge vom Öffnen der Optionen. Im Stoppdialog wird diese ältere Liste nie für eine Bestätigung verwendet.
+
 ### Vor dem Stopp oder Neustart
 
 Die **Storage-APK** zeigt Gastname, PID und Terminalanzahl. Eine verbundene Gast-IDE musst du zuerst trennen. Die folgenden Erweiterungen sind im Quellcode auf `main-dev` nach dieser APK enthalten.
 
 1. Öffne auf der Gastkarte **Container stoppen** oder **Container neu starten**. Prüfe Gastname und PID. AntiGem zeigt die noch offenen Terminals und benennt die über das IDE-Menü gestarteten Agenten. Darunter erscheinen laufende Run-Aufträge, Paket- und Werkzeuginstallationen, Dienstaktionen und die Kennworteinrichtung. Lass Installationen fertiglaufen.
 2. Unter Ubuntu und Debian kannst du **Laufende systemd-Dienste anzeigen** antippen. Die Liste zeigt die zum Zeitpunkt der Abfrage laufenden Systemdienste. Öffne sie für eine neue Abfrage erneut. Bei OpenWrt gilt weiterhin der Schutz für laufende Router-Clients.
-3. Sobald die App aktive Sitzungen oder Aufgaben erkennt, musst du das Beenden ausdrücklich bestätigen. Wenn sich die Liste ändert, wird das Häkchen zurückgesetzt. AntiGem prüft die Auswahl unmittelbar vor dem Stopp erneut. Mit **Abbrechen** bleibt alles geöffnet.
+3. Unter **Prozesse** erscheint dieselbe Suche wie in den Containeroptionen. Ein Terminal kann mehrere Prozesse enthalten. Die Zahlen beider Ansichten lassen sich daher nicht addieren.
+4. Bei aktiven Sitzungen, Programmen neben PID 1 oder einer unvollständigen Liste musst du das Beenden ausdrücklich bestätigen. **Aktualisieren** und Änderungen an den AntiGem-Aufgaben setzen das Häkchen zurück. Falls die Identität des Gasts oder eine führende Aufgabe gewechselt hat, bricht AntiGem vor dem Stopp ab. Prüfe dann die neue Liste. Mit **Abbrechen** bleibt alles geöffnet.
 
-**Grenzen der Anzeige.** Ein von Hand im Terminal gestartetes `codex` zählt als Terminal. Die App liest keine Befehlszeilen aus. Hintergrundprogramme können nach dem Schließen des Terminals oder einem App-Neustart weiterlaufen. Prüfe bei Bedarf in den Containeroptionen auch **Prozesse**. Ein Stopp beendet alle Programme in diesem Gast, einschließlich derer, die im Dialog fehlen.
+**Grenzen der Anzeige.** Ein von Hand gestartetes `codex` kann in der Prozessliste stehen, auch wenn AntiGem den Tab nur als Terminal kennt. Der Helfer liest keine Befehlszeilen oder Umgebungsvariablen. Kurzlebige Unterprozesse können sich während der Prüfung ändern. Ein Stopp beendet alle Programme in diesem Gast, einschließlich derer, die im Dialog fehlen.
 
 ### Ressourcengrenzen
 

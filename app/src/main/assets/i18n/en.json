@@ -14769,7 +14769,17 @@
     "droidspaces.stopCheck": "I want to end these sessions and tasks.",
     "droidspaces.stopInstallHint": "Wait for installations to finish to avoid leaving incomplete packages.",
     "droidspaces.stopServices": "Show running systemd services",
-    "droidspaces.stopServiceList": "Running systemd services"
+    "droidspaces.stopServiceList": "Running systemd services",
+    "droidspaces.stopProcessScan": "Checking the guest for running programs…",
+    "droidspaces.stopProcessHint": "This snapshot includes services and programs running without a terminal. Some processes also belong to the sessions above.",
+    "droidspaces.stopProcessPartial": "The process list is incomplete. Stopping this guest will also end programs missing from the list.",
+    "droidspaces.stopProcessFailed": "Could not verify the running guest. Refresh before trying again.",
+    "droidspaces.stopProcessChanged": "The guest or its running jobs changed. Nothing was stopped. Review the current list and try again.",
+    "droidspaces.stopConfirmAll": "End all programs and sessions in this guest.",
+    "droidspaces.processSearch": "Program name or guest PID",
+    "droidspaces.processEmpty": "No matching processes.",
+    "droidspaces.processPartial": "Only part of the list could be read. Some programs may be missing.",
+    "droidspaces.processFallback": "Limited access. Showing the account snapshot from when you opened the container options, up to 100 processes."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

@@ -45,13 +45,13 @@ class UbuntuGuestTest {
 
     @Test fun startRequiresTheSameSelectedSourceAndStopRequiresTheSamePid() = runBlocking {
         val commands = mutableListOf<String>()
-        val client = Droidspaces { cmd, _ -> commands += cmd; "" }
+        val client = stopClient { cmd, _ -> commands += cmd; "" }
         val stopped = guest.copy(pid = null)
         val missing = runCatching { client.start(stopped, null) }.exceptionOrNull()
         assertEquals(Droidspaces.Problem.WORKSPACE, (missing as Droidspaces.Failure).problem)
         assertTrue(commands.isEmpty())
         client.start(stopped, share)
-        client.stop(guest)
+        client.stop(guest, emptyReview(guest))
         assertTrue(commands[0].contains(".antigem-projects"))
         assertTrue(commands[0].contains(share.source))
         assertTrue(commands[0].contains("10459"))

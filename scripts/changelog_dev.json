@@ -1,5 +1,7 @@
 {
   "3.0.0-beta.4": [
+    "Find guest programs by name or Linux PID in Container options and before stopping Ubuntu, Debian or OpenWrt. Read the current guest process list even after an app restart. Keep arguments and environment variables private, flag incomplete results and offer the Linux account snapshot where available.",
+    "Verify the guest PID namespace, init start time and job leaders before stopping or restarting. Reject a stale confirmation and keep the OpenWrt client checks. Add English and German messages and test the reader in an isolated PID namespace on the S24 Ultra.",
     "Before stopping or restarting a Droidspaces guest, show its live AntiGem terminals, agent launches, Run jobs, installations and maintenance tasks. Review running systemd services on demand. Require confirmation for active work and recheck it before stopping.",
     "Keep other guests available during shutdown and retain the other guest’s terminal shortcut. Update English, German and the language pack used by Gitea builds.",
     "Document the remaining Droidspaces device tests, engine update and feature gaps. Plan the Wine library, isolated guest, X11 integration and first Windows program test after Droidspaces. No Wine runtime is included in this build.",

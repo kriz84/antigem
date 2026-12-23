@@ -40,6 +40,9 @@ class DroidspacesTab internal constructor(
 /** Host metadata and the guest login are separate. No config is sourced and no image is mounted here. */
 internal class Droidspaces(
     private val context: Context? = null,
+    private val stopTool: suspend (suspend (String) -> String) -> String = { run ->
+        withGuestTool(requireNotNull(context).applicationContext, run)
+    },
     private val execute: suspend (String, Long) -> String = { command, timeout ->
         rootCommand("[ -x $BINARY ] || exit 44; $command", timeout)
     }
@@ -47,7 +50,7 @@ internal class Droidspaces(
     enum class Problem {
         UNBUNDLED, MISSING, OUTDATED, CONFLICT, IN_USE, DENIED, TIMEOUT, FAILED, CHANGED, START_FAILED,
         WORKSPACE, ARCHIVE, DOWNLOAD, SPACE, IMAGE, EXTRACT, SHIFT, ADDRESS_TAKEN, PORT_TAKEN, NETWORK_UNKNOWN, MOUNT, UPLINK_CONFLICT, IPV6_PORTS,
-        GATEWAY, ROUTER_OFFLINE, ROUTER_BUSY
+        GATEWAY, ROUTER_OFFLINE, ROUTER_BUSY, WORK_CHANGED
     }
     class Failure(val problem: Problem) : Exception(problem.name)
 
@@ -110,26 +113,36 @@ internal class Droidspaces(
         }
     }
 
-    suspend fun stop(container: Container, reviewed: Set<GuestWork> = emptySet()) {
+    suspend fun processes(container: Container): GuestProcesses {
+        val result = stopTool { setup -> execute(setup + GuestProcesses.query(container), 12_000) }
+        return GuestProcesses.parse(container, result)
+    }
+
+    suspend fun stop(container: Container, snapshot: GuestProcesses, reviewed: Set<GuestWork> = emptySet()) {
+        val check = snapshot.recheck(container)
         GuestWorkTracker.live.stopping(container, reviewed) {
             GuestIde.ensureDetached(container)
-            stopVerified(container)
+            stopVerified(container, check)
         }
     }
 
-    private suspend fun stopVerified(container: Container) {
+    private suspend fun stopVerified(container: Container, check: String) {
         if (!container.router) {
-            execute("${guard(container)}; exec ${named(container)} stop >/dev/null", 90_000)
+            stopTool { setup ->
+                // Keep the staging shell's EXIT trap for cleanup, including failed reviews.
+                execute(setup + check + "${guard(container)}; ${named(container)} stop >/dev/null", 90_000)
+            }
             return
         }
         // Keep the reservation lock until the router has stopped. A concurrent client
         // start must either see it running before this check, or see it stopped.
         val dir = "$BASE/Containers/${container.name}"
         val marker = workspaceGuard(container, null)
-        withGuestTool(requireNotNull(context).applicationContext) { setup ->
+        stopTool { setup ->
             val script = "{ /system/bin/flock -n 9 || exit 48; /system/bin/flock -n 8 || exit 48; " +
                 "[ '$dir' -ef /proc/self/fd/9 ] || exit 45; $marker${guard(container)}; " +
                 "\"\$tool\" check-stop '${container.name}' || exit \$?; " +
+                check + "${guard(container)}; " +
                 "${named(container)} stop 9<&- 8<&- >/dev/null; } 8<'$BASE/Containers' 9<'$dir'"
             execute(setup + script, 90_000)
         }
@@ -474,6 +487,7 @@ internal suspend fun rootCommand(command: String, timeout: Long): String = runIn
             60 -> throw Droidspaces.Failure(Droidspaces.Problem.GATEWAY)
             61 -> throw Droidspaces.Failure(Droidspaces.Problem.ROUTER_OFFLINE)
             62 -> throw Droidspaces.Failure(Droidspaces.Problem.ROUTER_BUSY)
+            63 -> throw Droidspaces.Failure(Droidspaces.Problem.WORK_CHANGED)
             else -> throw Droidspaces.Failure(if (result.contains("denied", true))
                 Droidspaces.Problem.DENIED else Droidspaces.Problem.FAILED)
         }

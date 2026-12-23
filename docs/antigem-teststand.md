@@ -2,6 +2,15 @@
 
 Stand 23.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Prozesssuche im Gast
+
+**23.12.2026 · `main-dev` nach der Storage-APK** · [Bedienung](antigem-container-und-pakete.md#programme-im-gast-finden) · Sprachindex `f415062`.
+
+- **S24 Ultra.** Der [Gerätetest](../agy_ide_bridge/cmd/guestctl/processes_linux_test.go) startete eine kurzlebige PID- und Mount-Umgebung mit eigenem procfs. Der Helfer erkannte zunächst einen und dann zwei `sleep`-Prozesse. Gleichbleibende Daten ergaben dieselbe Revision, der zweite Prozess änderte sie. Die Tests gaben den Namen und die Android-PID ihres eigenen Prozesses vor. Bestehende Droidspaces-Installationen und die App blieben unberührt.
+- **Übergabe.** Beide JSON-Antworten vom Gerät durchliefen den Kotlin-Parser und die Suche. In einer lokalen Simulation mit `mksh` endete die alte Bestätigung vor dem Stopp mit Code 63. Nur die neuere erreichte den simulierten Stopp. Der Vergleich berücksichtigt Gastname, Android-PID, PID-Namensraum, Startzeit, Vollständigkeit und die Namen und Startzeiten der direkt unter PID 1 laufenden oder eine Prozessgruppe anführenden Programme. Ein wechselnder Compiler-Unterprozess allein verwirft die Prüfung nicht.
+- **Prüfungen.** 125 Tests in 22 Droidspaces-Klassen, 50 Go-Tests und `go vet` bestanden. Der ARM64-Helfer wurde statisch gebaut. Das Sprachmodul, die betroffenen Kotlin- und Compose-Dateien und die Vorschau wurden kompiliert. Alle zwölf Sprachpakete bestanden die Validierung. Die deutsche Teilübersetzung enthält alle 582 Droidspaces-Texte.
+- **Offen.** Den kompletten Ablauf in der nächsten APK mit getrennten Gästen testen. Im Test-Ubuntu beispielsweise `nohup sleep 600 </dev/null >/dev/null 2>&1 & echo $!` starten und die PID merken. Die Shell schließen, AntiGem zu einem geeigneten Zeitpunkt neu öffnen und die PID in den Containeroptionen suchen. Auch die Suche unter OpenWrt und die Warnung bei einem neuen Auftrag im Bestätigungsdialog prüfen. Erst nach dieser Prüfung den entbehrlichen Gast stoppen und den anderen Gast kontrollieren.
+
 ## Stopp und Neustart
 
 **23.12.2026 · `main-dev` nach der Storage-APK** · [Bedienung](antigem-container-und-pakete.md#vor-dem-stopp-oder-neustart) · Sprachindex `46e8fdd`.

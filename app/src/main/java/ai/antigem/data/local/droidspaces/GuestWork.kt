@@ -56,7 +56,7 @@ internal class GuestWorkTracker {
         val key = GuestWork.Instance(guest)
         synchronized(this) {
             if (tasks.value.forGuest(guest) != reviewed)
-                throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
+                throw Droidspaces.Failure(Droidspaces.Problem.WORK_CHANGED)
             if (!stops.add(key)) throw Droidspaces.Failure(Droidspaces.Problem.IN_USE)
         }
         try {

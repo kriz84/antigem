@@ -194,7 +194,14 @@ private fun SmokePages(onTheme: () -> Unit, onLanguage: () -> Unit) {
                             else -> before
                         }
                         result = "UI test · $action"
-                    }, home, services = if (router) null else { close -> ServicePreview(close) })
+                    }, home, readProcesses = { target ->
+                        val init = if (target.router) "procd" else "systemd"
+                        val task = if (target.router) "dnsmasq" else "codex"
+                        GuestProcesses.parse(target, """
+                            {"name":"${target.name}","pid":${target.pid},"init":"$init","complete":true,
+                             "revision":"${"a".repeat(64)}","processes":[{"pid":35,"name":"sh"},{"pid":42,"name":"$task"}]}
+                        """.trimIndent())
+                    }, services = if (router) null else { close -> ServicePreview(close) })
                 }
                 "Packages" -> {
                     val local = ChrootInstall("/data/local/antigem/ubuntu-26.04", "Ubuntu 26.04", "Ubuntu",

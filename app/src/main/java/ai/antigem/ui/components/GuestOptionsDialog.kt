@@ -35,6 +35,7 @@ internal fun GuestOptionsDialog(
 ) {
     val context = LocalContext.current
     val controller = remember(context, guest, share) { GuestController(context, guest, share) }
+    val client = remember(context) { Droidspaces(context.applicationContext) }
     var exporting by remember(guest) { mutableStateOf<GuestOptions?>(null) }
     exporting?.let { state ->
         GuestExportDialog(guest, share, state) { exporting = null }
@@ -44,13 +45,14 @@ internal fun GuestOptionsDialog(
             Droidspaces.setupAccount(details, share) != null) GuestServices(details, share) else null
     }
     GuestOptionsPanel(guest, share?.source, { controller.inspect() }, { opts ->
-        if (details == null) null else Droidspaces().vitals(details, share, opts)
-    }, controller::apply, onClose, onExport = { exporting = it }, services = if (services == null) null else { close ->
+        if (details == null) null else client.vitals(details, share, opts)
+    }, controller::apply, onClose, readProcesses = client::processes,
+        onExport = { exporting = it }, services = if (services == null) null else { close ->
         GuestServicesDialog(services, close)
     })
 }
 
-private enum class Section { HOME, SYSTEM, RESOURCES, NAT, TYPE, FOLDERS, STORAGE, PROCESSES }
+private enum class Section { HOME, SYSTEM, RESOURCES, NAT, TYPE, FOLDERS, STORAGE }
 
 @Composable
 internal fun GuestOptionsPanel(
@@ -60,6 +62,7 @@ internal fun GuestOptionsPanel(
     observe: suspend (GuestOptions) -> GuestVitals?,
     apply: suspend (GuestAction, GuestOptions, GuestSettings, String, Int?) -> Unit,
     onClose: () -> Unit,
+    readProcesses: suspend (Droidspaces.Container) -> GuestProcesses,
     services: (@Composable (close: () -> Unit) -> Unit)? = null,
     onExport: ((GuestOptions) -> Unit)? = null
 ) {
@@ -67,6 +70,7 @@ internal fun GuestOptionsPanel(
     val scope = rememberCoroutineScope()
     var section by remember { mutableStateOf(Section.HOME) }
     var showServices by remember(guest) { mutableStateOf(false) }
+    var showProcesses by remember(guest) { mutableStateOf(false) }
     var state by remember { mutableStateOf<GuestOptions?>(null) }
     var live by remember { mutableStateOf<GuestVitals?>(null) }
     var pending by remember { mutableStateOf<GuestAction?>(null) }
@@ -172,6 +176,10 @@ internal fun GuestOptionsPanel(
         services { showServices = false; update() }
         return
     }
+    if (showProcesses && running) {
+        GuestProcessDialog(guest, rememberGuestScan(guest, readProcesses), live?.processes.orEmpty()) { showProcesses = false }
+        return
+    }
     val current = state
     val edit = draft
     val action = pending
@@ -195,7 +203,6 @@ internal fun GuestOptionsPanel(
                             Section.TYPE -> t.optType
                             Section.FOLDERS -> t.optFolders
                             Section.STORAGE -> t.storageTitle
-                            Section.PROCESSES -> t.optProcesses
                         }, style = MaterialTheme.typography.titleLarge)
                         Text("${guest.name} · ${if (running) t.running else t.stopped}",
                             style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -218,7 +225,7 @@ internal fun GuestOptionsPanel(
                         Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             when (section) {
-                                Section.HOME -> OptionsOverview(guest, current, live, ::navigate,
+                                Section.HOME -> OptionsOverview(guest, current, live, ::navigate, { showProcesses = true },
                                     if (running && services != null) ({ showServices = true }) else null)
                                 Section.SYSTEM -> SystemOptions(current, edit, running) { draft = it }
                                 Section.RESOURCES -> {
@@ -252,12 +259,6 @@ internal fun GuestOptionsPanel(
                                         }
                                     }
                                 }
-                                Section.PROCESSES -> {
-                                    Text(t.optProcessesHint, style = MaterialTheme.typography.bodySmall)
-                                    val procs = live?.processes.orEmpty()
-                                    if (procs.isEmpty()) Text(t.optNoVitals)
-                                    else for (proc in procs) Metric(proc.substringAfter(' ').trim(), proc.substringBefore(' '))
-                                }
                             }
                         }
                     }
@@ -273,7 +274,7 @@ internal fun GuestOptionsPanel(
 
 @Composable
 private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, live: GuestVitals?,
-                            navigate: (Section) -> Unit, openServices: (() -> Unit)?) {
+                            navigate: (Section) -> Unit, openProcesses: () -> Unit, openServices: (() -> Unit)?) {
     val t = L.droidspaces
     val settings = state.settings
     val running = guest.pid != null
@@ -331,7 +332,7 @@ private fun OptionsOverview(guest: Droidspaces.Container, state: GuestOptions, l
         state.image == 0L -> t.directory
         else -> "ext4 · ${storage(state.image)}"
     }) { navigate(Section.STORAGE) }
-    if (running && !state.router) MenuRow(Icons.Outlined.Memory, t.optProcesses, "PID · systemd") { navigate(Section.PROCESSES) }
+    if (running) MenuRow(Icons.Outlined.Memory, t.optProcesses, "PID · ${if (state.router) "procd" else "systemd"}", openProcesses)
     Text(if (state.router) t.routerIsolation else t.packagePath, style = MaterialTheme.typography.bodySmall)
 }
 

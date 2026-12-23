@@ -37,7 +37,7 @@ class GuestWorkTest {
         tracker.launch(next) {}
         tracker.finished(first)
         val stale = runCatching { tracker.stopping(guest, shown) { fail("unexpected stop") } }.exceptionOrNull()
-        assertEquals(Droidspaces.Problem.CHANGED, (stale as Droidspaces.Failure).problem)
+        assertEquals(Droidspaces.Problem.WORK_CHANGED, (stale as Droidspaces.Failure).problem)
         assertEquals(setOf(next), tracker.active.value)
         tracker.stopping(guest, setOf(next)) {}
     }
@@ -81,11 +81,11 @@ class GuestWorkTest {
 
     @Test fun aSlowShutdownDoesNotLockTheOtherGuestOrItsIde() = runBlocking {
         val entered = CompletableDeferred<Unit>()
-        val slow = Droidspaces { _, _ ->
+        val slow = stopClient { _, _ ->
             entered.complete(Unit)
             awaitCancellation()
         }
-        val stop = launch { slow.stop(guest) }
+        val stop = launch { slow.stop(guest, emptyReview(guest)) }
         try {
             kotlinx.coroutines.withTimeout(5_000) {
                 entered.await()
@@ -93,7 +93,7 @@ class GuestWorkTest {
                     GuestWorkTracker.live.requireAvailable(GuestWork.Instance(guest))
                 }
                 GuestWorkTracker.live.requireAvailable(GuestWork.Instance(second))
-                Droidspaces { _, _ -> "" }.stop(second)
+                stopClient { _, _ -> "" }.stop(second, emptyReview(second))
             }
         } finally {
             stop.cancelAndJoin()
@@ -103,15 +103,15 @@ class GuestWorkTest {
 
     @Test fun unreviewedWorkNeverReachesTheStopCommand() = runBlocking {
         val calls = mutableListOf<String>()
-        val client = Droidspaces { command, _ -> calls += command; "" }
+        val client = stopClient { command, _ -> calls += command; "" }
         val agent = GuestWork(guest, GuestWork.Kind.TERMINAL, GuestAgent.CODEX)
         GuestWorkTracker.live.launch(agent) {}
         try {
-            val error = runCatching { client.stop(guest) }.exceptionOrNull()
-            assertEquals(Droidspaces.Problem.CHANGED, (error as Droidspaces.Failure).problem)
+            val error = runCatching { client.stop(guest, emptyReview(guest)) }.exceptionOrNull()
+            assertEquals(Droidspaces.Problem.WORK_CHANGED, (error as Droidspaces.Failure).problem)
             assertTrue(calls.isEmpty())
-            client.stop(second)
-            client.stop(guest, setOf(agent))
+            client.stop(second, emptyReview(second))
+            client.stop(guest, emptyReview(guest), setOf(agent))
             assertEquals(2, calls.size)
             assertTrue(calls.first().contains("--name='lab' stop"))
             assertTrue(calls.last().contains("= '211'"))
