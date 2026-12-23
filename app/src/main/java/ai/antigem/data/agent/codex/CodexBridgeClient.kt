@@ -150,7 +150,7 @@ class CodexBridgeClient(
         val request = post(if (preview) "/rpc?preview=1" else "/rpc", body)
         var perfFetched = 0L
         var size = 0
-        val o = if (bounded) withContext(ioDispatcher) {
+        val o = if (bounded || method == "plugin/list" || method == "plugin/installed") withContext(ioDispatcher) {
             client.newCall(request).execute().use { response ->
                 if (transport.perfEnabled) perfFetched = System.nanoTime()
                 if (!response.isSuccessful) checkHttpError(response.code, response.peekBody(4096).string())
@@ -163,6 +163,10 @@ class CodexBridgeClient(
             CodexJson.parseToJsonElement(text).obj() ?: error("bad answer from the server")
         }
         if (transport.perfEnabled) transport.perfNet("codex $method", size.toLong(), (perfFetched - perfStart) / 1_000_000, (System.nanoTime() - perfFetched) / 1_000_000)
+        return@runCatching rpcResult(o) to size
+    }
+
+    private fun rpcResult(o: JsonObject): JsonElement {
         if (o.bool("success") != true) {
             throw CodexRpcException(
                 o.str("error")?.take(400) ?: "Codex did not answer",
@@ -170,7 +174,24 @@ class CodexBridgeClient(
                 unavailable = o.bool("codex_unavailable") == true
             )
         }
-        (o["result"] ?: JsonNull) to size
+        return o["result"] ?: JsonNull
+    }
+
+    /** One small page, capped even for chunked or compressed replies from remote bridges. */
+    internal suspend fun pluginPage(params: JsonObject): Result<JsonElement> = runCatching {
+        val response = withContext(ioDispatcher) {
+            client.newCall(post("/plugins", params)).execute().use { r ->
+                if (r.code == 404) return@use null
+                if (!r.isSuccessful) checkHttpError(r.code, r.peekBody(4096).string())
+                checkNotNull(r.body).readChatPage<JsonObject>(CodexJson) {}
+            }
+        }
+        when {
+            response != null -> rpcResult(response)
+            // An older bridge may still be running after the APK was updated.
+            params.str("view") == "installed" -> rpc("plugin/installed", buildJsonObject {}).getOrThrow()
+            else -> throw CodexUnavailableException("Plugin paging unavailable", outdated = true)
+        }
     }
 
     /** Answers a waiting request (approval, question) with [result]. */

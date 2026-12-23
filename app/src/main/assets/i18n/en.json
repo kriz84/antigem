@@ -14779,7 +14779,14 @@
     "droidspaces.processSearch": "Program name or guest PID",
     "droidspaces.processEmpty": "No matching processes.",
     "droidspaces.processPartial": "Only part of the list could be read. Some programs may be missing.",
-    "droidspaces.processFallback": "Limited access. Showing the account snapshot from when you opened the container options, up to 100 processes."
+    "droidspaces.processFallback": "Limited access. Showing the account snapshot from when you opened the container options, up to 100 processes.",
+    "codex.plugins.catalogTooLarge": "This plugin page is too large to open safely. Update the IDE bridge and try again.",
+    "codex.plugins.catalogBridge": "Update or restart the IDE bridge to browse plugins in pages. Finish any running tasks first.",
+    "codex.plugins.catalogTimeout": "Codex took too long to load the plugins. Check the connection and try again.",
+    "codex.plugins.catalogInvalid": "Codex returned an unreadable plugin list. Refresh the list or update Codex.",
+    "codex.plugins.previousPage": "Previous page",
+    "codex.plugins.nextPage": "Next page",
+    "codex.plugins.noMatches": "No matching plugins."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

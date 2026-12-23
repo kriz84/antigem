@@ -1,5 +1,7 @@
 {
   "3.0.0-beta.4": [
+    "Fix the memory error in Settings → Codex → Plugins. Installed requests installed plugins directly. Discover and Marketplaces search the full selection and show 50 results at a time. Keep local marketplace paths and remote install IDs intact.",
+    "Read large Codex catalogs one entry at a time in the IDE bridge. Reuse summaries for up to five minutes, discard them after changes and cap Android response reads. Add English and German messages and verify paging, filtering and delayed replies in a separate Android test app.",
     "Find guest programs by name or Linux PID in Container options and before stopping Ubuntu, Debian or OpenWrt. Read the current guest process list even after an app restart. Keep arguments and environment variables private, flag incomplete results and offer the Linux account snapshot where available.",
     "Verify the guest PID namespace, init start time and job leaders before stopping or restarting. Reject a stale confirmation and keep the OpenWrt client checks. Add English and German messages and test the reader in an isolated PID namespace on the S24 Ultra.",
     "Before stopping or restarting a Droidspaces guest, show its live AntiGem terminals, agent launches, Run jobs, installations and maintenance tasks. Review running systemd services on demand. Require confirmation for active work and recheck it before stopping.",

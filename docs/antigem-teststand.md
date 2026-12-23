@@ -2,6 +2,26 @@
 
 Stand 23.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
 
+## Codex-Plugins und große Kataloge
+
+**23.12.2026 · `main-dev` nach der Storage-APK** · [Client](../app/src/main/java/ai/antigem/data/agent/codex/CodexPluginCatalog.kt) · [Bridge](../agy_ide_bridge/pkg/codex/plugins.go) · [Einlesen](../agy_ide_bridge/pkg/codex/plugin_stream.go) · Sprachindex `bad027e`.
+
+**Auslöser.** In der Storage-APK zeigte **Settings → Codex → Plugins → Installed** einen Speicherfehler. Android konnte bei einem App-Limit von 512 MiB und noch rund 278 MiB Spielraum keine weiteren 368 MiB bereitstellen. Die [ursprüngliche Abfrage](https://github.com/antigem/antigem/blob/4d329277568eee82fbb689eae6e409b1fd68cc18/app/src/main/java/ai/antigem/ui/codex/CodexPluginsPage.kt#L162-L169) las für alle drei Reiter `plugin/list`. Im lokalen Codex-Cache lagen 24.128 Einträge in 258 MiB JSON. Die Größe der damaligen Serverantwort ist unbekannt.
+
+**Bedienung.** Installed verwendet `plugin/installed`. Nur wenn dem Codex-Server die Methode fehlt, filtert die neue Bridge die installierten Plugins aus dem Katalog. Discover durchsucht alle verfügbaren Plugins nach Titel, Name, Beschreibung, Kategorie oder Marktplatz. Bei Marketplaces zuerst einen Katalog aufklappen. Die Pfeile über und unter den Ergebnissen wechseln die Seite. Jede neue Suche beginnt auf der ersten Seite. Ein Reiterwechsel verwirft verspätete Ergebnisse.
+
+**Speicher.** Die App fordert über `POST /api/codex/plugins` höchstens 50 Einträge an. Die Bridge liest große Antworten des getesteten Codex-Servers mit vorangestellter Anfrage-ID einzeln, behält die benötigten Felder und teilt den Katalog für höchstens fünf Minuten zwischen Suchanfragen desselben Prozesses. Plugin-, Marktplatz-, Konfigurations- und Kontoänderungen leeren den Zwischenspeicher. Android begrenzt das Einlesen auch bei unbekannter oder komprimierter Antwortlänge auf 12 MiB. Eine ältere Bridge kann weiterhin die kleine Installed-Abfrage weiterleiten. Für das Blättern die zur APK gehörende Bridge starten. Laufende Aufgaben vorher beenden.
+
+**Geprüft auf dem S24 Ultra**
+
+- **Codex 0.180.0 mit lokalem Testmarktplatz.** Die echte CLI lief in einem getrennten Home-Verzeichnis mit 1.500 Beispiel-Plugins. Installed lieferte zwei installierte Plugins, eines davon deaktiviert. Discover meldete die übrigen 1.498. Der Kotlin-Parser verarbeitete alle fünf Antworten der neuen Bridge einschließlich Marktplatzübersicht, Suche nach `example-1499` und Seite 30. Die Installationsparameter enthielten den lokalen Namen.
+- **Lasttest.** Ein lokaler Testprozess erzeugte 24.128 künstliche Einträge mit großen Bildfeldern. Bei 193.337.712 Byte Eingabe enthielt die erste Seite 10.163 Byte. Der Spitzenwert `VmHWM` des Bridge-Testprozesses sank zwischen zwei Messläufen von 388.988 auf 44.344 KiB. Beide Läufe verwendeten `GOMAXPROCS=2` und `GOMEMLIMIT=190MiB`. Der Vergleich betrifft den Zwischenschritt mit Seiten und den anschließenden Umbau zum stückweisen Einlesen. Der Speicher des Codex-Prozesses und der Android-App ist darin nicht enthalten.
+- Die [Go-Tests](../agy_ide_bridge/pkg/codex/plugins_test.go) prüfen u. a. den letzten Treffer, unbekannte Methoden, die Aktualisierung nach Änderungen und eine intakte Folgenachricht nach kaputten Daten. Die beiden Tests für gleichzeitige Leser und Abbruch bestanden 100 Wiederholungen. Die Go-Tests in 21 Paketen, `go vet ./pkg/codex` und 43 Python-Tests bestanden. Der Race-Detektor benötigt auf diesem Gerät einen größeren virtuellen Adressraum als die vorhandenen 39 Bit.
+- Der gezielte Kotlin- und Compose-Build und neun [Tests zu Seiten](../app/src/test/java/ai/antigem/data/agent/codex/CodexPluginPageTest.kt) und [Installationskennungen](../app/src/test/java/ai/antigem/data/agent/codex/CodexPluginCatalogTest.kt) bestanden. Die neun bereits bei Beta 4 dokumentierten Tests mit fehlenden Codex-Chatdateien scheitern weiterhin beim Laden dieser Dateien. Die zwölf Sprachpakete bestanden die Validierung.
+- Die getrennte Test-App zeigte auf dem virtuellen Bildschirm mit 1080 × 2340 Pixeln und 295 dpi alle drei Reiter. Getestet wurden 1–50, 51–100, der letzte Treffer über die globale und die Marktplatzsuche, kein Treffer und ein absichtlich verzögertes Ergebnis bei Eingabe und Reiterwechsel. Der Test verwendete eine simulierte Verbindung, die erste Seite aus dem Lasttest und eigene Beispieldaten. Die Test-App wurde entfernt.
+
+**Noch am echten Konto prüfen.** Nach dem nächsten Dev-Update Installed öffnen, die installierten Plugins mit Codex vergleichen und bei Discover den Katalog durchsuchen. Den gewünschten Marktplatz öffnen und den Treffer dort wiederfinden. Bei einem gewünschten Installationsversuch prüfen, ob der Eintrag danach unter Installed erscheint. Beim Test wurden keine echten Plugins installiert oder entfernt.
+
 ## Prozesssuche im Gast
 
 **23.12.2026 · `main-dev` nach der Storage-APK** · [Bedienung](antigem-container-und-pakete.md#programme-im-gast-finden) · Sprachindex `f415062`.
@@ -672,7 +692,7 @@ Die Beobachtung betrifft **Einstellungen → Codex → Plugins**. Die Android-En
 - Namensauflösung und HTTPS zu `chatgpt.com` funktionierten im Chroot. Für den erfolgreichen Installationsauftrag war keine Änderung an Technitium nötig. Das bestätigt den Weg über den Codex-App-Server. Eine Bedienprobe des Installationsknopfs in der vollständigen neuen Dev-App und andere Plugins sind davon getrennt.
 - In der Dev-App die Plugin-Liste neu öffnen und unter **Installed** nachsehen. Für neu hinzugekommene Werkzeuge einen neuen Chat öffnen. Falls andere Installationen scheitern, Uhrzeit, HTTP-Status und den Namen des Plugins festhalten. Keine Cookies, Tokens oder vollständigen Protokolle veröffentlichen. Bei einer Namensauflösungsstörung zuerst die betroffene Domain im Technitium-Abfrageprotokoll prüfen.
 
-**Weitere Möglichkeit für weniger RAM und CPU.** [CodexPluginsPage](../app/src/main/java/ai/antigem/ui/codex/CodexPluginsPage.kt) trennt die Listen bei der Anzeige erneut, sortiert geöffnete Kataloge und erzeugt bei der Suche kombinierte Kleinbuchstaben-Texte. Bei über 21.000 Einträgen lohnt ein eigener Vergleich mit einmal sortierten Listen je Katalog und einer Suche nur im sichtbaren Reiter. Dabei die tatsächlich belegte Speichermenge und die Verzögerung beim Tippen vergleichen. Diese separate Optimierung ist im geprüften APK-Stand noch offen.
+**Nachtrag vom 23.12.2026.** Die [neue Plugin-Seite](#codex-plugins-und-große-kataloge) lässt die Bridge den Katalog sortieren, durchsuchen und in Seiten aufteilen.
 
 ### UI-Probe am Telefon
 

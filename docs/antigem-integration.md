@@ -28,7 +28,7 @@ Stand 23.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `main-dev`, 
 | --- | --- | --- |
 | `antigem` | `main-dev` mit [Prozesssuche und Prüfung vor dem Stopp](antigem-teststand.md#prozesssuche-im-gast) nach der Storage-APK für 3.0.0-beta.4 | Zielprojekt |
 | `../antigem_plugins` | `toolchain-dev` bei `012afd6` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
-| `../antigem_languages` | `antigem-canary` bei `f415062` | Eigenes Englisch und deutsche Teilübersetzung |
+| `../antigem_languages` | `antigem-canary` bei `bad027e` | Eigenes Englisch und deutsche Teilübersetzung |
 | `../Droidspaces-OSS` | `dev` bei `e7ccc295`, eingebettete Engine bei `863eed3c` | Containerbetrieb mit eigenem Datenverzeichnis und Subnetz |
 | `../termux-x11` | `antigem-x11-dev` bei `991b430` | Separate X11-App für `ai.antidev`, nativer X-Server und optionaler Terminalbefehl |
 | `../termux-ide-wine` | `master-x11-submodule-tmp` bei `ff6785e8` | IDE, Wine, Desktop und Files als Referenz. [Aktueller Wine-Vergleich](antigem-wine-plan.md#was-der-andere-fork-tatsächlich-macht). |
