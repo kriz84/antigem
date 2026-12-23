@@ -8,7 +8,7 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 ## Was ist fertig und was kommt als Nächstes?
 
-**Stand 22.12.2026 mit [OpenWrt als Gateway](antigem-container-und-pakete.md#openwrt-als-gateway).** Ubuntu und Debian sind Entwicklungsumgebungen. OpenWrt ist ein eigener Router für ausgewählte Gäste. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
+**Stand 23.12.2026 mit [Speicherwechsel](antigem-container-und-pakete.md#gastspeicher-ändern) und [OpenWrt als Gateway](antigem-container-und-pakete.md#openwrt-als-gateway).** Ubuntu und Debian sind Entwicklungsumgebungen. OpenWrt ist ein eigener Router für ausgewählte Gäste. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
 
 | Schritt | In AntiGem verfügbar | Noch offen |
 |---|---|---|
@@ -24,11 +24,42 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 ### Empfohlene nächste Schritte
 
-1. **OpenWrt und Netzwerk.** Zwei Clients, zwei getrennte LANs und die Rückkehr nach einem Routerausfall wurden auf dem S24 Ultra geprüft. Die Adressabfrage ist [am Gerät geprüft](antigem-teststand.md#openwrt-als-gateway). Beim nächsten APK-Test die Anzeige für beide Router kontrollieren. Externes IPv6 erst nach einer erfolgreichen Gegenprobe über Android prüfen. Die eingehenden NAT-Portregeln zusätzlich von einem zweiten Gerät im LAN prüfen.
-2. **Portable Sicherung.** Dateien, Rechte und Neustart von Ubuntu und OpenWrt auf dem S24 Ultra geprüft. Größenänderung, Wechsel zwischen Verzeichnis und Abbild sowie die Rückkehr sind mit Testgästen geprüft. Offen sind der vollständige Android-Dateidialog, der Import auf einem zweiten Gerät und das sichere Entfernen eines Gasts.
-3. **Build im Gast nachweisen.** Eine kleine Android-App mit einem ausgewählten SDK und dem Gradle-Wrapper des Projekts aus der Gast-IDE bauen. Konto, Werkzeugpfade und APK festhalten. Die übrigen Buildsysteme und Android-Dienste getrennt testen.
+**Zuerst die vorhandene Storage-APK abnehmen.** Solange Codex im Kernelprojekt arbeitet, die laufende App und die Linux-Umgebungen weiterlaufen lassen. Nach einem passenden Sitzungsende liegt `AntiGem-3.0.0-beta.4-Storage.apk` im Android-Ordner `Download` bereit. [Prüfsumme und bisherige Tests](antigem-teststand.md#speicherwechsel-und-dev-apk). Die Tests am 22.12. nutzten den Helfer direkt. Der neue Dialog und der anschließende Gaststart sind noch offen.
 
-**Ganz zum Schluss** steht die optionale Erprobung von [Zygone](#desktop-im-gast-mit-x11-oder-zygone). Sie folgt erst nach der Abnahme der ursprünglichen neun Schritte einschließlich Termux:X11.
+Danach die offenen Arbeiten unten schrittweise abschließen. Für [Wine](antigem-wine-plan.md) sammeln wir jetzt Anforderungen. Die Umsetzung folgt nach Droidspaces. [Zygone](#desktop-im-gast-mit-x11-oder-zygone) bleibt der optionale letzte Desktopversuch nach den neun Schritten. Für die ersten Wine-Fenster ist der X11-Weg vorgesehen.
+
+### Offene Punkte bis zur Abnahme
+
+**Gerätetest mit der vorhandenen APK** · Gastdaten und Projektordner ausschließlich aus einer entbehrlichen Testinstallation verwenden.
+
+- [ ] **Speicher und Wiederanlauf.** Einen Ubuntu-Testgast starten. Eine Datei mit bekannten Rechten im Home und eine zweite in der Testfreigabe anlegen. Gast stoppen, unter [Gastspeicher ändern](antigem-container-und-pakete.md#gastspeicher-ändern) vergrößern und verkleinern, zwischen ext4 und Verzeichnis wechseln und einmal zurückkehren. Nach jedem Wechsel `systemd` als PID 1, Konto, Schreibzugriff, Daten, `df -h /` und IDE-Verbindung prüfen. Erst nach der Prüfung die jeweilige Rückkehrkopie freigeben. Änderungen in der Freigabe müssen die Rückkehr überstehen. Bei OpenWrt `procd` und Routerfunktion prüfen.
+- [ ] **Archivdatei.** Beide Formate über den Android-Dateidialog exportieren und unter freiem Namen importieren. Kompressionsstufe, Vorschau, Abbruch, voller Speicher auf einem begrenzten Testziel und defekte Datei prüfen. Die Kopie starten. Die externen Projektdaten dürfen nicht im Archiv liegen. Debian als Quelle, große Werkzeugbestände und die Übertragung auf ein zweites Gerät separat protokollieren.
+- [ ] **OpenWrt und Netz.** Die Anzeige von WAN, LAN und Client-Gateway mit der Shell vergleichen. Zwei getrennte Router, lokales IPv6 und Wiederanlauf nach einem Routerausfall wurden bereits [am Gerät geprüft](antigem-teststand.md#openwrt-als-gateway). Eingehende Portregeln von einem zweiten Gerät testen. Internet-IPv6 erfordert zuerst eine funktionierende Gegenprobe auf Android. Eine fehlende externe Verbindung separat kennzeichnen.
+
+**Sieben Arbeitspakete zum Abschluss der neun Schritte** · Zuerst muss AntiGem beim Stoppen, Reparieren und Entfernen erkennen, welche Arbeit im Gast noch läuft.
+
+- [ ] **1 · Gast beenden und wiederfinden.** [Der Dialog](../app/src/main/java/ai/antigem/ui/components/DroidspacesDialog.kt) zählt Terminalfenster und schützt die aktive Gast-IDE. Zusätzlich Builds, Agenten, Dienste und später grafische Sitzungen diesem Gast zuordnen. Vor Stopp und Neustart benennen. Nach App-Neustart und PID-Wechsel den Zustand neu ermitteln. Kein Stopp eines anderen Linux mit gleichem Anzeigenamen.
+- [ ] **2 · Diagnose, Reparatur und Entfernen.** Startfehler mit gastbezogenem Protokoll und Handlungsmöglichkeit anzeigen. Prüfen und Reparieren trennen. Bei einem beschädigten Abbild zuerst eine geeignete Kopie prüfen. Vor dem Entfernen Gastname, Pfad, Arbeitskopie, lokale Sicherung und abhängige Router-Clients anzeigen. Gastzustand, Identität, Sperren, Mounts und Loop-Geräte erneut prüfen. Bei unbekannten Dateien abbrechen. Nur bestätigte eigene Daten entfernen. Geteilte Projekte, externe Ordner und exportierte Archive erhalten.
+- [ ] **3 · Engine und Boot-Dienst.** Den [Versionsvergleich](#engine-stand-und-aktualisierung) abarbeiten. Aktualisierung und Rückkehr in einer separaten Testumgebung erproben. Den optionalen Engine-Dienst nach einem geplanten Neustart prüfen. Gäste starten weiterhin standardmäßig bei Bedarf.
+- [ ] **4 · Agenten und Werkzeuge.** Neue GUI-Chats an Gast, Konto und Projekt binden. Anmeldung und Berechtigungen pro Ziel klären. Bestehende Chats und Shells behalten ihr Ziel. In der Gast-IDE eine kleine APK mit ausgewähltem SDK, JDK und Projekt-Wrapper bauen. Ausgabe, Konto und Werkzeugpfade nach neuer Anmeldung prüfen. Danach NDK/CMake, Flutter und React Native einzeln testen. Keine stillen Installationen im Chroot.
+- [ ] **5 · Dateien und Android-Dienste.** Ordner auf Wechseldatenträgern, schreibgeschützte und beschreibbare Einzelordner prüfen. Dokumentanbieter, DeviceAccess und REA an das gewählte Ziel binden. Bei fehlendem Direktzugriff einen gezielten Kopiervorgang anbieten. Als Voraussetzung für Wine einen Gast ohne die standardmäßige schreibbare Projektfreigabe konzipieren.
+- [ ] **6 · Gast-Desktop.** Eigene Anzeigeverbindung für den gewählten Gast, XKB, Eingabe, Wiederverbinden, XFCE, LXQt und Ton prüfen. Erst ein einfaches Fenster als normaler Benutzer. Danach Grafikbeschleunigung je Gerät bewerten. [Warum der vorhandene X11-Schalter allein nicht reicht](antigem-wine-plan.md#anzeige-und-ton).
+- [ ] **7 · Abschluss.** Den vollständigen Ablauf vom frischen Gast bis zum Projektbuild dokumentieren. Termux und Chroot unabhängig gegenprüfen. Fehler bei fehlendem Root, fehlender Kernelunterstützung oder belegtem Ziel verständlich anzeigen. Verbleibende geräteabhängige Grenzen jeweils als offen oder auf diesem Gerät nicht prüfbar markieren.
+
+**Weitere Funktionen der Referenz-App** · Für jeden Punkt festhalten, ob er übernommen, auf Geräte mit entsprechender Unterstützung begrenzt oder bewusst zurückgestellt wird. Die [Vergleichstabelle](#weitere-optionen-der-droidspaces-app) ergänzt diese Liste.
+
+- [ ] **Dienste und Protokolle.** Vorhandene systemd-Dienstansicht um allgemeines Journal, Unit-Details und gegebenenfalls Overrides erweitern. Eigene Bedienung für OpenWrt-Dienste über `procd` prüfen. OpenRC und runit folgen mit passenden Gastprofilen.
+- [ ] **Installationen.** Weitere geprüfte Distributionsprofile, eigene lokale Rootfs-Quellen und externer Speicherort für ein komplettes Abbild prüfen. Ein portables AntiGem-Archiv, ein Katalogeintrag und ein beliebiges Rootfs haben unterschiedliche Importregeln.
+- [ ] **Startoptionen.** Umgebungsvariablen pro Gast, freiwilliger Gast-Autostart mit Reihenfolge für Router und Clients, temporäre Sitzung und eigenes Init prüfen. Keine automatisch übernommene Startanweisung aus einer fremden Sicherung.
+- [ ] **Geräteabhängige Optionen.** CPU-Zeit und Prozessgrenzen auf passendem Kernel testen. Macvlan, Host-Netz, GPU, VirGL, PulseAudio, Anland und Gerätezugriff separat bewerten. Zusätzliche Privilegien, verschachtelte Sandboxes, SELinux und cgroup-Kompatibilität erfordern eine eigene Entscheidung zum Zugriff auf das Handy.
+
+### Engine-Stand und Aktualisierung
+
+Der [Build](../scripts/droidspaces/build.sh) verwendet `863eed3c` aus `dev` mit dem [AntiGem-Patch](../scripts/droidspaces/antigem.patch). Der [verglichene Stand](https://github.com/kriz84/Droidspaces-OSS/compare/863eed3ccdefc265566d8d11c3dcd48bad86b9d0...e7ccc295ac921849a316d877aafc070b511988ff) liegt sieben Commits weiter. Am 23.12.2026 bestand `git apply --check` auf `e7ccc295`. BusyBox ist weiterhin auf `ce8fe28e` festgelegt. Die Storage-APK enthält nach wie vor `863eed3c`.
+
+- Die Änderungen am Mount-Befehl bei langen `/proc/mounts`-Zeilen, am systemd-Netzwerksocket und an der Wiederherstellung der IPv4-Weiterleitung betreffen unsere mitgelieferten Komponenten. Den neuen statischen Build auf ARM64 und die AntiGem-Schnittstellen `ag-…` prüfen. Während eines Routertests auch die vorherige und nachherige Android-Netzkonfiguration vergleichen.
+- Die neue Zeitzonenlogik erwartet zusätzlich den Zonennamen des Geräts. [Unser Installer](../app/src/main/assets/droidspaces/ubuntu.sh) übergibt bisher Gastwurzel und Maschinenkennung. Beim Wechsel die erkannte Zeitzone für Neuinstallationen übergeben und eine eigene Gastzeitzone sowie OpenWrt unangetastet lassen.
+- Der Terminalfont und die Bilder der separaten Android-App gelangen über den Engine-Build nicht in unsere Oberfläche. Vor einem Update außerdem die [Android-Einstellungen beim Start und Stopp](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/src/android/android.c) untersuchen. Die Funktion `android_optimizations` schreibt feste Werte für Prozessgrenzen, Konfigurationssynchronisierung und Energiesparen. Auswirkungen auf andere laufende Sitzungen und die Wiederherstellung der tatsächlichen Ausgangswerte prüfen.
 
 ### Speicherwechsel in Schritt 8
 
@@ -48,7 +79,7 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 2. **Export.** In den Containeroptionen eines gestoppten Gasts eine Datei über den Android-Dateidialog anlegen. Gzip und XZ mit einstellbarer Kompression wie bei Linux anbieten. Den Speicherbedarf von XZ vorab anzeigen. `guestctl` prüft Sperre, PID, Revision und Mounts und liest das Rootfs in einem privaten Mount-Namespace. Geräteordner, laufzeitabhängige Inhalte und Freigaben auslassen.
 3. **Transport.** Ein versioniertes TAR mit Profil, Verzeichnissen, Dateien, Links, Rechten und Prüfsumme über die Prozess-Pipes übertragen. Kompression und Zugriff auf die Dokumente liegen im App-Prozess. Keine temporäre unkomprimierte Archivkopie anlegen. Archive können Zugangsdaten enthalten.
 4. **Import.** In der Containerliste ein eigenes AntiGem-Droidspaces-Archiv auswählen, Profil vorab anzeigen und neuen Namen sowie Abbildgröße bestätigen. Im neuen ext4-Abbild die Daten ohne Ausführen von Gastprogrammen wiederherstellen. Pfade, Eigentümer, Speicher, Inhalt und Abschluss prüfen. Die vorhandene Veröffentlichung unter Sperre darf kein Ziel ersetzen. Der neue Gast bleibt gestoppt und unprivilegiert. Aktuellen Projektordner nur für Entwicklungsgäste einbinden. Gerätebezogene Konfiguration, fremde Mounts und Ports bleiben draußen.
-5. **Abnahme.** Beide Kompressionsformate, ungültige Archive, Abbruch, Namenskonflikte, Links, Benutzerrechte und ausgeschlossene Ordner prüfen. Wiederhergestellte Gäste nur mit isolierten Testdaten testen. Erst danach Größenänderung und Migration angehen.
+5. **Abnahme.** Beide Kompressionsformate, ungültige Archive, Abbruch, Namenskonflikte, Links, Benutzerrechte und ausgeschlossene Ordner prüfen. Wiederhergestellte Gäste nur mit isolierten Testdaten testen. Den Speicherwechsel und die Archivfunktion auch in Kombination prüfen.
 
 ### Gateway mit OpenWrt in Schritt 8
 

@@ -7,6 +7,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 
 ## 3.0.0-beta.4
 
+- Document the remaining Droidspaces device tests, engine update and feature gaps. Plan the Wine library, isolated guest, X11 integration and first Windows program test after Droidspaces. No Wine runtime is included in this build.
 - Resize a stopped Droidspaces guest or switch between a directory and an ext4 image under Storage and backups. Choose 4–512 GiB for an image and confirm the guest name. Keep the isolation mode, network settings and shared folders.
 - Copy the offline filesystem privately and read it back before switching. Keep the original with its local backup for verified undo. Protect the shared recovery slot against conflicting type changes and incomplete copies.
 - Add English and German storage dialogs, update the language index and Gitea pin, and test the storage workflow with separate Ubuntu and OpenWrt guests on the S24 Ultra.

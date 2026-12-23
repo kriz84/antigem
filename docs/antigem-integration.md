@@ -1,6 +1,6 @@
 # AntiGem und Termux IDE Wine – Stand für die weitere Entwicklung
 
-Stand 21.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `main-dev`, Freigabe auf `main`. Die bisherige Canary-Arbeit einschließlich der [Gast-IDE](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden) ist in beiden App-Zweigen enthalten. Die Nachbarprojekte behalten ihre eigenen Entwicklungszweige.
+Stand 23.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `main-dev`, Freigabe auf `main`. Die bisherige Canary-Arbeit einschließlich der [Gast-IDE](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden) ist in beiden App-Zweigen enthalten. Die Nachbarprojekte behalten ihre eigenen Entwicklungszweige.
 
 - [Umstieg auf V3 und neue Branches](antigem-v3-migration.md)
 
@@ -14,22 +14,24 @@ Stand 21.12.2026. **AntiGem hat bereits eine IDE.** Entwicklung auf `main-dev`, 
 - [Ubuntu ARM64 und aapt2](antigem-ubuntu-arm64-build-tools.md) mit den Gründen für das separate Werkzeug und einem reproduzierbaren Test.
 - [Freigaben und Mounts](antigem-chroot-mounts.md) mit der Korrektur für mksh sowie der Unterscheidung zwischen gesichertem Eintrag und aktivem Mount.
 - [Droidspaces als weitere Linux-Umgebung](antigem-droidspaces.md) mit eigener ARM64-Engine, Ubuntu-Installer, schreibbarer Freigabe von `~/projects`, Gerätediagnose und dem [Plan für Ubuntu, IDE und Builds](antigem-droidspaces-plan.md). Referenz ist `../Droidspaces-OSS` auf `dev` mit Version 7.6.0.
+- [Droidspaces bis zur Abnahme](antigem-droidspaces-plan.md#offene-punkte-bis-zur-abnahme) mit der Checkliste für die vorhandene Storage-APK, Gastverwaltung, Engine, Agenten, Builds und X11.
+- [Windows-Programme mit Wine](antigem-wine-plan.md) mit dem Vergleich des Termux-Forks, der vorgeschlagenen V3-Seite, der Trennung von Entwicklungsprojekten und der ersten Geräteprobe nach Droidspaces.
 - [Weitere Container und Pakete](antigem-container-und-pakete.md) erklärt die beiden Kataloge, eigene Quellen, die Auswahl des Gasts und die Paketverwaltung für Chroot und Droidspaces.
 - [Eigene Bind-Mounts](antigem-container-und-pakete.md#eigene-bind-mounts) für Android-Ordner mit wählbarem Gastziel, Schreibschutz und Besitzerzuordnung. [Kernel-Vergleich für das S24 Ultra](antigem-droidspaces.md#s24-ultra-als-vergleich-für-einen-anderen-kernel).
 - [NAT und Ports](antigem-container-und-pakete.md#nat-und-ports) erklärt die [Wahl der Internetverbindung](antigem-container-und-pakete.md#internetverbindung-auswählen), die Gastadresse, Portbereiche und den [Zugriff über IPv4 und IPv6](antigem-container-und-pakete.md#ipv6-und-erreichbarkeit).
 - [Im Sitzungsmenü das Ubuntu wählen](antigem-container-und-pakete.md#ein-fenster-im-anderen-ubuntu-öffnen) und [prüfen, wo Codex läuft](antigem-container-und-pakete.md#wo-arbeitet-codex).
 - [Die lokale Ubuntu-Installation auswählen und den Gast-Workspace verwalten](antigem-container-und-pakete.md#use-this-und-manage-workspace-verstehen).
 - [Tastaturkorrektur und Termux:X11 Dev](antigem-x11-tastatur.md) für XFCE und LXQt, gemeinsamer Build und Gerätetest.
-- [Schnellbefehle und Variablen](antigem-befehle-und-ssh.md) über den Blitz neben dem Sitzungsnamen. Terminal, Run und IDE teilen Kategorien, Favoriten und Sicherungen. Der SSH-Schlüsselgenerator und Wine sind zurückgestellt.
+- [Schnellbefehle und Variablen](antigem-befehle-und-ssh.md) über den Blitz neben dem Sitzungsnamen. Terminal, Run und IDE teilen Kategorien, Favoriten und Sicherungen. Der SSH-Schlüsselgenerator bleibt zurückgestellt.
 
 | Arbeitskopie | Untersuchte Basis | Rolle |
 | --- | --- | --- |
-| `antigem` | `standalone-dev` und `standalone` auf Basis von 2.0.9 Final bei `a2d1a86a` | Zielprojekt |
-| `../antigem_plugins` | `toolchain-dev` bei `d74a78a` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
-| `../antigem_languages` | `antigem-canary` bei `59f164d` | Eigenes Englisch und deutsche Teilübersetzung |
+| `antigem` | `main-dev` bei `7d77c24d` mit dem Speicherwechsel für 3.0.0-beta.4 | Zielprojekt |
+| `../antigem_plugins` | `toolchain-dev` bei `012afd6` | Setup-Skripte, Befehle und Anleitungen für die Android-Entwicklung |
+| `../antigem_languages` | `antigem-canary` bei `87e87da` | Eigenes Englisch und deutsche Teilübersetzung |
 | `../Droidspaces-OSS` | `dev` bei `e7ccc295`, eingebettete Engine bei `863eed3c` | Containerbetrieb mit eigenem Datenverzeichnis und Subnetz |
 | `../termux-x11` | `antigem-x11-dev` bei `991b430` | Separate X11-App für `ai.antidev`, nativer X-Server und optionaler Terminalbefehl |
-| `../termux-ide-wine` | `master-x11-submodule-tmp` bei `bb525314` | IDE, Wine, Desktop und Files als Referenz. Die lokalen Notizen stehen in `docs/antigem-portierung.md` dieses Nachbarprojekts. |
+| `../termux-ide-wine` | `master-x11-submodule-tmp` bei `ff6785e8` | IDE, Wine, Desktop und Files als Referenz. [Aktueller Wine-Vergleich](antigem-wine-plan.md#was-der-andere-fork-tatsächlich-macht). |
 
 ## Einstieg auf dem Telefon
 
@@ -102,7 +104,7 @@ Im Quellprojekt liegen die Klassen unter `termux-ui/src/main/java/com/termux/ui/
 
 **Desktop.** [X11DesktopManager](../app/src/main/java/ai/antigem/data/x11/X11DesktopManager.kt#L98) bietet XFCE und LXQt. Beide Sitzungsprogramme wurden in diesem Ubuntu gefunden. Die [Korrektur für den XKB-Verzeichnislink](antigem-x11-tastatur.md) ist im Dev-Zweig getestet. Ein grafischer Start mit der passenden Dev-Begleit-App steht aus. Im [Chroot-Startweg](../app/src/main/java/ai/antigem/data/x11/X11DesktopManager.kt#L515) bleibt der X-Server auf Android. AntiGem bindet den Socket-Ordner in `/tmp/.X11-unix` ein und startet die Linux-Sitzung als Benutzer mit `DISPLAY=:0`. Der erste Fork nutzt dagegen eine eingebettete `X11SessionView` für Desktop, Wine und grafische IDE-Projekte. Für weitere Desktops zunächst Sitzungsprogramm, Fensterverwaltung und Grafikvoraussetzungen einzeln prüfen. Eine Karte für Hyprland, Plasma oder GNOME im ersten Fork belegt keine funktionierende Sitzung in diesem Ubuntu.
 
-**Wine.** Im untersuchten AntiGem-Stand fehlt eine vergleichbare Verwaltung für EXE-Importe, Profile, getrennte C-Laufwerke und Laufzeitkomponenten. Im ersten Fork führen `LocalGamesActivity`, `LaunchTasks`, `LocalGameOrchestratorService` und `GameSessionActivity` durch den Start. `GameStoragePaths` verwaltet App-Daten unter `files/front`, darunter `wine`, `prefixes` und `launches`. Der Paketindex unterscheidet unter anderem Native-glibc- und RootFS-Komponenten. Ein bereits installiertes Ubuntu-Chroot ist nicht automatisch ein kompatibles Wine-RootFS. Vor einer Umsetzung sind die Architektur der EXE, der Übersetzer, die Wine-Version, die Anzeige und die Trennung von Agenten- und Wine-Prozessen zu klären.
+**Wine ist für die Zeit nach Droidspaces geplant.** Der [Wine-Plan](antigem-wine-plan.md) beschreibt Programmimport, Profile und Sicherungen sowie die beiden Startwege des Termux-Forks. AntiGem soll die bestehende Paketverwaltung und den X11-Begleiter nutzen. Zuerst eine eigene Anzeigeverbindung für den Gast und einen Test ohne Zugriff auf die gemeinsamen Entwicklungsprojekte vorbereiten. Die [Storage-APK](antigem-teststand.md#speicherwechsel-und-dev-apk) enthält die bisherigen Droidspaces-Änderungen.
 
 **Zwei wichtige Unterschiede zum ersten Fork**
 
@@ -155,6 +157,10 @@ Die folgenden drei Variablen lieferten in der untersuchten Codex-Shell und über
 Die [Howtos zu Befehlsvorlagen mit Variablen und zur SSH-Schlüsselerstellung](antigem-befehle-und-ssh.md) beschreiben die späteren Erweiterungen von Run, Private Space und dem SSH-Serverdialog. Beide sind vorerst nur dokumentiert. Die vier lokalen Referenzbilder bleiben außerhalb von Git.
 
 ## Reihenfolge der Entwicklung
+
+Für die aktuelle Arbeit gilt die [Droidspaces-Checkliste](antigem-droidspaces-plan.md#offene-punkte-bis-zur-abnahme). Die [erste Wine-Probe](antigem-wine-plan.md#erste-umsetzung-nach-droidspaces) schließt daran an. Die früheren Vergleichsaufgaben zur IDE und zu den Projektpfaden bleiben als Hinweise für spätere Tests erhalten.
+
+### Frühere Vergleichsaufgaben
 
 1. **Freigaben am Gerät nachprüfen.** Die Skripttests für Start, Status und Backup sind bestanden. In einem getrennten Ubuntu eine Testfreigabe einbinden und Lese- und Schreibrechte aus beiden Sichten prüfen.
 2. **Laufzeit und Projektpfade prüfen.** Ein Profil in Ubuntu, lokal und auf dem PC über Editor und Run-Seite öffnen, ändern, erneut öffnen und vergleichen. Offline- und Schreibfehler dürfen vorhandene Profile nicht löschen.
