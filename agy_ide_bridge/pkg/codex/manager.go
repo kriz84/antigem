@@ -17,6 +17,7 @@ package codex
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -97,8 +98,14 @@ type RPCError struct {
 func (e *RPCError) Error() string { return fmt.Sprintf("codex: %s (code %d)", e.Message, e.Code) }
 
 type rpcResult struct {
-	result json.RawMessage
-	err    error
+	result  json.RawMessage
+	catalog *pluginCatalog
+	err     error
+}
+
+type rpcCall struct {
+	reply         chan rpcResult
+	streamPlugins bool
 }
 
 // wireMessage is any JSON-RPC message on app-server's stdout.
@@ -137,8 +144,9 @@ type process struct {
 
 	mu      sync.Mutex
 	nextID  int64
-	calls   map[int64]chan rpcResult
+	calls   map[int64]rpcCall
 	started time.Time
+	plugins pluginCache
 }
 
 // Manager owns the Codex app-server process and serves /api/codex/.
@@ -446,7 +454,7 @@ func (m *Manager) start() (*process, error) {
 
 	m.mu.Lock()
 	m.gen++
-	p := &process{gen: m.gen, cmd: cmd, stdin: stdin, exited: make(chan struct{}), calls: make(map[int64]chan rpcResult), started: time.Now()}
+	p := &process{gen: m.gen, cmd: cmd, stdin: stdin, exited: make(chan struct{}), calls: make(map[int64]rpcCall), started: time.Now()}
 	m.proc = p
 	m.mu.Unlock()
 
@@ -500,12 +508,13 @@ func (m *Manager) start() (*process, error) {
 // onExit fails the calls in flight and drops what belonged to the dead process (its pending requests can no longer
 // be answered, and none of its threads are subscribed any more).
 func (m *Manager) onExit(p *process) {
+	p.plugins.clear()
 	p.mu.Lock()
 	calls := p.calls
-	p.calls = map[int64]chan rpcResult{}
+	p.calls = map[int64]rpcCall{}
 	p.mu.Unlock()
-	for _, ch := range calls {
-		ch <- rpcResult{err: errors.New("codex app-server exited")}
+	for _, call := range calls {
+		call.reply <- rpcResult{err: errors.New("codex app-server exited")}
 	}
 	m.evMu.Lock()
 	for k, r := range m.pending {
@@ -582,11 +591,19 @@ func (m *Manager) write(p *process, v interface{}) error {
 
 // call sends one request to p and waits for its answer.
 func (m *Manager) call(ctx context.Context, p *process, method string, params interface{}) (json.RawMessage, error) {
+	r := m.exchange(ctx, p, method, params, false)
+	if r.err == nil {
+		m.trackResult(method, r.result)
+	}
+	return r.result, r.err
+}
+
+func (m *Manager) exchange(ctx context.Context, p *process, method string, params interface{}, streamPlugins bool) rpcResult {
 	ch := make(chan rpcResult, 1)
 	p.mu.Lock()
 	p.nextID++
 	id := p.nextID
-	p.calls[id] = ch
+	p.calls[id] = rpcCall{reply: ch, streamPlugins: streamPlugins}
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
@@ -598,16 +615,13 @@ func (m *Manager) call(ctx context.Context, p *process, method string, params in
 		msg["params"] = params
 	}
 	if err := m.write(p, msg); err != nil {
-		return nil, err
+		return rpcResult{err: err}
 	}
 	select {
 	case r := <-ch:
-		if r.err == nil {
-			m.trackResult(method, r.result)
-		}
-		return r.result, r.err
+		return r
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return rpcResult{err: ctx.Err()}
 	}
 }
 
@@ -629,6 +643,13 @@ func (m *Manager) Call(ctx context.Context, method string, params json.RawMessag
 		}
 	}
 	res, err := m.callProv(ctx, p, method, params)
+	if err == nil {
+		switch method {
+		case "plugin/install", "plugin/uninstall", "plugin/reconcile", "marketplace/add", "marketplace/remove", "marketplace/upgrade",
+			"config/batchWrite", "config/value/write", "account/login/start", "account/logout":
+			p.plugins.clear()
+		}
+	}
 	if err == nil && head.ThreadID != "" {
 		switch method {
 		// these end the bridge's subscription (app-server unloads the thread once it is idle)
@@ -645,7 +666,16 @@ func (m *Manager) Call(ctx context.Context, method string, params json.RawMessag
 func (m *Manager) readLoop(p *process, r io.Reader) {
 	rd := bufio.NewReaderSize(r, 1<<20)
 	for {
-		line, err := rd.ReadBytes('\n')
+		line, err := rd.ReadSlice('\n')
+		if err == bufio.ErrBufferFull {
+			// A full fragment lets us identify large catalog replies by request ID.
+			// Keep every other message, including raw RPCs, on the ordinary path.
+			fragments := &messageReader{rd: rd, part: line, err: err}
+			if streamPluginReply(p, fragments) {
+				continue
+			}
+			line, err = io.ReadAll(fragments)
+		}
 		if len(line) > 0 {
 			m.handleLine(p, line)
 		}
@@ -656,13 +686,13 @@ func (m *Manager) readLoop(p *process, r io.Reader) {
 }
 
 func (m *Manager) handleLine(p *process, line []byte) {
-	line = []byte(strings.TrimSpace(string(line)))
+	line = bytes.TrimSpace(line)
 	if len(line) == 0 {
 		return
 	}
 	var msg wireMessage
 	if err := json.Unmarshal(line, &msg); err != nil {
-		m.addLog("non-JSON output: " + truncate(string(line), 300))
+		m.addLog("non-JSON output: " + string(line[:min(len(line), 300)]))
 		return
 	}
 	hasID := len(msg.ID) > 0 && string(msg.ID) != "null"
@@ -677,7 +707,7 @@ func (m *Manager) handleLine(p *process, line []byte) {
 			return
 		}
 		p.mu.Lock()
-		ch := p.calls[id]
+		ch := p.calls[id].reply
 		p.mu.Unlock()
 		if ch == nil {
 			return
@@ -730,6 +760,9 @@ func (m *Manager) onServerRequest(p *process, msg wireMessage, line []byte) {
 }
 
 func (m *Manager) onNotification(p *process, msg wireMessage, line []byte) {
+	if msg.Method == "account/updated" {
+		p.plugins.clear()
+	}
 	tid := threadIDOf(msg.Params)
 	m.evMu.Lock()
 	defer m.evMu.Unlock()

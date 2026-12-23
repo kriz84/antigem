@@ -25,6 +25,7 @@ var upgrader = websocket.Upgrader{
 //	POST /api/codex/start                   start app-server (no-op when running)
 //	POST /api/codex/restart                 restart app-server (running turns end)
 //	POST /api/codex/rpc {"method","params","timeout_ms"?}   one app-server request → {"success","result"|"error"}
+//	POST /api/codex/plugins {"view","marketplace"?,"query"?,"page"?}    one filtered page for Settings
 //	GET  /api/codex/requests                server→client requests waiting for an answer (approvals, questions)
 //	POST /api/codex/requests/{key}/reply {"result"} | {"error":{"code","message"}}
 //	GET  /api/codex/ws?since=N              WebSocket: every notification and request, sequence-numbered
@@ -42,6 +43,8 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.handleVoiceSettings(w, r)
 	case path == "/rpc" && r.Method == http.MethodPost:
 		m.handleRPC(w, r)
+	case path == "/plugins" && r.Method == http.MethodPost:
+		m.handlePlugins(w, r)
 	case path == "/requests" && r.Method == http.MethodGet:
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "requests": m.PendingRequests()})
 	case strings.HasPrefix(path, "/requests/") && strings.HasSuffix(path, "/reply") && r.Method == http.MethodPost:
