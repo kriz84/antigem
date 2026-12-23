@@ -12,6 +12,8 @@ import ai.antigem.data.local.droidspaces.GuestIde
 import ai.antigem.data.local.droidspaces.GuestIdeSession
 import ai.antigem.data.local.droidspaces.GuestAgent
 import ai.antigem.data.local.droidspaces.GuestShortcut
+import ai.antigem.data.local.droidspaces.GuestWork
+import ai.antigem.data.local.droidspaces.GuestWorkTracker
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import com.jcraft.jsch.ChannelExec
@@ -115,7 +117,10 @@ class LocalPtySession internal constructor(
     val droidspaces: DroidspacesTab? = null,
     localTarget: SessionTarget.Local? = null,
     /** A new Termux installation must never run pkg in the previously selected Ubuntu runtime. */
-    private val forceTermux: Boolean = false
+    private val forceTermux: Boolean = false,
+    private val guestWork: GuestWork? = droidspaces?.let {
+        GuestWork(it.runtime.container, GuestWork.Kind.TERMINAL, it.agent)
+    }
 ) : TerminalSessionClient {
     private val TAG = "AntiGemTerminal"
 
@@ -257,7 +262,10 @@ class LocalPtySession internal constructor(
                     LocalTerminalManager.currentBufferSize,
                     this
                 )
-                try {
+                if (guestWork != null) {
+                    // updateSize spawns the subprocess. Reserve its guest before that can happen.
+                    GuestWorkTracker.live.launch(guestWork) { terminalSession.updateSize(safeCols, safeRows) }
+                } else try {
                     terminalSession.updateSize(safeCols, safeRows)
                 } catch (_: Exception) {}
             } else {
@@ -1058,6 +1066,7 @@ class LocalPtySession internal constructor(
     }
 
     override fun onSessionFinished(finishedSession: TerminalSession) {
+        guestWork?.let { GuestWorkTracker.live.finished(it) }
         if (!isSsh) {
             notifySessionClosed()
         }

@@ -6,10 +6,15 @@ import ai.antigem.data.local.LinuxRuntime
 internal class GuestShortcut {
     @Volatile private var last: LinuxRuntime.Guest? = null
 
-    fun forget() { last = null }
+    @Synchronized
+    fun forget(stopped: Droidspaces.Container? = null) {
+        val saved = last?.container
+        if (stopped == null || saved?.name == stopped.name && saved.pid == stopped.pid) last = null
+    }
 
     fun known(activeTab: LinuxRuntime.Guest?) = activeTab ?: last
 
+    @Synchronized
     fun remember(target: LinuxRuntime.Guest) {
         require(target.container.pid != null)
         last = target
@@ -22,7 +27,7 @@ internal class GuestShortcut {
         val known = known(activeTab)
         if (known != null) {
             if (client.stillRunning(known.container)) return known
-            forget()
+            forget(known.container)
             return null
         }
         verifyEngine()

@@ -5,6 +5,7 @@ import android.util.Log
 import ai.antigem.data.daemon.IdeWorkspace
 import ai.antigem.data.local.droidspaces.GuestIde
 import ai.antigem.data.local.droidspaces.GuestRun
+import ai.antigem.data.local.droidspaces.GuestWork
 import ai.antigem.data.ide.RunCommand
 import ai.antigem.data.ide.RunConfigManager
 import ai.antigem.data.local.LocalPtySession
@@ -148,6 +149,7 @@ object RunManager {
         val title = old?.name ?: "${active.label} · $name"
         val session = LocalPtySession(
             id = "run_$id", initialTitle = title, context = context.applicationContext, rawShellArgs = args,
+            guestWork = GuestWork(active.target.container, GuestWork.Kind.RUN),
             execShellAfterCommand = false, showExitNotice = false, preparedForChroot = true
         )
         val entry = RunEntry(id, title, profile.command, profile.folder, session, origin = origin,

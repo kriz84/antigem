@@ -1,6 +1,6 @@
 # Mehrere Linux-Container und Pakete in AntiGem
 
-22.12.2026 · `main-dev` auf Basis von V3 Beta 4 · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
+23.12.2026 · `main-dev` auf Basis von V3 Beta 4 · [Gerätetest](antigem-teststand.md) · [Roadmap](antigem-droidspaces-plan.md)
 
 - [Umstieg auf V3 und neue Branches](antigem-v3-migration.md)
 
@@ -15,7 +15,7 @@ Unter **Where agents run → Droidspaces-Engine** den Namen antippen und **Conta
 | die aktuelle Auslastung sehen | Beim laufenden Gast zeigt die Übersicht PID, systemd-Zustand, Laufzeit, IPv4, RAM, wirksames RAM-Limit, CPU und freien Platz im Gast. Der runde Pfeil fragt den aktuellen Stand erneut ab. |
 | sehen, was im Gast läuft | **Prozesse** zeigt bis zu 100 PIDs und Programmnamen aus der Sicht des Linux-Kontos. Auch kurzlebige Prozesse der Abfrage können auftauchen. Befehlsargumente bleiben ausgeblendet. |
 | einen Dienst steuern | Im laufenden Gast **[systemd-Dienste](#systemd-dienste)** öffnen. Ein einzelner Dienst lässt sich unabhängig vom Container starten oder stoppen. |
-| die Konfiguration des Containers ändern | Arbeit speichern, einen verbundenen IDE-Workspace trennen, zurück zur Gastkarte und diesen Gast stoppen. Die Bestätigung zeigt Name, PID und offene Gastterminals. Ein Stopp beendet auch laufende Dienste und Builds. **Container neu starten** verbindet Stopp und manuellen Start. |
+| die Konfiguration des Containers ändern | Arbeit speichern, einen verbundenen IDE-Workspace trennen, zurück zur Gastkarte und [den Stopp prüfen](#vor-dem-stopp-oder-neustart). Ein Stopp beendet auch laufende Dienste und Builds. **Container neu starten** verbindet Stopp und manuellen Start. |
 | den Containertyp wechseln | **[Containertyp](#containertyp)** öffnen. Auf einem unterstützten Image-Gast lässt sich eine geprüfte Kopie umstellen und zum Original zurückkehren. |
 | den Rechnernamen oder DNS ändern | **System und Netzwerk** öffnen. Der Hostname ändert den Namen in Linux. Der Container behält seine Kennung. Für DNS bei NAT bis zu drei IPv4-Adressen durch Kommas trennen oder das Feld für die Vorgabe der Engine leeren. |
 | den Gast offline verwenden | Unter **System und Netzwerk → [Netzwerkmodus](#netzwerkmodus)** auf Offline umstellen. |
@@ -25,6 +25,16 @@ Unter **Where agents run → Droidspaces-Engine** den Namen antippen und **Conta
 | einen Handyordner einbinden | Unter **Freigaben → [Eigene Bind-Mounts](#eigene-bind-mounts)** eine lokale Quelle und ein Gastziel wählen. |
 | den Gast auf ein anderes Gerät mitnehmen | [Archiv exportieren und importieren](#portable-droidspaces-sicherung). Die gemeinsamen Projekte separat sichern. |
 | Werkzeuge installieren | **Einstellungen → Pakete und Werkzeuge** öffnen und das gewünschte System wählen. Die Gastkarte enthält einen Hinweis auf diese gemeinsame Auswahl. |
+
+### Vor dem Stopp oder Neustart
+
+Die **Storage-APK** zeigt Gastname, PID und Terminalanzahl. Eine verbundene Gast-IDE musst du zuerst trennen. Die folgenden Erweiterungen sind im Quellcode auf `main-dev` nach dieser APK enthalten.
+
+1. Öffne auf der Gastkarte **Container stoppen** oder **Container neu starten**. Prüfe Gastname und PID. AntiGem zeigt die noch offenen Terminals und benennt die über das IDE-Menü gestarteten Agenten. Darunter erscheinen laufende Run-Aufträge, Paket- und Werkzeuginstallationen, Dienstaktionen und die Kennworteinrichtung. Lass Installationen fertiglaufen.
+2. Unter Ubuntu und Debian kannst du **Laufende systemd-Dienste anzeigen** antippen. Die Liste zeigt die zum Zeitpunkt der Abfrage laufenden Systemdienste. Öffne sie für eine neue Abfrage erneut. Bei OpenWrt gilt weiterhin der Schutz für laufende Router-Clients.
+3. Sobald die App aktive Sitzungen oder Aufgaben erkennt, musst du das Beenden ausdrücklich bestätigen. Wenn sich die Liste ändert, wird das Häkchen zurückgesetzt. AntiGem prüft die Auswahl unmittelbar vor dem Stopp erneut. Mit **Abbrechen** bleibt alles geöffnet.
+
+**Grenzen der Anzeige.** Ein von Hand im Terminal gestartetes `codex` zählt als Terminal. Die App liest keine Befehlszeilen aus. Hintergrundprogramme können nach dem Schließen des Terminals oder einem App-Neustart weiterlaufen. Prüfe bei Bedarf in den Containeroptionen auch **Prozesse**. Ein Stopp beendet alle Programme in diesem Gast, einschließlich derer, die im Dialog fehlen.
 
 ### Ressourcengrenzen
 

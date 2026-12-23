@@ -67,6 +67,11 @@ class GuestShortcutTest {
         assertEquals(first, shortcut.resolve(client, first) { fail() })
         pid = "222"
         assertNull(shortcut.resolve(client, first) { fail() })
+        assertEquals(second, shortcut.known(null))
+        shortcut.forget(second.container.copy(pid = 302))
+        assertEquals(second, shortcut.known(null))
+        shortcut.forget(second.container)
+        assertNull(shortcut.known(null))
     }
 
     @Test fun newPidDoesNotReusePreviouslyVerifiedUser() = runBlocking {

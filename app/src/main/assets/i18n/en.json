@@ -14760,7 +14760,16 @@
     "droidspaces.storageBlocked": "Check loop, ext4 and mount namespace support and the guest settings before changing storage.",
     "droidspaces.storageSlot": "A storage copy is still available. Manage it under Storage and backups before changing the container type.",
     "droidspaces.storageTypeSlot": "A copy from a container type change still exists. Manage it under Container type before changing storage.",
-    "droidspaces.storageVerify": "The filesystem or its copy did not pass verification. The current guest stays selected."
+    "droidspaces.storageVerify": "The filesystem or its copy did not pass verification. The current guest stays selected.",
+    "droidspaces.stopRuns": "Builds and other Run tasks",
+    "droidspaces.stopAgents": "Terminals opened with an agent",
+    "droidspaces.stopInstall": "Package and tool installations",
+    "droidspaces.stopActions": "Service actions",
+    "droidspaces.stopOther": "AntiGem lists sessions opened in this app process. Other programs may also be running in the guest.",
+    "droidspaces.stopCheck": "I want to end these sessions and tasks.",
+    "droidspaces.stopInstallHint": "Wait for installations to finish to avoid leaving incomplete packages.",
+    "droidspaces.stopServices": "Show running systemd services",
+    "droidspaces.stopServiceList": "Running systemd services"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

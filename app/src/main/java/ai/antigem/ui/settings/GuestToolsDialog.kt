@@ -8,6 +8,7 @@ import ai.antigem.data.local.chroot.ChrootManager
 import ai.antigem.data.local.droidspaces.ChrootTools
 import ai.antigem.data.local.droidspaces.PackageTools
 import ai.antigem.data.local.droidspaces.GuestTools
+import ai.antigem.data.local.droidspaces.GuestWork
 import ai.antigem.i18n.L
 import ai.antigem.ui.components.SudoTerminal
 import androidx.compose.foundation.layout.*
@@ -87,6 +88,7 @@ private fun GuestToolsContent(tools: PackageTools, readOnly: ToolInventory?, onC
                 file = bundle
                 val args = pending.first.prepare(context, pending.second, bundle)
                 terminal = LocalPtySession(id = "ds-tools-${UUID.randomUUID()}", initialTitle = tools.target.runtime,
+                    guestWork = GuestWork((pending.first.tools as GuestTools).guest.container, GuestWork.Kind.INSTALL),
                     context = context, rawShellArgs = args, preparedForChroot = true, showExitNotice = false)
                 awaitCancellation()
             } catch (e: CancellationException) { throw e }

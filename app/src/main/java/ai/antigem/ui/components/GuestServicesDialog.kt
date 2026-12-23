@@ -40,6 +40,7 @@ internal fun GuestServicesDialog(services: GuestServices, onClose: () -> Unit) {
         // Keep this one-shot PTY out of the user's tabs, terminal search and agent tools.
         LocalPtySession(
             id = "ds-service-${UUID.randomUUID()}", initialTitle = info.unit.name, context = context,
+            guestWork = GuestWork(guest, GuestWork.Kind.SERVICE),
             rawShellArgs = args, preparedForChroot = true, showExitNotice = false
         )
     }, onClose)

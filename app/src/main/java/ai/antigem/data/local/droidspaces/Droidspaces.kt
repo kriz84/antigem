@@ -28,7 +28,7 @@ internal enum class GuestAgent(val binary: String) {
 /** An open PTY keeps its original target across workspace changes. */
 class DroidspacesTab internal constructor(
     container: Droidspaces.Container, account: Droidspaces.Account, book: QuickLibrary,
-    directory: String? = null, agent: GuestAgent? = null, share: ProjectsShare? = null
+    directory: String? = null, internal val agent: GuestAgent? = null, share: ProjectsShare? = null
 ) {
     val title = "DS · ${account.name}@${container.name}" + (agent?.let { " · ${it.binary}" } ?: "")
     internal val runtime = LinuxRuntime.Guest(container, account)
@@ -110,7 +110,14 @@ internal class Droidspaces(
         }
     }
 
-    suspend fun stop(container: Container) {
+    suspend fun stop(container: Container, reviewed: Set<GuestWork> = emptySet()) {
+        GuestWorkTracker.live.stopping(container, reviewed) {
+            GuestIde.ensureDetached(container)
+            stopVerified(container)
+        }
+    }
+
+    private suspend fun stopVerified(container: Container) {
         if (!container.router) {
             execute("${guard(container)}; exec ${named(container)} stop >/dev/null", 90_000)
             return

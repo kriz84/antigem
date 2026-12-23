@@ -13,6 +13,7 @@ import ai.antigem.data.local.droidspaces.SetupTarget
 import ai.antigem.data.local.droidspaces.GuestShortcut
 import ai.antigem.data.local.droidspaces.GuestBridge
 import ai.antigem.data.local.droidspaces.GuestIde
+import ai.antigem.data.local.droidspaces.GuestWork
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -200,6 +201,7 @@ internal fun DroidspacesDialog(
                         sudoTerminal = LocalPtySession(
                             id = "ds-passwd-" + java.util.UUID.randomUUID(),
                             initialTitle = t.sudoSetup, context = context.applicationContext,
+                            guestWork = GuestWork(target.container, GuestWork.Kind.PASSWORD),
                             rawShellArgs = args, preparedForChroot = true, showExitNotice = false
                         )
                     }
@@ -224,37 +226,21 @@ internal fun DroidspacesDialog(
         }
     }
     stop?.let { running ->
-        val sessions by LocalTerminalManager.sessions.collectAsState()
-        val count = sessions.count {
-            val tab = it.droidspaces?.runtime?.container
-            tab?.name == running.name && tab.pid == running.pid
+        GuestStopDialog(running, restart, activeWorkspace?.target?.container?.name == running.name,
+            details, status?.projects, onDismiss = { stop = null }) { reviewed ->
+            stop = null
+            perform(if (restart) t.optRestarting else t.stopping) {
+                client.stop(running, reviewed)
+                GuestShortcut.terminal.forget(running)
+                refresh(running.name)
+                if (restart) {
+                    val stopped = requireNotNull(selected)
+                    if (stopped.pid != null || stopped.system != running.system)
+                        throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
+                    startAndRefresh(stopped)
+                }
+            }
         }
-        val label = if (restart) t.optRestart else t.stop
-        val connected = activeWorkspace?.target?.container?.name == running.name
-        AlertDialog(onDismissRequest = { stop = null },
-            title = { Text(label) }, text = {
-                Text("${running.name} · PID ${running.pid}\n${t.optSessions} · $count\n\n" +
-                    if (connected) t.optDisconnect else t.stopHint)
-            },
-            dismissButton = { TextButton(onClick = { stop = null }) { Text(L.common.cancel) } },
-            confirmButton = {
-                Button(enabled = !connected, onClick = {
-                    stop = null
-                    perform(if (restart) t.optRestarting else t.stopping) {
-                        if (GuestIde.active.value?.target?.container?.name == running.name)
-                            throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
-                        client.stop(running)
-                        GuestShortcut.terminal.forget()
-                        refresh(running.name)
-                        if (restart) {
-                            val stopped = requireNotNull(selected)
-                            if (stopped.pid != null || stopped.system != running.system)
-                                throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
-                            startAndRefresh(stopped)
-                        }
-                    }
-                }) { Text(label) }
-            })
     }
     if (confirmModule) {
         AlertDialog(
@@ -522,6 +508,7 @@ internal fun DroidspacesDialog(
                                 routerTerminal = LocalPtySession(
                                     id = "ds-router-" + java.util.UUID.randomUUID(),
                                     initialTitle = t.routerConsole, context = context.applicationContext,
+                                    guestWork = GuestWork(info.container, GuestWork.Kind.TERMINAL),
                                     rawShellArgs = Droidspaces.routerArgs(info), preparedForChroot = true, showExitNotice = false)
                             }
                         }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {

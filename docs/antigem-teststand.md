@@ -1,6 +1,14 @@
 # AntiGem Dev ausprobieren und den Build prüfen
 
-Stand 22.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+Stand 23.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+
+## Stopp und Neustart
+
+**23.12.2026 · `main-dev` nach der Storage-APK** · [Bedienung](antigem-container-und-pakete.md#vor-dem-stopp-oder-neustart) · Sprachindex `46e8fdd`.
+
+- Das Sprachmodul wurde mit Gradle offline gebaut. Die elf betroffenen Kotlin- und Compose-Dateien wurden mit den vorhandenen Debug-Klassen kompiliert. 119 Droidspaces-Tests aus 21 Klassen, 46 Go-Tests des Helfers und 20 Python-Tests für Controller und Einrichtung bestanden. Alle zwölf Sprachpakete bestanden die Validierung. Die deutsche Teilübersetzung enthält alle neun neuen Texte.
+- Die Tests verwenden simulierte Stopps. Geprüft sind neue und beendete Aufgaben, Austausch eines Auftrags trotz identischer Anzahl, eine andere Gast-PID, Startfehler, abgebrochene und langsame Stopps, Freigabe der Sperren sowie der getrennte Terminal-Schnellzugriff. Kein produktiver Gast wurde gestoppt.
+- Noch am Gerät prüfen. Zwei Testgäste starten, in einem davon ein Terminal und einen entbehrlichen Run-Auftrag öffnen. IDE trennen, Warnung und Dienstliste ansehen. Nach dem Ende des Auftrags muss die Bestätigung für das verbleibende Terminal wieder offen sein. Abbrechen, dann den anderen Gast neu starten. Der erste Gast und seine Shell müssen erreichbar bleiben.
 
 ## Speicherwechsel und Dev-APK
 
@@ -10,8 +18,10 @@ Stand 22.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiede
 
 SHA-256 der APK · `7af922fe5655b93d34939da18e973afe33a819211df2d679b3b0994f74130ac9`
 
+**Rückmeldung vom 23.12.2026.** Auf dem S24 Ultra installiert. Das neue Menü zeigt die Daten an. Eine lokale Sicherung wurde erstellt. Wiederherstellung und Archivexport über den Android-Dateidialog sind damit noch ungeprüft.
+
 - Die Signatur stimmt mit der installierten Dev-APK überein. Beide IDE-Bridges, Droidspaces, Boot-Modul, BusyBox, Chroot-Starter, X11-Paar und Archivintegrität wurden geprüft. Der enthaltene Helfer `guestctl` ist bytegleich mit dem am Gerät getesteten Helfer. Alle 563 Droidspaces-Texte sind auf Englisch und Deutsch enthalten.
-- 113 gezielte Droidspaces-JUnit-Tests aus 20 Klassen, 46 Go-Tests mit fünf Untertests, `go vet` und 32 Python-Tests bestanden. Alle zwölf Sprachpakete bestanden die Validierung. Die separate Compose-Testansicht kompiliert. Es wurde keine APK installiert.
+- 113 gezielte Droidspaces-JUnit-Tests aus 20 Klassen, 46 Go-Tests mit fünf Untertests, `go vet` und 32 Python-Tests bestanden. Alle zwölf Sprachpakete bestanden die Validierung. Die separate Compose-Testansicht kompiliert. Beim Build am 22.12. blieb die laufende App unverändert.
 
 Zwei eigene Testgäste in einer privaten Kopie der AntiGem-Engine. Ein eigener Mount-Namespace blendete das installierte Engine-Verzeichnis für alle Testbefehle aus. Das Test-Ubuntu bekam einen entbehrlichen Projektordner. Die Geräteprüfungen liefen direkt mit dem ARM64-Helfer bei gestoppten Gästen.
 
@@ -24,7 +34,7 @@ Zwei eigene Testgäste in einer privaten Kopie der AntiGem-Engine. Ein eigener M
 | Fehlerfälle | Fehlende, ungültige und unveränderte Zielgröße, falscher Bestätigungsname, veralteter Stand, belegte Sperre und eingehängte Freigabe abgewiesen. Nach einer gezielten Änderung in der Rückkehrkopie blieb beim Rückkehrversuch der aktuelle Gast ausgewählt. |
 | Aufräumen | Testgäste und temporäre Engine entfernt. Verzeichnisrechte der produktiven Engine, Gastnamen, Konfigurationsprüfsummen sowie Inodes, Größen und Änderungszeiten der vorhandenen Abbilder entsprachen dem Ausgangszustand. |
 
-Offen bleiben ein Neustart nach dem Speicherwechsel, die Bedienung des neuen Dialogs am Gerät, sehr große Werkzeugbestände und ein realer Platzmangel. Der automatisierte Test simuliert eine abgelehnte Platzreserve. Der Weg über den Android-Dateidialog und der Import auf ein anderes Gerät sind getrennte Abnahmepunkte.
+Offen bleiben der tatsächliche Speicherwechsel über den Dialog mit anschließendem Gaststart, sehr große Werkzeugbestände und ein realer Platzmangel. Der automatisierte Test simuliert eine abgelehnte Platzreserve. Der Weg über den Android-Dateidialog und der Import auf ein anderes Gerät sind getrennte Abnahmepunkte.
 
 ## Portable Droidspaces-Sicherung
 

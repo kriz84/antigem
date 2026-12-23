@@ -172,6 +172,7 @@ internal fun PackageCenter(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCon
                         check(!AuthPreferences.currentRemoteMode)
                         terminal = current.guest.container.name to LocalPtySession(
                             id = "ds-packages-${UUID.randomUUID()}", initialTitle = t.packages,
+                            guestWork = GuestWork(current.guest.container, GuestWork.Kind.INSTALL),
                             context = context, rawShellArgs = args, preparedForChroot = true, showExitNotice = false)
                     }
                 }, onClose = close, buildTools = { done ->

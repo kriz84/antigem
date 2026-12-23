@@ -56,9 +56,16 @@ internal object GuestIde {
         action()
     }
 
+    /** Wait for a pending connect after reserving the stop. Don't hold the IDE lock during shutdown. */
+    internal suspend fun ensureDetached(guest: Droidspaces.Container) = lock.withLock {
+        if (current.value?.target?.container?.name == guest.name)
+            throw Droidspaces.Failure(Droidspaces.Problem.CHANGED)
+    }
+
     suspend fun connect(context: Context, target: LinuxRuntime.Guest, share: ProjectsShare) =
         withContext(Dispatchers.IO) {
             lock.withLock {
+                GuestWorkTracker.live.requireAvailable(GuestWork.Instance(target.container))
                 val previous = current.value
                 if (previous != null && (previous.target != target || previous.share != share))
                     throw Droidspaces.Failure(Droidspaces.Problem.CONFLICT)
