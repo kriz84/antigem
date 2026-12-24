@@ -33,10 +33,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import ai.antigem.domain.model.ToolCall
 import ai.antigem.domain.model.ToolType
 import ai.antigem.theme.AppColors
 import ai.antigem.ui.components.MarkdownBlock
+import ai.antigem.ui.components.ToolOutcome
+import ai.antigem.ui.components.outcome
 import kotlinx.coroutines.delay
 import ai.antigem.i18n.L
 import ai.antigem.ui.components.LocalTalkBackOn
@@ -52,7 +53,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 // Only the clock observes seconds. The shimmer reads progress while drawing.
 @Composable
 fun StepGroupPill(group: ChatFeedItem.StepGroup, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    val summary = remember(group.steps) { summarize(group.steps) }
+    val summary = remember(group.steps) { summarizeSteps(group.steps) }
     val accent = MaterialTheme.colorScheme.primary
     val danger = AppColors.danger
     val worked = !group.live && group.startedAt > 0 && group.endedAt > group.startedAt
@@ -65,7 +66,8 @@ fun StepGroupPill(group: ChatFeedItem.StepGroup, onToggle: () -> Unit, modifier:
             if (summary.thoughts > 0) parts += plural(summary.thoughts, "thought", "thoughts") to null
             if (group.live && summary.running > 0) parts += "${summary.running} running" to accent
             else if (group.live && summary.thinking) parts += "thinking" to accent
-            if (summary.failed > 0) parts += "${summary.failed} failed" to danger
+            if (summary.failed > 0) parts += L.chat.stepGroupPill.failedCount(summary.failed) to danger
+            if (summary.nonZero > 0) parts += L.chat.stepGroupPill.nonZeroCount(summary.nonZero) to null
             parts.forEachIndexed { i, (text, color) ->
                 if (i > 0 || hasClock) append(" · ")
                 if (color != null) withStyle(SpanStyle(color = color)) { append(text) } else append(text)
@@ -126,27 +128,33 @@ private fun WorkingClock(startedAt: Long, style: TextStyle) {
 
 /** What the pill says about its steps. */
 @Immutable
-private data class StepSummary(
+internal data class StepSummary(
     val tools: Int,
     val thoughts: Int,
     val running: Int,
     val thinking: Boolean,
     val failed: Int,
+    val nonZero: Int,
     val latest: String
 )
 
-private fun summarize(steps: List<ChatFeedItem.AssistantBlock>): StepSummary {
+internal fun summarizeSteps(steps: List<ChatFeedItem.AssistantBlock>): StepSummary {
     var tools = 0
     var thoughts = 0
     var running = 0
     var thinking = false
     var failed = 0
+    var nonZero = 0
     for (step in steps) {
         when (val block = step.block) {
             is MarkdownBlock.AgentTool -> {
                 tools++
                 if (block.toolCall.status == "RUNNING") running++
-                if (failed(block.toolCall)) failed++
+                when (block.toolCall.outcome(block.hasContinuation)) {
+                    ToolOutcome.FAILED, ToolOutcome.STOPPED -> failed++
+                    ToolOutcome.NON_ZERO -> nonZero++
+                    else -> Unit
+                }
             }
             is MarkdownBlock.AgentThought -> {
                 thoughts++
@@ -155,7 +163,7 @@ private fun summarize(steps: List<ChatFeedItem.AssistantBlock>): StepSummary {
             else -> {}
         }
     }
-    return StepSummary(tools, thoughts, running, thinking, failed, steps.lastOrNull()?.let { stepLabel(it) }.orEmpty())
+    return StepSummary(tools, thoughts, running, thinking, failed, nonZero, steps.lastOrNull()?.let { stepLabel(it) }.orEmpty())
 }
 
 private fun plural(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
@@ -170,19 +178,17 @@ private fun elapsed(ms: Long): String {
     }
 }
 
-/** Same rule as the tool tile's red state. */
-private fun failed(t: ToolCall): Boolean =
-    t.status == "FAILED" || t.status == "TERMINATED" ||
-        (t.exitCode != null && t.exitCode != 0 && t.status != "REJECTED" && t.status != "RUNNING")
-
 /** One line about a step: "Running: npm test", "Read: src/App.kt", "Thinking…", "Thought: Checking the config". */
 private fun stepLabel(step: ChatFeedItem.AssistantBlock): String? = when (val block = step.block) {
     is MarkdownBlock.AgentThought -> if (block.isStreaming) L.chat.stepGroupPill.thinking else firstLine(block.thought)?.let { L.chat.stepGroupPill.thoughtValue(it) }
     is MarkdownBlock.AgentTool -> {
         val t = block.toolCall
         val runningNow = t.status == "RUNNING"
+        val outcome = t.outcome(block.hasContinuation)
         val verb = when {
-            failed(t) -> L.common.failed
+            outcome == ToolOutcome.FAILED -> L.common.failed
+            outcome == ToolOutcome.STOPPED -> L.common.stopped
+            outcome == ToolOutcome.NON_ZERO -> L.chat.stepGroupPill.ran
             t.status == "REJECTED" -> L.chat.stepGroupPill.rejected
             else -> when (t.toolType) {
                 ToolType.VIEW_FILE -> if (runningNow) L.chat.stepGroupPill.reading else L.chat.stepGroupPill.read

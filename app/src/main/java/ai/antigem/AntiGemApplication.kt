@@ -102,6 +102,7 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
         ai.antigem.data.agent.agy.AgyProvider.init(this, ai.antigem.data.preferences.AuthPreferences(this))
         // Load the shared Compose state for Developer options before any screen takes a snapshot.
         ai.antigem.data.debug.DeveloperOptions.init(this)
+        ai.antigem.data.power.WorkPower.init(this)
         // whether replies show their cost (Settings → Appearance), from the prefs file just read
         ai.antigem.data.preferences.ReplyCostSetting.init(this)
         // jump-to-bottom button position, opacity, idle fade and gap above the input box
@@ -133,6 +134,7 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
     }
 
     private fun startBackgroundFeatures() {
+        ai.antigem.data.local.LaunchEnvironment.init(this)
         // how the app talks to the Antigravity hub: gRPC, or its WebSocket once gRPC is gone (saved mode, default AUTO)
         ai.antigem.data.remote.core.hubws.HubTransport.init(this)
         // where chat pictures that arrive as data are kept as files (its trim runs in the background)

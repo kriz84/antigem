@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.SettingsActions
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -105,7 +106,14 @@ internal fun TroubleshootScreen(onNavigate: (SettingsSection) -> Unit) {
     var canceled by remember { mutableStateOf(false) }
     var waiting by remember { mutableStateOf(false) }
     var lastRun by remember { mutableIntStateOf(-1) }
-    if (setupForeground() && !canceled && lastRun != runKey) LaunchedEffect(runKey) {
+    val foreground = setupForeground()
+    val unrestricted = ai.antigem.ui.components.rememberBatteryExemption()
+    LaunchedEffect(unrestricted) {
+        if (unrestricted && result?.findings?.any { it.action == Troubleshoot.Action.OPEN_BATTERY } == true) {
+            runKey++
+        }
+    }
+    if (foreground && !canceled && lastRun != runKey) LaunchedEffect(runKey) {
         running = true
         if (waiting) {
             step = T.waitingForServer
@@ -179,6 +187,9 @@ internal fun TroubleshootScreen(onNavigate: (SettingsSection) -> Unit) {
                         Troubleshoot.Action.RESTART_SERVER, Troubleshoot.Action.STOP_AGY_PROCESSES -> pending = f
                         Troubleshoot.Action.OPEN_SERVERS -> onNavigate(SettingsSection.SERVERS)
                         Troubleshoot.Action.OPEN_AGY_CLI -> onNavigate(SettingsSection.AGY_CLI)
+                        Troubleshoot.Action.OPEN_BATTERY -> {
+                            ai.antigem.data.power.BatteryAccess.open(context)
+                        }
                         Troubleshoot.Action.OPEN_AGENTS -> onNavigate(SettingsSection.AGENTS)
                         null -> Unit
                     }
@@ -286,10 +297,10 @@ private fun HeaderCard(
                     if (sub.isNotBlank()) Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsActions {
                 FilledTonalButton(
                     onClick = onRun, enabled = !running,
-                    modifier = Modifier.searchableSetting(SettingsSection.TROUBLESHOOT, L.settings.troubleshoot.runAgain, keywords = "diagnose check problems test").weight(1f)
+                    modifier = Modifier.searchableSetting(SettingsSection.TROUBLESHOOT, L.settings.troubleshoot.runAgain, keywords = "diagnose check problems test")
                 ) {
                     Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(T.runAgain, fontSize = 13.sp)
                 }
@@ -299,7 +310,7 @@ private fun HeaderCard(
                 Button(onClick = { result?.let(onShare) }, enabled = result != null && !running,
                     modifier = Modifier.searchableSetting(
                         SettingsSection.TROUBLESHOOT, L.settings.troubleshoot.share, hint = L.settings.troubleshoot.privacyNote, keywords = "report send diagnostics"
-                    ).weight(1f),
+                    ),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
                     Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(T.share, fontSize = 13.sp)
                 }
@@ -348,6 +359,7 @@ private fun actionLabel(a: Troubleshoot.Action): String {
         Troubleshoot.Action.OPEN_SERVERS -> T.openWhereAgentsRun
         Troubleshoot.Action.OPEN_AGY_CLI -> T.openAgyCli
         Troubleshoot.Action.OPEN_AGENTS -> T.openAgents
+        Troubleshoot.Action.OPEN_BATTERY -> L.settings.power.unrestricted
     }
 }
 

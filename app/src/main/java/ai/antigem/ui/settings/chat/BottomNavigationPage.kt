@@ -8,6 +8,8 @@ import ai.antigem.data.netcap.NetcapFeature
 import ai.antigem.i18n.L
 import ai.antigem.theme.LocalUiSurfaceConfig
 import ai.antigem.ui.components.BottomNavigationPreview
+import ai.antigem.ui.components.chatPinIcon
+import ai.antigem.ui.components.rememberChatPinPicker
 import ai.antigem.ui.components.capturePage
 import ai.antigem.ui.components.rememberPane
 import ai.antigem.ui.settings.LocalSettingsPresented
@@ -36,6 +38,7 @@ internal fun BottomNavigationPage(prefs: AuthPreferences) {
     val config by prefs.bottomNavigation.collectAsState(initial = remember(prefs) { prefs.bottomNavigationSync() })
     val network by NetcapFeature.active.collectAsState()
     val pins = config.visiblePins(network)
+    val editChat = rememberChatPinPicker(prefs)
     val scope = LocalLifecycleOwner.current.lifecycleScope
     fun edit(update: (BottomNavigation) -> BottomNavigation) {
         scope.launch { prefs.editBottomNavigation(update) }
@@ -85,7 +88,7 @@ internal fun BottomNavigationPage(prefs: AuthPreferences) {
             }
         }
         Column(Modifier.searchableSetting(SettingsSection.BOTTOM_NAVIGATION, L.settings.bottomNav.pins,
-            hint = L.settings.bottomNav.limit, keywords = "favorites favourites reorder destinations tabs")) {
+            hint = L.settings.bottomNav.limit, keywords = "favorites favourites reorder destinations tabs pin chat shortcut icon image picture remove")) {
             SettingsCardRow {
                 SettingsGroupLabel(t.pins)
                 Text(t.limit, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
@@ -93,8 +96,11 @@ internal fun BottomNavigationPage(prefs: AuthPreferences) {
             }
             OrderGroups(pins, BottomNavigation.pages.filter { network || it != "network" },
                 minShown = BottomNavigation.minPins,
-                save = { order -> edit { it.withVisiblePins(order, network) } },
-                maxShown = BottomNavigation.maxPins) { id ->
+                save = { order -> edit { it.withVisiblePins(order, network) } }) { id ->
+                val chat = config.chats[id]
+                if (chat != null) return@OrderGroups OrderItem(
+                    chat.title.ifBlank { L.common.chat }, chatPinIcon(chat.icon), Modifier, chat.image
+                ) { editChat(chat) }
                 val target = when (id) {
                     "chat" -> Modifier.searchableSetting(SettingsSection.BOTTOM_NAVIGATION, L.common.chat)
                     "ide" -> Modifier.searchableSetting(SettingsSection.BOTTOM_NAVIGATION, L.settings.dialog.ideCodeEditor)

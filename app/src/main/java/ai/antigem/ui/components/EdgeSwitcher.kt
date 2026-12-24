@@ -29,6 +29,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -69,12 +70,9 @@ internal fun EdgeGrip(
         EdgeHandleDesign.DUAL_LINE -> 18 to 58
         EdgeHandleDesign.EDGE_BAR -> if (expanded) 22 to 48 else 12 to 52
     }
-    val radius = (when (design) {
-        EdgeHandleDesign.HALF_MOON -> 22
-        EdgeHandleDesign.COMPACT_PILL -> 16
-        else -> 12
-    }).dp * scale
-    val shape = edgeShape(radius)
+    val moon = design == EdgeHandleDesign.HALF_MOON
+    val radius = if (design == EdgeHandleDesign.COMPACT_PILL) 16.dp else 12.dp
+    val shape = if (moon) CircleShape else edgeShape(radius * scale)
     val ink = ClaudeTerracotta
     // A thin or nearly transparent grip still has a comfortably sized hit area.
     Box(modifier.a11yMinTouchTarget(talkBack)
@@ -84,12 +82,18 @@ internal fun EdgeGrip(
         val plate = if (bar) Modifier else Modifier.navigationPillGlass(shape, backdrop)
             .then(if (locked) Modifier.border(1.2.dp, ink.copy(alpha = .65f), shape) else Modifier)
             .clip(shape)
-        Box(Modifier.size(width.dp * scale, height.dp * scale).then(plate)
-            .then(if (interaction == null) Modifier else Modifier.indication(interaction, ripple())),
-            contentAlignment = Alignment.Center) {
+        // A 22 x 44 rounded rectangle clamps its corner radius to 11. Crop a
+        // full circle at its diameter instead, keeping the glyph and hit area in place.
+        val bounds = Modifier.size(width.dp * scale, height.dp * scale)
+        val feedback = if (interaction == null) Modifier else Modifier.indication(interaction, ripple())
+        val grip = if (moon) bounds.clipToBounds() else bounds.then(plate).then(feedback)
+        Box(grip, contentAlignment = Alignment.Center) {
+            if (moon) {
+                Spacer(Modifier.matchParentSize().wrapContentSize(AbsoluteAlignment.CenterLeft, unbounded = true)
+                    .size(height.dp * scale).then(plate).then(feedback))
+            }
             val capsule = design == EdgeHandleDesign.CAPSULE
-            val arrow = expanded || capsule || design == EdgeHandleDesign.COMPACT_PILL ||
-                design == EdgeHandleDesign.HALF_MOON
+            val arrow = expanded || capsule || design == EdgeHandleDesign.COMPACT_PILL || moon
             if (capsule) {
                 Spacer(Modifier.align(AbsoluteAlignment.CenterLeft).absolutePadding(left = 2.dp * scale)
                     .size(3.dp * scale, 18.dp * scale).background(ink.copy(alpha = if (locked) 1f else .75f), CircleShape))

@@ -1,7 +1,10 @@
 package ai.antigem.ui.claude
 
+import ai.antigem.ui.settings.components.SettingsActions
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,7 +89,7 @@ fun ClaudeLoginDialog(account: ClaudeAccountManager, onDismiss: () -> Unit) {
         shape = RoundedCornerShape(18.dp),
         title = { Text(L.claude.login.signInToClaudeCode, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() }) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val l = login
                 if (l == null) {
                     Text(
@@ -144,7 +147,7 @@ fun ClaudeLoginDialog(account: ClaudeAccountManager, onDismiss: () -> Unit) {
                             placeholder = { Text("code#state") },
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SettingsActions {
                             OutlinedButton(onClick = { open(l.manual_url) }) { Text(L.claude.login.openCodePage, fontSize = 12.sp) }
                             Button(
                                 onClick = { account.submitCode(code.trim()) },

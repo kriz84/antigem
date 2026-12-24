@@ -5,7 +5,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
-import android.os.PowerManager
+import ai.antigem.data.power.BatteryAccess
 import ai.antigem.BuildConfig
 import ai.antigem.data.agent.AgentPreferences
 import ai.antigem.data.local.LocalEnvironmentManager
@@ -52,7 +52,7 @@ import java.util.concurrent.TimeUnit
  */
 object Troubleshoot {
     enum class Level { OK, INFO, WARN, BAD }
-    enum class Action { RESTART_SERVER, STOP_AGY_PROCESSES, OPEN_SERVERS, OPEN_AGY_CLI, OPEN_AGENTS }
+    enum class Action { RESTART_SERVER, STOP_AGY_PROCESSES, OPEN_SERVERS, OPEN_AGY_CLI, OPEN_AGENTS, OPEN_BATTERY }
     enum class Kind { SETUP, NETWORK, BRIDGE, AGY, CLAUDE, OPENCODE, CODEX, DSH, INTERNET, PROCESSES }
 
     data class Finding(
@@ -277,10 +277,9 @@ object Troubleshoot {
             rows += Row(T.linuxEnvironment, if (f.envInstalled) T.installed else T.notInstalled, if (f.envInstalled) Level.OK else Level.BAD)
         }
         runCatching {
-            val pm = context.getSystemService(PowerManager::class.java)
-            f.batteryRestricted = pm != null && !pm.isIgnoringBatteryOptimizations(context.packageName)
+            f.batteryRestricted = !BatteryAccess.unrestricted(context)
             rows += Row(T.batteryOptimization, if (f.batteryRestricted) T.batteryOptimized else T.batteryUnrestricted,
-                if (f.batteryRestricted) Level.INFO else Level.OK)
+                if (f.batteryRestricted) Level.WARN else Level.OK)
         }
         return Section(Kind.SETUP, T.sectionPhone, rows)
     }
@@ -884,7 +883,7 @@ object Troubleshoot {
             else json.str("error").takeIf { it.isNotBlank() }?.let { out += Finding(Level.WARN, "${agentName(kind)}: ${mask(it).take(200)}") }
         }
         if (f.dataSaver) out += Finding(Level.INFO, T.fDataSaverTitle, T.fDataSaverDetail)
-        if (f.batteryRestricted && f.localPhone) out += Finding(Level.INFO, T.fBatteryTitle, T.fBatteryDetail)
+        if (f.batteryRestricted && f.localPhone) out += Finding(Level.WARN, T.fBatteryTitle, T.fBatteryDetail, L.settings.power.oem, Action.OPEN_BATTERY)
         if (out.none { it.level == Level.BAD || it.level == Level.WARN }) out.add(0, Finding(Level.OK, T.noProblems, T.fAllGoodDetail))
         return out
     }

@@ -385,7 +385,7 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
                 },
                 confirmButton = { TextButton(onClick = { rootCommands = null }) { Text(L.common.close) } },
                 dismissButton = {
-                    Row {
+                    SettingsActions(horizontalArrangement = Arrangement.End) {
                         val stop = NetcapRootCapture.stopPreview()
                         TextButton(onClick = {
                             rootCommands = if (script == stop) NetcapRootCapture.startPreview(context, selected.toList()) else stop

@@ -59,18 +59,10 @@ internal val Amber: androidx.compose.ui.graphics.Color get() = ai.antigem.theme.
 
 @Composable
 fun AdbConnectScreen(cardBg: Color, cardBorder: BorderStroke) {
-    val context = LocalContext.current
-    var initialized by remember { mutableStateOf(false) }
-    if (setupForeground()) LaunchedEffect(context) {
-        AdbConnectManager.init(context)
-        DeviceAccess.init(context)
-        AdbConnectManager.reconcileAccess()
-        initialized = true
-    }
+    // Both managers are initialized by AntiGemApplication. A refresh must not hide the mode picker.
     val mode by DeviceAccess.mode.collectAsState()
-    if (!initialized) {
-        SettingsStatus(SettingsState.Busy, L.common.loading)
-        return
+    if (setupForeground(waitForTransition = false)) LaunchedEffect(mode) {
+        AdbConnectManager.reconcileAccess()
     }
     val target = LocalSettingsSearchNav.current?.target?.row
     val required = when (target) {
@@ -142,8 +134,7 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
 
     // System settings can change while the user is away in Developer options; keep them live
     var checks by remember { mutableStateOf<Triple<Boolean, Boolean, Boolean>?>(null) }
-    if (setupForeground()) LaunchedEffect(context) {
-        AdbConnectManager.reconcileAccess()
+    if (setupForeground(waitForTransition = false)) LaunchedEffect(context) {
         while (true) {
             checks = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 Triple(AdbConnectManager.isDeveloperOptionsOn(context),
@@ -158,10 +149,9 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
         }
     }
 
-    val (devOptionsOn, wirelessOn, notificationsOn) = checks ?: run {
-        SettingsStatus(SettingsState.Busy, L.common.loading)
-        return
-    }
+    val devOptionsOn = checks?.first == true
+    val wirelessOn = checks?.second == true
+    val notificationsOn = checks?.third
     val installed = state.adbInstalled == true
     val connected = state.connectedDevice
 
@@ -241,6 +231,7 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
                         Hint(L.settings.adbConnect.wirelessDebuggingNeedsAndroid11Or)
                         return@StepCard
                     }
+                    if (checks == null) return@StepCard
                     CheckRow(L.settings.adbConnect.developerOptions, devOptionsOn)
                     CheckRow(L.settings.adbConnect.wirelessDebugging, wirelessOn)
                     Hint(
@@ -261,7 +252,7 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
                 StepCard(3, L.settings.adbConnect.pairThisDevice, if (state.pairedOnce) L.settings.adbConnect.paired else L.settings.adbConnect.once, cardBg, cardBorder, badgeColor = if (state.pairedOnce) QuotaGreen else Amber) {
                     if (state.pairedOnce) Hint(L.settings.setup.pairedHint)
                     PairingSteps()
-                    if (!notificationsOn) {
+                    if (notificationsOn == false) {
                         Surface(shape = RoundedCornerShape(10.dp), color = Amber.copy(alpha = 0.12f)) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(L.settings.adbConnect.notificationsAreOffForAntigemThe, fontSize = 12.sp)
@@ -282,7 +273,7 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
                             Button(onClick = { AdbConnectManager.openWirelessDebuggingSettings(context) }) { Text(L.settings.adbConnect.openWirelessDebugging) }
                         } else {
                             Button(
-                                enabled = installed && wirelessReady && notificationsOn,
+                                enabled = installed && wirelessReady && notificationsOn == true,
                                 onClick = {
                                     if (AdbConnectManager.startPairing(context)) {
                                         AdbConnectManager.openWirelessDebuggingSettings(context)

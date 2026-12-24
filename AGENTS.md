@@ -1,11 +1,13 @@
 
 ## For every AI agent (all models)
+- Before implementing a new feature that could affect multiplatform support, check the [multiplatform roadmap](docs/multiplatform_guide/README.md) and existing shared services. If the choice is still open, **ask the user first** which platforms and connection modes to support and where the feature should run. Briefly explain the tradeoffs and recommend an approach. This includes choices between shared Kotlin, the existing Go bridge and platform-specific code that affect Android, desktop, Termux, chroot, a connected PC or a remote server. Follow an approach the user has already chosen. Routine fixes and simple tasks with no cross-platform implications need no extra question.
 - For work in the [multiplatform and Device Link roadmap](docs/multiplatform_guide/README.md#verification-permissions), the user grants standing permission to compile Kotlin and run automated tests that require no installation. The user handles installs.
 - Outside that exception, do not run compile checks, builds, tests, lint, Gradle tasks, installs or other verification commands unless the user explicitly requests that specific action in the current prompt. Such permission applies only to that prompt.
 - Never use emulator in the system for testing(only if user said you in prompt to start and run inside)
 - Project notes & deferred fixes live in `notes.md`; check it for known follow-up items and add future deferred-fix notes there when asked.
 
 ### Keep the built-in /antigem guide current
+- For questions about using a released app, start with the [published app guide](app-guide/README.md). Match the user's version and channel before quoting Settings paths. The release workflow refreshes these copies from the build.
 - The Android build packages `skills/antigem/SKILL.md` and its references from `generateSettingsIndex`. Settings labels, hints, keywords and paths come from the existing search tags and page enums. Keep those accurate. Never edit generated assets.
 - When adding or changing a user-facing workflow, shortcut, prerequisite or troubleshooting step that the settings index cannot describe, update `app/src/main/guide/app.md` in the same change. Use a short topic heading and concrete steps with the labels users see. Leave out credentials, account data, project paths and personal settings.
 - When changing how Settings pages or parents are declared, keep `buildSrc/src/main/kotlin/ai/antigem/guide/GuideWriter.kt` aligned with the search breadcrumbs.

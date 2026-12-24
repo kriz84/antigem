@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.data.context.PromptVariables
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.agents.rememberEditorClose
@@ -222,7 +223,7 @@ internal fun VariableEditor(
             }
         },
         dismissButton = {
-            Row {
+            SettingsActions(horizontalArrangement = Arrangement.End) {
                 if (onDelete != null) TextButton(onClick = { deleting = true }, enabled = !previewing) {
                     Text(L.common.delete, color = MaterialTheme.colorScheme.error)
                 }

@@ -1,5 +1,7 @@
 package ai.antigem.ui.claude
 
+import ai.antigem.ui.settings.McpEnvironmentPicker
+import ai.antigem.domain.model.AgentKind
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import ai.antigem.ui.settings.components.*
@@ -76,6 +78,7 @@ import ai.antigem.ui.components.label
 import ai.antigem.ui.settings.McpDeviceIdWarning
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.currentMcpDeviceId
+import ai.antigem.ui.settings.search.searchTarget
 import ai.antigem.ui.settings.search.searchableSetting
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -190,7 +193,10 @@ internal fun ClaudeMcpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOp
         // REA runs in the terminal's proot-distro Ubuntu; its tile picks the tool groups
         ClaudeMcpPreset(Modifier.searchableSetting(SettingsSection.CLAUDE_PAGE, L.settings.extensions.rea, page = "MCP"),
             L.settings.extensions.rea, L.claude.settings.reverseEngineeringApkNative, Icons.Outlined.BugReport, null) +
-        ClaudeMcpPreset(Modifier.searchableSetting(SettingsSection.CLAUDE_PAGE, L.claude.settings.customServer, page = "MCP"),
+        ClaudeMcpPreset(Modifier.searchableSetting(SettingsSection.CLAUDE_PAGE, L.claude.settings.customServer, page = "MCP")
+            .searchTarget(SettingsSection.CLAUDE_PAGE, L.settings.environment.pick, page = "MCP")
+            .searchTarget(SettingsSection.CLAUDE_PAGE, L.settings.environment.bearer, page = "MCP")
+            .searchTarget(SettingsSection.CLAUDE_PAGE, L.settings.environment.headerName, page = "MCP"),
             L.claude.settings.customServer, L.claude.settings.anyStdioHttpOrSseServer, Icons.Outlined.Add, null)
     ClaudeCard {
         ai.antigem.ui.settings.McpPresets(tiles, servers.size, serverList, L.common.quickPresets,
@@ -496,11 +502,17 @@ private fun AddMcpDialog(
                 if (transport == "stdio") {
                     OutlinedTextField(command, { command = it }, label = { Text(L.claude.settings.commandAndArguments) }, placeholder = { Text("npx -y @modelcontextprotocol/server-filesystem /sdcard") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(env, { env = it }, label = { Text(L.settings.targets.environment) }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                    McpEnvironmentPicker(AgentKind.CLAUDE, env,
+                        Modifier.searchableSetting(SettingsSection.CLAUDE_PAGE, L.settings.environment.pick,
+                            hint = L.settings.environment.pickHint, page = "MCP")) { env = it }
                 } else {
                     OutlinedTextField(url, { url = it.trim() }, label = { Text(L.common.url) }, singleLine = true,
                         readOnly = editDeviceId, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(headers, { headers = it }, label = { Text(L.claude.settings.headersNameValuePerLine) }, minLines = 2,
                         readOnly = editDeviceId, modifier = Modifier.fillMaxWidth())
+                    if (!editDeviceId) McpEnvironmentPicker(AgentKind.CLAUDE, headers,
+                        Modifier.searchableSetting(SettingsSection.CLAUDE_PAGE, L.settings.environment.pick,
+                            hint = L.settings.environment.pickHint, page = "MCP"), endpoint = url) { headers = it }
                 }
             }
         },

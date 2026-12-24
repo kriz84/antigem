@@ -97,7 +97,7 @@ internal fun AgentControlsButton(size: Dp) {
 }
 
 /**
- * Only the rows live inside the popup. Agent state, listeners, detailed
+ * The optional chip row and popup share the same declarations. Agent state, listeners, detailed
  * pickers and dialogs stay in the footer when the popup hands off to them.
  */
 @Composable
@@ -115,6 +115,12 @@ internal fun AgentControlMenu(
         onDispose {
             choices.controlsOpen = false
             choices.controlsButton = null
+        }
+    }
+    if (LocalShowControlChips.current) {
+        key(choices, agent) {
+            val chips = remember { AgentMenuScope(choices, null, agent) }
+            ControlChipRow { chips.content() }
         }
     }
     ChatDropdownMenu(
@@ -175,8 +181,10 @@ internal fun AgentControlMenu(
 
 internal class AgentMenuScope(
     private val choices: ComposerChoices,
-    private val entry: ChatMenuEntry?
+    private val entry: ChatMenuEntry?,
+    private val chipAgent: AgentKind? = null
 ) {
+    val showingChips get() = chipAgent != null
     var page by mutableStateOf<String?>(null)
 
     fun choose(action: () -> Unit) {
@@ -193,11 +201,27 @@ internal class AgentMenuScope(
         value: String? = null,
         tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
         enabled: Boolean = true,
+        chip: ChipOrder? = null,
         onLongClickLabel: String? = null,
         onLongClick: (() -> Unit)? = null,
         onClick: (() -> Unit)? = null
     ) {
         if (page != null) return
+        if (chipAgent != null) {
+            if (chip == null || onClick == null || !enabled) return
+            val anchor = rememberChatAnchor(title)
+            DisposableEffect(anchor) {
+                onDispose { if (choices.contextChip === anchor) choices.contextChip = null }
+            }
+            val feedback = LocalHapticFeedback.current
+            val text = if (value.isNullOrBlank()) title else "$title $value"
+            AgentControlChip(chip, icon, text, anchor = anchor) {
+                feedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                if (chip == ChipOrder.Context) choices.contextChip = anchor
+                onClick()
+            }
+            return
+        }
         val modifier = if (onClick == null) Modifier.semantics(mergeDescendants = true) {} else
             Modifier.combinedClickable(
                 enabled = enabled, role = Role.Button, onLongClickLabel = onLongClickLabel,
@@ -216,6 +240,14 @@ internal class AgentMenuScope(
     fun Toggle(title: String, icon: ImageVector, checked: Boolean, onChange: (Boolean) -> Unit) {
         if (page != null) return
         val feedback = LocalHapticFeedback.current
+        if (chipAgent != null) {
+            val label = if (checked) title else "$title · ${L.common.off}"
+            AgentControlChip(ChipOrder.Toggle, icon, label, description = title, checked = checked, accent = chipAgent.accent()) {
+                onChange(!checked)
+                feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            return
+        }
         val colors = MaterialTheme.colorScheme
         val track by animateColorAsState(
             if (checked) colors.primary else colors.onSurface.copy(alpha = .23f), tween(160), label = "Switch track"
@@ -244,6 +276,7 @@ internal class AgentMenuScope(
         tint: Color,
         content: @Composable () -> Unit
     ) {
+        if (chipAgent != null) return
         // Keep the declarations composed so changes in model capabilities
         // also update the open page. Only one list is ever measured or drawn.
         DisposableEffect(title) {
@@ -269,7 +302,8 @@ internal class AgentMenuScope(
     fun <T> Choice(
         title: String, icon: ImageVector, value: String, tint: Color,
         options: List<T>, selected: T, label: (T) -> String,
-        enabled: Boolean = true, off: ((T) -> Boolean)? = null, select: (T) -> Unit
+        enabled: Boolean = true, off: ((T) -> Boolean)? = null,
+        effortChip: Boolean = false, select: (T) -> Unit
     ) {
         if (enabled && off != null && options.size == 2 && options.count(off) == 1 && selected in options) {
             Toggle(title, icon, !off(selected)) { checked ->
@@ -278,7 +312,7 @@ internal class AgentMenuScope(
             return
         }
         val feedback = LocalHapticFeedback.current
-        Section(title, icon, value, tint) {
+        val rows: @Composable (() -> Unit) -> Unit = { close ->
             if (!enabled) {
                 Text(
                     L.models.modelSelectorBottom.waitForReply, Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
@@ -287,11 +321,16 @@ internal class AgentMenuScope(
             }
             options.forEach { option ->
                 ChatMenuRow(label(option), active = option == selected, enabled = enabled) {
-                    choices.controlsOpen = false
+                    close()
                     select(option)
                     feedback.performHapticFeedback(HapticFeedbackType.Confirm)
                 }
             }
+        }
+        if (chipAgent != null) {
+            ChipChoice(title, icon, value, if (effortChip) ChipOrder.Effort else ChipOrder.Mode, rows)
+        } else {
+            Section(title, icon, value, tint) { rows { choices.controlsOpen = false } }
         }
     }
 }

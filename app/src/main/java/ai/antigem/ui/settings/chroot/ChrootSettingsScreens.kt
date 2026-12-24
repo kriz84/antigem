@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings.chroot
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.data.local.LocalServerManager
 import ai.antigem.theme.ClaudeTerracotta
@@ -635,7 +636,7 @@ fun ChrootManageScreen(
                             }
                         }
                     } else if (usageBusy) Text(L.settings.chrootSettingsScreens.measuring, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    SettingsActions(Modifier.padding(top = 6.dp)) {
                         OutlinedButton(onClick = { measure() }, enabled = !usageBusy, shape = RoundedCornerShape(10.dp)) {
                             Text(if (usageBusy) L.settings.chrootSettingsScreens.measuring else L.settings.chrootSettingsScreens.measureAgain)
                         }

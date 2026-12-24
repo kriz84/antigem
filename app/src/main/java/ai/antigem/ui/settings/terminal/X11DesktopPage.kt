@@ -22,22 +22,30 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import ai.antigem.data.adb.AdbConnectManager
 import ai.antigem.data.local.chroot.ChrootManager
+import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.ui.settings.connections.ConnectionColumn
 import ai.antigem.ui.settings.chroot.ChrootRadioRow
-import android.os.Build
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.*
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun X11DesktopPage(open: (SettingsSection) -> Unit) {
+internal fun X11DesktopPage(prefs: AuthPreferences, open: (SettingsSection) -> Unit) {
     val context = LocalContext.current
-    val active = setupForeground()
-    val state by X11.state.collectAsState()
-    if (active) LaunchedEffect(context) {
-        X11.init(context)
-        AdbConnectManager.init(context)
+    val runtime = ChrootManager.activePath.homeValue()?.takeIf {
+        !AuthPreferences.currentRemoteMode && prefs.isChrootModeSync()
+    }
+    // Only the Ubuntu probe can request root. Local package reads can overlap the slide.
+    val active = setupForeground(waitForTransition = runtime != null)
+    val latest by X11.state.collectAsState()
+    val state = if (latest.runtimePath == runtime) latest else X11.State(
+        desktop = latest.desktop, browser = latest.browser, chroot = runtime != null, task = latest.task
+    )
+    if (active && LocalSettingsReady.current) LaunchedEffect(context, runtime) {
         AdbConnectManager.refresh(quiet = true)
+    }
+    if (active) LaunchedEffect(context, runtime) {
+        X11.init(context)
         while (true) {
             if (X11.state.value.task == null) X11.refresh().join()
             delay(1500)
@@ -58,8 +66,7 @@ internal fun X11DesktopPage(open: (SettingsSection) -> Unit) {
                 TextButton(X11::clearMessage) { Text(L.common.dismiss) }
             }
         }
-        if (!state.ready) return@ConnectionColumn
-        if (!state.bootstrapInstalled) {
+        if (state.ready && !state.bootstrapInstalled) {
             SettingsCardRow {
                 SearchableSetting(SettingsSection.X11_DESKTOP, L.settings.x11Desktop.installTheLinuxEnvironmentFirst) {
                     SettingsStatus(SettingsState.Incomplete, L.settings.x11Desktop.installTheLinuxEnvironmentFirst,
@@ -75,7 +82,7 @@ internal fun X11DesktopPage(open: (SettingsSection) -> Unit) {
         DesktopChoice(state)
         if (!state.running && !state.canStart) DesktopControls(state)
         BrowserChoice(state)
-        DesktopHelp(state, open)
+        ChildProcessHelp(open, x11 = true, enabled = state.ready && state.task == null)
         if (!X11.devBuild) ManualSetup(state)
     }
 }
@@ -104,7 +111,6 @@ private fun Readiness(state: X11.State) {
                     L.settings.shell.address(L.settings.setup.next, status) else status)
             }
         }
-        if (!state.ready) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (state.chroot) Hint(L.settings.x11Desktop.notNeededInTheUbuntuChroot)
         else Hint(L.settings.x11Desktop.runLinuxDesktopAppsABrowser)
     }
@@ -149,7 +155,7 @@ internal fun TaskOutput(state: X11.State, task: Task) {
 
 @Composable
 private fun DesktopChoice(state: X11.State) {
-    val enabled = state.task == null && !state.running
+    val enabled = state.ready && state.task == null && !state.running
     val selected = state.desktop
     ConnectionCard {
         SearchableSetting(SettingsSection.X11_DESKTOP, L.settings.x11Desktop.desktop, keywords = "xfce lxqt environment install repair reinstall") {
@@ -157,7 +163,7 @@ private fun DesktopChoice(state: X11.State) {
         }
         Column(Modifier.selectableGroup()) {
             X11.Desktop.entries.forEach { d ->
-                ChrootRadioRow(d.label, if (d in state.installedDesktops) L.common.installed else L.common.notInstalled,
+                ChrootRadioRow(d.label, if (state.ready) installationStatus(d in state.installedDesktops) else null,
                     d == selected, enabled) { X11.setDesktop(d) }
             }
         }
@@ -176,7 +182,7 @@ private fun DesktopChoice(state: X11.State) {
 
 @Composable
 private fun BrowserChoice(state: X11.State) {
-    val available = state.task == null
+    val available = state.ready && state.task == null
     val browser = state.browser
     val installed = browser in state.installedBrowsers
     ConnectionCard {
@@ -186,14 +192,14 @@ private fun BrowserChoice(state: X11.State) {
         Hint(L.common.optional)
         Column(Modifier.selectableGroup()) {
             X11.Browser.entries.forEach { b ->
-                ChrootRadioRow(b.label, if (b in state.installedBrowsers) L.common.installed else L.common.notInstalled,
+                ChrootRadioRow(b.label, if (state.ready) installationStatus(b in state.installedBrowsers) else null,
                     b == browser, available) { X11.setBrowser(b) }
             }
         }
         Hint(if (state.chroot) L.settings.x11Desktop.installsChromiumOrFirefoxInThe
             else L.settings.x11Desktop.installABrowserFromTurRepo)
         if (!state.chroot) Hint(L.settings.terminal.upgrade)
-        if (!state.desktopOk) Hint(L.settings.x11Desktop.installADesktopAboveFirst)
+        if (state.ready && !state.desktopOk) Hint(L.settings.x11Desktop.installADesktopAboveFirst)
         OutlinedButton(X11::installBrowser, enabled = available && state.desktopOk) {
             Text(if (installed) L.settings.x11Desktop.reinstallLabel(browser.label) else L.settings.x11Desktop.installLabel(browser.label))
         }
@@ -206,7 +212,7 @@ private fun DesktopControls(state: X11.State) {
     val context = LocalContext.current
     val idle = state.task == null
     var confirm by rememberSaveable { mutableStateOf(false) }
-    searchDependency(!state.running, "settings.x11Desktop.startTheDesktop", L.settings.x11Desktop.startTheDesktop) {
+    searchDependency(state.ready && !state.running, "settings.x11Desktop.startTheDesktop", L.settings.x11Desktop.startTheDesktop) {
         it == "settings.x11Desktop.openDesktop" || it == "settings.terminal.stop"
     }
     ConnectionCard {
@@ -222,7 +228,7 @@ private fun DesktopControls(state: X11.State) {
                 TextButton({ confirm = true }, enabled = idle) { Text(L.settings.terminal.stop) }
             }
         } else {
-            if (!state.canStart) Hint(L.settings.x11Desktop.finishTheStepsAboveFirst)
+            if (state.ready && !state.canStart) Hint(L.settings.x11Desktop.finishTheStepsAboveFirst)
             Button({ X11.start(context) }, enabled = idle && state.canStart) {
                 Text(L.settings.x11Desktop.startLabel(state.desktop.label))
             }
@@ -236,45 +242,5 @@ private fun DesktopControls(state: X11.State) {
             TextButton({ confirm = false; X11.stop(context.applicationContext) }, enabled = idle) { Text(L.settings.terminal.stop) }
         },
         dismissButton = { TextButton({ confirm = false }) { Text(L.common.cancel) } }
-    )
-}
-
-@Composable
-private fun DesktopHelp(state: X11.State, open: (SettingsSection) -> Unit) {
-    val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val adb by AdbConnectManager.state.collectAsState()
-    val device = adb.connectedDevice
-    var confirming by remember { mutableStateOf<String?>(null) }
-    searchDependency(!supported || device == null, "settings.x11Desktop.ifTheDesktopClosesByItself",
-        L.settings.x11Desktop.ifTheDesktopClosesByItself) { it == "settings.x11Desktop.turnOffTheLimit" }
-    ConnectionCard {
-        SearchableSetting(SettingsSection.X11_DESKTOP, L.settings.x11Desktop.ifTheDesktopClosesByItself,
-            hint = L.settings.x11Desktop.android12AndNewerStopThe, keywords = "phantom process limit killed crash") {
-            Text(L.settings.x11Desktop.ifTheDesktopClosesByItself, style = MaterialTheme.typography.titleMedium)
-        }
-        if (supported) {
-            Hint(L.settings.x11Desktop.android12AndNewerStopThe)
-            if (device == null) Hint(L.settings.x11Desktop.connectTheTerminalsAdbToThis)
-            else SearchableSetting(SettingsSection.X11_DESKTOP, L.settings.x11Desktop.turnOffTheLimit) {
-                OutlinedButton({ confirming = device.serial }, enabled = state.task == null) {
-                    Text(L.settings.x11Desktop.turnOffTheLimit)
-                }
-            }
-            TaskOutput(state, Task.CHILD_LIMIT)
-        } else Hint(L.settings.terminal.older)
-    }
-    DirectoryLinks(ADB_CONNECT to Icons.Outlined.PhonelinkSetup, open = open)
-    if (device != null && confirming == device.serial && LocalSettingsPresented.current) AlertDialog(
-        onDismissRequest = { confirming = null },
-        title = { Text(L.settings.x11Desktop.turnOffTheLimit) },
-        text = { Text(L.settings.terminal.limit(device.serial)) },
-        confirmButton = {
-            TextButton({
-                confirming = null
-                if (AdbConnectManager.state.value.connectedDevice?.serial == device.serial)
-                    X11.disableChildProcessLimit(device.serial)
-            }, enabled = state.task == null) { Text(L.settings.x11Desktop.turnOffTheLimit) }
-        },
-        dismissButton = { TextButton({ confirming = null }) { Text(L.common.cancel) } }
     )
 }

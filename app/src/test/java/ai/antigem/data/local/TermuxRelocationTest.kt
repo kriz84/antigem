@@ -129,16 +129,60 @@ class TermuxRelocationTest {
             wrapper.writeText(TermuxRelocation.dpkgWrapper(prefix.absolutePath, relocator.absolutePath))
         }
 
-        fun run(locked: Boolean, vararg args: String): String {
+        fun run(locked: Boolean, vararg args: String, force: String? = null, tty: Boolean = false): String {
             log.delete()
-            val pb = ProcessBuilder(listOf("sh", wrapper.absolutePath) + args).redirectErrorStream(true)
+            val command = listOf("sh", wrapper.absolutePath) + args
+            val pb = if (tty) {
+                // util-linux script supplies a real terminal even under a headless test runner.
+                val quoted = command.joinToString(" ") { "'" + it.replace("'", "'\\''") + "'" }
+                ProcessBuilder("/usr/bin/script", "-qec", quoted, "/dev/null").apply {
+                    environment()["SHELL"] = "/bin/sh"
+                }
+            } else {
+                ProcessBuilder(command)
+            }
+            pb.redirectErrorStream(true)
             pb.environment()["LOG"] = log.absolutePath
             pb.environment()["TMPDIR"] = File(prefix, "tmp").absolutePath
             if (locked) pb.environment()["DPKG_FRONTEND_LOCKED"] = "true" else pb.environment().remove("DPKG_FRONTEND_LOCKED")
+            if (force == null) pb.environment().remove("DPKG_FORCE") else pb.environment()["DPKG_FORCE"] = force
             val p = pb.start()
-            p.inputStream.readBytes()
-            assertEquals(0, p.waitFor())
+            p.outputStream.close()
+            val output = p.inputStream.bufferedReader().readText()
+            assertEquals(output, 0, p.waitFor())
             return if (log.exists()) log.readText() else ""
+        }
+    }
+
+    @Test
+    fun unattendedAptConfigureUsesDefaultsUnlessTheCallerChooses() {
+        val dir = java.nio.file.Files.createTempDirectory("wrapper").toFile()
+        try {
+            val w = WrapperRun(dir)
+            val defaults = "--force-confdef --force-confold"
+            assertEquals("ARGS: $defaults --status-fd 3 --configure openssl\n",
+                w.run(true, "--status-fd", "3", "--configure", "openssl"))
+            assertEquals("ARGS: $defaults --configure --pending\n", w.run(true, "--configure", "--pending"))
+            assertEquals("ARGS: --configure openssl\n", w.run(false, "--configure", "openssl"))
+            assertEquals("ARGS: --configure openssl\n", w.run(true, "--configure", "openssl", force = "confnew"))
+            for (policy in listOf("--force-confnew", "--force-confask", "--no-force-confold", "--force-confdef")) {
+                assertEquals("ARGS: $policy --configure openssl\n", w.run(true, policy, "--configure", "openssl"))
+            }
+            assertEquals("ARGS: $defaults --configure openssl\n",
+                w.run(true, "--force-confdef", "--force-confold", "--configure", "openssl"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun interactiveAptConfigurePreservesThePrompt() {
+        org.junit.Assume.assumeTrue(System.getProperty("os.name") == "Linux" && File("/usr/bin/script").canExecute())
+        val dir = java.nio.file.Files.createTempDirectory("wrapper").toFile()
+        try {
+            assertEquals("ARGS: --configure openssl\n", WrapperRun(dir).run(true, "--configure", "openssl", tty = true))
+        } finally {
+            dir.deleteRecursively()
         }
     }
 

@@ -144,6 +144,7 @@ internal fun McpSetupLinks() {
     Column {
         SettingsGroupLabel(L.settings.agents.setup)
         ai.antigem.ui.settings.home.DirectoryLinks(
+            SettingsSection.ENVIRONMENT to Icons.Outlined.DataObject,
             SettingsSection.ANDROID_AUTOMATION to Icons.Outlined.TouchApp,
             SettingsSection.NETWORK_INTERCEPTOR to Icons.Outlined.NetworkCheck,
             SettingsSection.JARVIS to Icons.Outlined.Mic,

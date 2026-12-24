@@ -251,6 +251,8 @@ object JarvisEvents {
     private fun ownsActive(owner: String) = JarvisTasks.ownedBy(owner).any { it.active }
 
     private suspend fun tick(owner: String) {
+        // No Codex thread to monitor until thread/start adopts the draft.
+        if (owner.startsWith("codex-new-")) return
         val now = System.currentTimeMillis()
         val voice = owner == JarvisManagers.VOICE
         if (!voice && !JarvisManagers.isTextManager(owner)) {

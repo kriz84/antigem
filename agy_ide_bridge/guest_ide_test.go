@@ -94,6 +94,17 @@ func TestGuestIDEPrivateSession(t *testing.T) {
 		t.Fatal("guest script was not private")
 	}
 	request("/api/projects", "", secret, 200, "demo")
+	// The file list and recycle bin must refer to this guest's own storage instance.
+	const storage = "/api/fs/storage"
+	request(storage, `{"op":"owner"}`, "", 401, "")
+	var owner struct{ Instance string }
+	var listing struct{ StorageInstance string }
+	if json.Unmarshal(request(storage, `{"op":"owner"}`, secret, 200, "instance"), &owner) != nil ||
+		json.Unmarshal(request("/api/fs/browse", "", secret, 200, "storageInstance"), &listing) != nil ||
+		owner.Instance == "" || owner.Instance != listing.StorageInstance {
+		t.Fatal("guest file listing and storage owner differ")
+	}
+	request(storage, `{"op":"scan","instance":"another-workspace"}`, secret, 409, "")
 	request("/api/file/save", "{\"path\":\"demo/test.txt\",\"expectedHash\":\"NEW\",\"content\":\"first\"}", "", 401, "")
 	request("/api/file/save", "{\"path\":\"demo/test.txt\",\"expectedHash\":\"NEW\",\"content\":\"first\"}", secret, 200, "hash")
 	request("/api/file/save", "{\"path\":\"demo/test.txt\",\"expectedHash\":\"NEW\",\"content\":\"later\"}", secret, 409, "conflict")

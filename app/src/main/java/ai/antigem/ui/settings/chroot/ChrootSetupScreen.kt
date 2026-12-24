@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings.chroot
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.data.local.chroot.ChrootBind
 import ai.antigem.data.local.chroot.ChrootConfig
 import ai.antigem.data.local.chroot.ChrootDnsMode
@@ -69,7 +70,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -242,17 +242,7 @@ fun ChrootSetupScreen(
     val inAppStorage = ChrootManager.isInAppStorage(context, path)
 
     // the screen stays on while installing
-    // inside a Dialog the context is a wrapper: find the Activity behind it
-    val activity = remember(context) {
-        var c: android.content.Context? = context
-        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
-        c as? android.app.Activity
-    }
-    DisposableEffect(state.running) {
-        val w = activity?.window
-        if (state.running) w?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { w?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-    }
+    ai.antigem.ui.components.KeepScreenOn(state.running)
 
     val installing = state.running || state.result != null || state.error != null
     // The form fields live above the current panel, including while a system picker covers it.
@@ -531,8 +521,8 @@ fun ChrootSetupScreen(
                 ) { Text(L.common.done, fontWeight = FontWeight.SemiBold) }
                 state.running -> {
                     val canCancel = state.step == null || state.step!!.ordinal <= ChrootInstallStep.VERIFY.ordinal
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { memory.forms.remove(formId); onClose() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
+                    SettingsActions {
+                        OutlinedButton(onClick = { memory.forms.remove(formId); onClose() }, modifier = Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
                             Text(L.settings.chrootSetup.continueInBackground)
                         }
                         if (canCancel) OutlinedButton(onClick = { ChrootInstaller.cancel() }, modifier = Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
@@ -540,10 +530,10 @@ fun ChrootSetupScreen(
                         }
                     }
                 }
-                state.error != null -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { ChrootInstaller.retry(context) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
+                state.error != null -> SettingsActions {
+                    Button(onClick = { ChrootInstaller.retry(context) }, modifier = Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { Text(L.common.retry) }
-                    OutlinedButton(onClick = { ChrootInstaller.reset() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
+                    OutlinedButton(onClick = { ChrootInstaller.reset() }, modifier = Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
                         Text(L.settings.chrootSetup.changeOptions)
                     }
                 }

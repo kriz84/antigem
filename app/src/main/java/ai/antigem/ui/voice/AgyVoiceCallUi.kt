@@ -100,7 +100,6 @@ import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -216,11 +215,7 @@ private fun CallContent(
     val showLog = panel == CallPanel.LOG
 
     // a call keeps the screen on; a light tap when the agent picks up and when the call drops
-    val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
+    ai.antigem.ui.components.KeepScreenOn(st.active)
     val haptics = LocalHapticFeedback.current
     var wasLive by remember { mutableStateOf(false) }
     LaunchedEffect(st.phase) {

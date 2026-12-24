@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.SettingsActions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -527,7 +528,7 @@ private fun MemoryEditor(
             ) { Text(if (saving) L.common.saving else L.common.save) }
         },
         dismissButton = {
-            Row {
+            SettingsActions(horizontalArrangement = Arrangement.End) {
                 if (!isNew) {
                     TextButton(onClick = { confirmDelete = true }, enabled = !saving) {
                         Text(L.common.delete, color = MaterialTheme.colorScheme.error)

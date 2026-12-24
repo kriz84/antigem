@@ -1,6 +1,5 @@
 package ai.antigem.ui.components
 
-import ai.antigem.data.clipboard.SafeClipboard
 import ai.antigem.data.render.ChemNotation
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.MessageRole
@@ -17,7 +16,8 @@ class MarkdownParserAndSafetyTest {
 
     @Test
     fun replyCopyCountsVisibleTextAfterSkippingLargeAgentPayloads() = runBlocking {
-        val limit = SafeClipboard.MAX_CHARS
+        // Exercise the parser's explicit size bound on both JVM targets without Android's clipboard.
+        val limit = 250_000
         val payload = "x".repeat(limit + 1)
         val metadata = "<!-- thought:250 -->\n$payload\n<!-- /thought -->\n" +
             "<tool_call name=\"read_file\">$payload</tool_call>\n"

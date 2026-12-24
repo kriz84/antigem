@@ -1,5 +1,6 @@
 package ai.antigem.ui.codex
 
+import ai.antigem.ui.settings.components.SettingsActions
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -837,7 +838,7 @@ private fun FetchedModelsDialog(
                 if (models.size > 8) {
                     OutlinedTextField(query, { query = it }, placeholder = { Text(L.common.search) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
-                Row {
+                SettingsActions {
                     TextButton(onClick = { picked = picked + shown.map { it.id }.filter { it !in existing } }) { Text(L.common.selectAll) }
                     TextButton(onClick = { picked = picked - shown.map { it.id }.toSet() }) { Text(L.codex.providers.none) }
                 }

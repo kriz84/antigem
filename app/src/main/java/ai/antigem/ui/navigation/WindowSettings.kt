@@ -1,5 +1,6 @@
 package ai.antigem.ui.navigation
 
+import ai.antigem.data.power.WorkPower
 import ai.antigem.AppViewMode
 import ai.antigem.theme.EtaSurface
 import ai.antigem.theme.LocalBaseScheme
@@ -26,6 +27,7 @@ internal fun WindowContent(
     covered: Boolean,
     content: @Composable () -> Unit
 ) {
+    WindowPower(vm)
     WindowBack(nav, covered)
     ChatSettingsRequests(vm, !covered, nav.history.floating) { nav.settings(it) }
     // Suspend without an exit when another pane is pushed over Settings.
@@ -148,4 +150,28 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
         if (active && inspector) NetworkInspectorDialog(onDismiss = { inspector = false })
     }
     if (!covered) TermuxUpdateHost(vm.authPreferences)
+}
+
+
+/** A view owns its own keepScreenOn flag, so one pane cannot clear another pane's request. */
+@Composable
+private fun WindowPower(vm: ChatViewModel) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val token = Any()
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> WorkPower.window(token, true)
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> WorkPower.window(token, false)
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            WorkPower.window(token, false)
+        }
+    }
+    val reasons by vm.screenAwakeReasons.collectAsState()
+    ai.antigem.ui.components.KeepScreenOn(reasons.isNotEmpty())
 }

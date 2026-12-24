@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"gemini-server/pkg/commands"
+	"gemini-server/pkg/phoneenv"
 	"gemini-server/pkg/procgroup"
 )
 
@@ -372,6 +373,9 @@ func (m *Manager) start() error {
 		dir = m.HomeDir
 	}
 	cmd.Dir = dir
+	if err := phoneenv.Apply(cmd, "OPENCODE"); err != nil {
+		return err
+	}
 	cmd.Env = append(cmd.Env,
 		// Modern OpenCode prefers OPENCODE_PASSWORD over its legacy name.
 		"OPENCODE_PASSWORD="+password,

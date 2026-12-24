@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -128,6 +129,61 @@ class NewChatAgentPickerTest {
     }
 
     @Test
+    fun newDraftKeepsPickerAndFooterStillWhileAgentControlsLoad() {
+        var agent by mutableStateOf(AgentKind.CODEX)
+        var ready by mutableStateOf(true)
+        var mono by mutableStateOf(true)
+        val heights = mutableListOf<Int>()
+        compose.setContent {
+            MaterialTheme {
+                ChatWindow(true, false, agent.name, agent) {
+                    Column(Modifier.fillMaxSize()) {
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        ChatInputBar(
+                            selectedModel = AiModel("test", "Test"), agent = agent,
+                            quota = null, thinkingPreference = ThinkingPreference(),
+                            textFieldState = rememberTextFieldState(),
+                            onOpenModelSelector = {}, onOpenThinkingSelector = {},
+                            isStreaming = false, onSendMessage = {}, onStopStreaming = {},
+                            modifier = Modifier.onSizeChanged { heights.add(it.height) },
+                            showControlChips = true,
+                            accessories = {
+                                AgentControls(picker = {
+                                    AgentIconRow(
+                                        listOf(AgentKind.CLAUDE, AgentKind.CODEX), agent, mono,
+                                        Modifier.testTag("draft-picker"),
+                                        onSelect = { ready = false; agent = it }
+                                    )
+                                }) {
+                                    if (ready) AgentControlMenu(agent) {
+                                        Toggle("Thinking", Icons.Outlined.Lightbulb, true) {}
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        val picker = compose.onNodeWithTag("draft-picker")
+        val bounds = picker.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val initialHeight = compose.runOnIdle { heights.last().also { heights.clear() } }
+        for (next in listOf(AgentKind.CLAUDE, AgentKind.CODEX)) {
+            compose.onNodeWithContentDescription(next.label()).performClick()
+            compose.onNodeWithText("Thinking").assertDoesNotExist()
+            assertEquals(bounds, picker.fetchSemanticsNode().boundsInRoot)
+            compose.runOnIdle {
+                assertEquals(next, agent)
+                ready = true
+                mono = false
+            }
+            compose.onNodeWithText("Thinking").assertIsDisplayed()
+            assertEquals(bounds, picker.fetchSemanticsNode().boundsInRoot)
+            compose.runOnIdle { assertTrue("Footer heights: $heights", heights.all { it == initialHeight }) }
+        }
+    }
+
+    @Test
     fun expandedDraftRetainsSelectionAndSeparateStopWhileOffline() = exerciseOfflineDraft(1f)
 
     @Test
@@ -166,6 +222,49 @@ class NewChatAgentPickerTest {
         }
         compose.onNodeWithContentDescription(L.common.send).performClick()
         compose.runOnIdle { assertEquals(listOf(text), sent) }
+    }
+
+    @Test
+    fun chipsChangeTheSameControlsWithoutOpeningSlidersOrResizingTheEditor() {
+        var show by mutableStateOf(false)
+        var plan by mutableStateOf(false)
+        var effort by mutableStateOf("Low")
+        compose.setContent {
+            ScaledChat(1f) {
+                Column(Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    CompositionLocalProvider(LocalShowControlChips provides show) {
+                        AgentControlMenu(AgentKind.CODEX) {
+                            Toggle("Plan", Icons.Outlined.Lightbulb, plan) { plan = it }
+                            Choice("Reasoning", Icons.Outlined.Lightbulb, effort, Color.Gray,
+                                options = listOf("Low", "High"), selected = effort, label = { it },
+                                effortChip = true) { effort = it }
+                        }
+                    }
+                    ChatInputBar(
+                        selectedModel = AiModel("test", "Test"), agent = AgentKind.CODEX,
+                        quota = null, thinkingPreference = ThinkingPreference(), textFieldState = rememberTextFieldState(),
+                        onOpenModelSelector = {}, onOpenThinkingSelector = {}, isStreaming = false,
+                        onSendMessage = {}, onStopStreaming = {}
+                    )
+                }
+            }
+        }
+        val field = compose.onNode(hasSetTextAction())
+        val original = field.fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Plan").assertDoesNotExist()
+        compose.runOnIdle { show = true }
+        compose.onNodeWithContentDescription("Plan").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(plan) }
+        compose.onNodeWithText("Reasoning · Low").performClick()
+        compose.onNodeWithText("High").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals("High", effort) }
+        compose.onNodeWithText("Reasoning · High").assertIsDisplayed()
+        assertEquals(original, field.fetchSemanticsNode().boundsInRoot)
+        compose.runOnIdle { show = false }
+        compose.onNodeWithText("Plan").assertDoesNotExist()
+        compose.onNodeWithContentDescription("${AgentKind.CODEX.label()} · ${L.common.options}").performClick()
+        compose.onNodeWithText("High").assertIsDisplayed()
     }
 
     @Test

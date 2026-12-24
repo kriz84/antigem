@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,7 +58,16 @@ internal fun SettingsHeader(
         val lens = backdrop.takeIf { custom }
         GlassTopAppBar(
             title = title,
-            contentModifier = focusableTitle.semantics(mergeDescendants = true) {
+            // The stock band fades out with the collapse fraction, even if a list is
+            // still scrolled (reverse drag, restored position or a search jump).
+            contentModifier = focusableTitle.drawBehind {
+                val coverage = when {
+                    backdrop == null -> 1f
+                    wide -> 0f
+                    else -> 1f - behavior.state.collapsedFraction.coerceIn(0f, 1f)
+                }
+                if (coverage > 0f) drawRect(surface, alpha = coverage)
+            }.semantics(mergeDescendants = true) {
                 heading()
                 contentDescription = title
             }.talkBackFocusMark(SettingsSearchNav.PAGE_TITLE_MARK),

@@ -30,6 +30,7 @@ internal fun AgentDestination(
         when (section) {
             AGENT_SELECTION -> AgentsSettingsPage(vm.enabledAgents.homeValue(), vm.isApplyingAgents.homeValue(), vm::applyAgents)
             GLOBAL_CONTEXT -> GlobalContextScreen()
+            ENVIRONMENT -> EnvironmentPage(nav::open)
             AGENT_MEMORY -> AgentMemoryScreen(nav::open)
             MEMORY_LIST -> ManageMemories()
             AGENT_HISTORY -> AgentHistoryScreen()

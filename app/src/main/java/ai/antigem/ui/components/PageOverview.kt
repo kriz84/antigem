@@ -245,7 +245,9 @@ fun Modifier.pageSnapshotSource(mode: AppViewMode, enabled: Boolean): Modifier {
     }
 }
 
-internal data class OverviewPage(val id: String, val mode: AppViewMode, val label: String, val icon: ImageVector)
+internal data class OverviewPage(
+    val id: String, val mode: AppViewMode, val label: String, val icon: ImageVector, val image: String? = null
+)
 
 internal fun overviewPage(id: String): OverviewPage? = when (id.lowercase()) {
     "chat" -> OverviewPage("chat", AppViewMode.CHAT, L.common.chat, Icons.Outlined.ChatBubbleOutline)

@@ -40,6 +40,7 @@ import (
 	"gemini-server/pkg/memory"
 	"gemini-server/pkg/nativehost"
 	"gemini-server/pkg/opencode"
+	"gemini-server/pkg/phoneenv"
 	"gemini-server/pkg/plugins"
 	"gemini-server/pkg/relocate"
 	"gemini-server/pkg/runlog"
@@ -205,6 +206,7 @@ func registerEditor(mux *http.ServeMux, h *handlers.Handler) {
 	// Files screen (explorer): places, details, safe create / rename, batch copy / move / delete, zip, unzip, search, streaming
 	mux.HandleFunc("/api/fs/roots", h.FsRootsHandler)
 	mux.HandleFunc("/api/fs/stat", h.FsStatHandler)
+	mux.HandleFunc("/api/fs/storage", h.StorageHandler())
 	mux.HandleFunc("/api/fs/new", h.FsNewHandler)
 	mux.HandleFunc("/api/fs/rename", h.FsRenameHandler)
 	mux.HandleFunc("/api/fs/chmod", h.FsChmodHandler)
@@ -381,6 +383,13 @@ func main() {
 		return
 	}
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "env-shell" {
+		if phoneenv.Shell(args[1:]) != nil {
+			fmt.Fprintln(os.Stderr, "Could not start shell with AntiGem environment variables")
+			os.Exit(1)
+		}
+		return
+	}
 	switch earlyMode(args) {
 	case "relocate-debs":
 		os.Exit(relocate.Main(args[1:], os.Stdin, os.Stdout, os.Stderr))
@@ -990,7 +999,7 @@ func run(options devicelink.Options, args []string) int {
 					io.Closer
 				}{io.MultiReader(bytes.NewReader(bodyBytes), r.Body), r.Body}
 			}
-			if err == nil && len(bodyBytes) > 0 {
+			if err == nil && len(bodyBytes) > 0 && r.URL.Path != "/api/fs/storage" {
 				trimmed := strings.TrimSpace(string(bodyBytes))
 				if len(trimmed) > 300 {
 					reqPayload = trimmed[:300] + "... (truncated)"
@@ -1032,6 +1041,12 @@ func run(options devicelink.Options, args []string) int {
 			}
 		}()
 
+		// Storage progress and results contain private paths and can be large.
+		// Keep authentication, panic recovery and the response guard, without the log copy.
+		if r.URL.Path == "/api/fs/storage" {
+			corsHandler.ServeHTTP(w, r)
+			return
+		}
 		corsHandler.ServeHTTP(rec, r)
 
 		// Log API errors (status >= 400 or response payload containing "error" / "success":false)

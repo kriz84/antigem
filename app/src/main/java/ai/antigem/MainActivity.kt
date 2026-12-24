@@ -45,6 +45,8 @@ import ai.antigem.data.service.BackgroundRecovery
 import ai.antigem.ui.ide.IdeScreen
 import ai.antigem.ui.components.pageSnapshotSource
 import ai.antigem.ui.components.LocalBottomBar
+import ai.antigem.ui.components.LocalChatPinActions
+import ai.antigem.ui.components.rememberChatPinActions
 import ai.antigem.ui.components.EmbeddedNavigation
 import ai.antigem.ui.components.LocalEmbeddedNavigation
 import ai.antigem.ui.components.LocalBottomSpace
@@ -348,6 +350,7 @@ class MainActivity : ComponentActivity() {
             val bottomNavigation by switcherPrefs.bottomNavigation.collectAsState(
                 initial = remember(switcherPrefs) { switcherPrefs.bottomNavigationSync() }
             )
+            SideEffect { nav.chatTabs.config = bottomNavigation.takeIf { it.enabled } }
             val pageOverviewInUse = pillMode.hasOverview || bottomNavigation.enabled
             // Where the chat's bottom input area starts (root px); read only inside the switcher, so updates don't
             // recompose this whole screen.
@@ -545,6 +548,9 @@ class MainActivity : ComponentActivity() {
                             onLater = { hasSkippedInstaller = true }
                         )
                     } else {
+                        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                            ai.antigem.data.local.LocalTerminalManager.onAppOpened(applicationContext)
+                        }
                         val terminalSessions by ai.antigem.data.local.LocalTerminalManager.sessions.collectAsState()
                         var hasEverOpenedTerminal by remember { mutableStateOf(false) }
                         if (currentViewMode == AppViewMode.TERMINAL) {
@@ -617,13 +623,25 @@ class MainActivity : ComponentActivity() {
                         }
                         val bottomBar = rememberBottomBar(bottomNavigation, terminalPanes)
                         val pins = bottomNavigation.visiblePins(networkActive)
+                        val chatPins = if (bottomNavigation.enabled) {
+                            rememberChatPinActions(switcherPrefs, bottomNavigation.chats)
+                        } else null
+                        val openTab: (String) -> Unit = { id ->
+                            val chat = bottomNavigation.chats[id]
+                            when {
+                                chat != null -> nav.selectHistoryChat(chat.id, chat.agent)
+                                id == "chat" -> nav.openMainChatTab()
+                                else -> openPageFromOverview(id)
+                            }
+                        }
                         val embeddedNavigation = if (bottomBar == null) null else EmbeddedNavigation(
-                            bottomBar.height, pins, bottomNavigation.haptics,
-                            onOpen = openPageFromOverview, onOverview = { toggleOverview(true) }
+                            bottomBar.height, pins, bottomNavigation, chatViewModel.currentConversation,
+                            onOpen = openTab, onOverview = { toggleOverview(true) }
                         )
                         // The native views only need to leave TalkBack while covered.
                         val talkBackOn = ai.antigem.ui.components.LocalTalkBackOn.current
                         CompositionLocalProvider(
+                            LocalChatPinActions provides chatPins,
                             LocalBottomBar provides bottomBar,
                             LocalBottomSpace provides (bottomBar?.space ?: 0.dp),
                             ai.antigem.ui.components.LocalAppFocusCoordinator provides focusCoordinator,
@@ -965,7 +983,7 @@ class MainActivity : ComponentActivity() {
                                             active = history.activeMode,
                                             covered = showPageOverview,
                                             surface = pageSurface,
-                                            onOpen = openPageFromOverview,
+                                            onOpen = openTab,
                                             onOverview = { toggleOverview(true) }
                                         )
                                     }

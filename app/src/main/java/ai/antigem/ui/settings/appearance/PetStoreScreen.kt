@@ -296,13 +296,18 @@ private fun StoreStatus(
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onManage, Modifier.weight(1f).searchableSetting(SettingsSection.PET_STORE, L.settings.alpha.manageSources)) {
+        SettingsActions(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            TextButton(onManage, Modifier.searchableSetting(SettingsSection.PET_STORE, L.settings.alpha.manageSources)) {
                 Text(L.settings.alpha.manageSources)
             }
-            if (refreshing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             TextButton(onClick = onRefresh, enabled = !refreshing, modifier = Modifier.searchableSetting(SettingsSection.PET_STORE,
-                L.pets.store.refresh, keywords = "pet store reload")) { Text(L.pets.store.refresh) }
+                L.pets.store.refresh, keywords = "pet store reload")) {
+                if (refreshing) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(L.pets.store.refresh)
+            }
         }
         Spacer(Modifier.height(6.dp))
         sources.forEach { s ->
@@ -490,7 +495,7 @@ private fun StoreDetail(
             }
         },
         dismissButton = {
-            Row {
+            SettingsActions(horizontalArrangement = Arrangement.End) {
                 if (state in listOf(PetStore.State.INSTALLED, PetStore.State.UPDATE) && progress == null) TextButton(onClick = onRemove) { Text(L.pets.packs.delete, color = MaterialTheme.colorScheme.error) }
                 if (!(inUse && state == PetStore.State.INSTALLED)) TextButton(onClick = onClose) { Text(L.common.close) }
             }

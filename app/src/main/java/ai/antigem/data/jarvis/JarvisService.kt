@@ -12,7 +12,6 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import android.util.Log
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
@@ -39,7 +38,7 @@ import java.util.UUID
 class JarvisService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
-    private var wakeLock: PowerManager.WakeLock? = null
+    private val wakeLock = ai.antigem.data.power.CpuLock("AntiGem:jarvis")
     private var session: MediaSession? = null
     private var clicks = 0
     private var clickJob: Job? = null
@@ -100,7 +99,7 @@ class JarvisService : Service() {
                 return START_STICKY
             }
         }
-        acquireWakeLock()
+        wakeLock.acquire(this, 6 * 60 * 60 * 1000L)
         startMediaSession()
         job?.cancel()
         job = scope.launch {
@@ -185,22 +184,13 @@ class JarvisService : Service() {
         }
     }
 
-    private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "antigem:jarvis").apply {
-            setReferenceCounted(false)
-            acquire(6 * 60 * 60 * 1000L)
-        }
-    }
-
     override fun onDestroy() {
         job?.cancel()
         clickJob?.cancel()
         scope.cancel()
         runCatching { session?.isActive = false; session?.release() }
         session = null
-        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock.release()
         synchronized(lock) {
             if (runningService === this) {
                 runningService = null

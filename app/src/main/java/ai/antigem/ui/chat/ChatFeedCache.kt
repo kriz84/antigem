@@ -323,7 +323,7 @@ object ChatFeedCache {
     private fun parseStreaming(messageId: String, text: String, toolCalls: List<ai.antigem.domain.model.ToolCall>): List<MarkdownBlock> {
         val last = lastStreamingParse
         if (last != null && last.messageId == messageId && last.text == text && last.toolCalls == toolCalls) return last.blocks
-        return parseMarkdownBlocks(text, toolCalls).also { lastStreamingParse = StreamingParse(messageId, text, toolCalls, it) }
+        return parseMarkdownBlocks(text, toolCalls, isStreaming = true).also { lastStreamingParse = StreamingParse(messageId, text, toolCalls, it) }
     }
 
     /**

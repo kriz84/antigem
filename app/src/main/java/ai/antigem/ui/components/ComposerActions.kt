@@ -95,7 +95,8 @@ internal fun ComposerActions(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AttachButton(button, onAttach)
-                    AgentControlsButton(button)
+                    // Match the width already reserved above while the new agent registers its menu.
+                    if (choices != null) Box(Modifier.size(button)) { AgentControlsButton(button) }
                     if (!stacked) model(if (narrow) Modifier.width(modelSpace) else Modifier.weight(1f))
                     if (overflow && onCall != null && onDictate != null) {
                         val anchor = rememberChatAnchor()
@@ -196,7 +197,7 @@ internal fun ComposerButton(
 
 /** Use the space actually left by controls, voice and queue actions, including in a floating window. */
 @Composable
-private fun ComposerModelLabel(name: String, quota: ModelQuota?, familyColor: Color) {
+internal fun ComposerModelLabel(name: String, quota: ModelQuota?, familyColor: Color) {
     val left = quota?.pillRemaining
     val pct = quota?.pillText
     val density = androidx.compose.ui.platform.LocalDensity.current

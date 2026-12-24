@@ -77,11 +77,9 @@ internal fun KeyboardPreferences(prefs: AuthPreferences, writes: CoroutineScope,
 
 @Composable
 internal fun ExtraKeysEditor(editor: TerminalDraft, prefs: AuthPreferences, writes: CoroutineScope) {
-    val current = prefs.terminalKeyboard.collectAsState(initial = null).value
-    if (current == null) {
-        SettingsCardRow { SettingsStatus(SettingsState.Busy, L.common.loading) }
-        return
-    }
+    val current = prefs.terminalKeyboard.collectAsState(initial = remember(prefs) {
+        prefs.getTerminalExtraKeysSync() to prefs.getTerminalSessionShortcutsSync()
+    }).value
     val draft = remember(editor) { editor.keys ?: KeyDraft(current).also { editor.keys = it } }
     val context = LocalContext.current
     with(draft) {

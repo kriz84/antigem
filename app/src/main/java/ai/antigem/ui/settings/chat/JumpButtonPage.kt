@@ -186,7 +186,7 @@ internal fun JumpButtonPage(onDismiss: () -> Unit) {
             }
         }
         SettingsCardRow {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            SettingsActions(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceBetween) {
                 TextButton({ previewIdle = false; JumpButtonSetting.reset() },
                     modifier = Modifier.searchableSetting(SettingsSection.CHAT_JUMP, L.settings.dialog.reset),
                     enabled = config != defaultConfig) { Text(L.settings.dialog.reset) }

@@ -21,7 +21,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
 internal class SshDraft(initial: DirectLogin) {
-    private var saved by mutableStateOf(initial)
+    var saved by mutableStateOf(initial)
+        private set
     var host by mutableStateOf(initial.host)
     var port by mutableStateOf(initial.port.toString())
     var user by mutableStateOf(initial.user)
@@ -98,7 +99,7 @@ internal class SshDraft(initial: DirectLogin) {
 
 @Composable
 internal fun SshFields(editor: TerminalDraft, prefs: AuthPreferences, writes: CoroutineScope) {
-    val login = prefs.directLogin.collectAsState(initial = null).value
+    val login = prefs.directLogin.collectAsState(initial = editor.ssh?.saved).value
     if (login == null) {
         SettingsCardRow { SettingsStatus(SettingsState.Busy, L.common.loading) }
         return

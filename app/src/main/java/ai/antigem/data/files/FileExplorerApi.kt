@@ -42,7 +42,8 @@ data class ExplorerListing(
     val path: String,
     val parent: String,
     val home: String,
-    val entries: List<ExplorerEntry>
+    val entries: List<ExplorerEntry>,
+    val storageInstance: String? = null
 )
 
 data class ExplorerRoot(val name: String, val path: String, val kind: String, val total: Long, val free: Long)
@@ -175,7 +176,7 @@ open class WorkspaceFiles internal constructor(private val editor: ai.antigem.da
         }
         val arr = o.optJSONArray("items") ?: JSONArray()
         val entries = (0 until arr.length()).map { parseEntry(arr.getJSONObject(it)) }
-        return Result.success(ExplorerListing(o.optString("currentPath"), o.optString("parentPath"), o.optString("homePath"), entries))
+        return Result.success(ExplorerListing(o.optString("currentPath"), o.optString("parentPath"), o.optString("homePath"), entries, o.optString("storageInstance").ifBlank { null }))
     }
 
     override suspend fun roots(): Pair<String, List<ExplorerRoot>> {

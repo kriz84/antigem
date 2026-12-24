@@ -36,6 +36,7 @@ import ai.antigem.ui.settings.SettingsSection.*
 internal fun DataRecovery(access: SettingsAvailability, open: (SettingsSection) -> Unit) {
     val context = LocalContext.current
     val termux = ai.antigem.data.local.LocalEnvironmentManager.isTermuxInstalled(context)
+    var analyzer by remember { mutableStateOf(false) }
     val links = buildList {
         if (access.allows(BACKUPS) && termux) add(BACKUPS to Icons.Outlined.Inventory2)
         if (access.allows(UBUNTU_BACKUP)) add(UBUNTU_BACKUP to Icons.Outlined.Storage)
@@ -45,11 +46,17 @@ internal fun DataRecovery(access: SettingsAvailability, open: (SettingsSection) 
     }
     ConnectionColumn {
         DirectoryLinks(*links.toTypedArray(), open = open)
+        SearchableSetting(SettingsSection.DATA_RECOVERY, L.storage.title, hint = L.storage.local,
+            keywords = "disk space large files videos sd card cleanup recycle bin termux") {
+            SettingsRowGroup(listOf(SettingsRowItem(Icons.Outlined.DataUsage, MaterialTheme.colorScheme.onSurface,
+                L.storage.title) { analyzer = true }))
+        }
         StorageAction()
         if (access.allows(APP_RESET) && termux) {
             DirectoryLinks(APP_RESET to Icons.Outlined.DeleteOutline, open = open)
         }
     }
+    if (analyzer) ai.antigem.ui.files.StorageAnalyzer { analyzer = false }
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package ai.antigem.ui.voice
 
+import ai.antigem.ui.settings.components.SettingsActions
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -93,7 +94,7 @@ fun AgyVoiceCallSettingsCard(modifier: Modifier = Modifier) {
                     fontSize = 12.5.sp, color = subtleText()
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsActions {
                     if (VoiceCallLauncher.canRequestTile) {
                         OutlinedButton(onClick = {
                             if (!VoiceCallLauncher.requestAddTile(context)) {

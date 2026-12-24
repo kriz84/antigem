@@ -75,13 +75,7 @@ fun LocalToolsInstallDialog(
         if (running) return
         Environment.launchInstall(context.applicationContext, authPreferences, request)
     }
-    val activity = (context as? android.app.Activity) ?: ((context as? android.content.ContextWrapper)?.baseContext as? android.app.Activity)
-    DisposableEffect(running) {
-        val window = activity?.window
-        val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-        if (running) window?.addFlags(keep)
-        onDispose { if (running) window?.clearFlags(keep) }
-    }
+    ai.antigem.ui.components.KeepScreenOn(running)
     if (packages != null) {
         Dialog(onDismissRequest = {
             if (packages.error != null) Environment.changePackages(packages, packages.selected)

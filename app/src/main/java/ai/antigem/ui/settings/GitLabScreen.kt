@@ -205,7 +205,7 @@ private fun InstallCard(state: GitLabManager.State, cardBg: Color, cardBorder: B
                     if (GitLabManager.chroot) "sudo apt update && sudo apt install glab"
                     else "sudo apt install glab      # Debian / Ubuntu\nsudo dnf install glab      # Fedora\nbrew install glab          # macOS / Homebrew"
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsActions {
                     OutlinedButton(onClick = { openUrl(context, GitLabManager.INSTALL_DOCS_URL) }) { Text(L.settings.gitLab.installGuide) }
                     Button(onClick = { GitLabManager.refresh() }) { Text(L.common.refresh) }
                 }
@@ -263,7 +263,7 @@ private fun SignInCard(state: GitLabManager.State, cardBg: Color, cardBorder: Bo
                         ).fillMaxWidth()
                     )
                     if (hostDirty || state.host != GitLabManager.DEFAULT_HOST) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SettingsActions {
                             if (hostDirty) {
                                 OutlinedButton(onClick = { GitLabManager.setHost(hostInput) }) {
                                     Text(L.settings.gitLab.applyHost)
@@ -391,7 +391,7 @@ private fun AccountCard(state: GitLabManager.State, cardBg: Color) {
             DetailRow(L.settings.gitHub.gitProtocol, state.gitProtocol, mono = true)
             DetailRow(L.settings.gitLab.gitlabCli, state.glabVersion?.removePrefix("glab ")?.removePrefix("version ")?.substringBefore(' '), mono = true)
             DetailRow(L.settings.gitHub.runsOn, runtimeName())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsActions {
                 account?.let {
                     OutlinedButton(onClick = { openUrl(context, it.htmlUrl) }) {
                         Text(L.settings.gitHub.openProfile, Modifier.searchableSetting(SettingsSection.GITLAB_ACCOUNT, L.settings.gitHub.openProfile))

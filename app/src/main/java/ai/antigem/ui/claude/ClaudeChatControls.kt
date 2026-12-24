@@ -1,6 +1,7 @@
 package ai.antigem.ui.claude
 
 import ai.antigem.ui.components.AgentControlMenu
+import ai.antigem.ui.components.ChipOrder
 import ai.antigem.ui.components.ContextDropdown
 import ai.antigem.ui.components.ContextMeter
 import ai.antigem.ui.components.ContextTokenRow
@@ -181,7 +182,7 @@ fun ClaudeControlsStrip(
         if (levels.isNotEmpty()) {
             val applied = if (effort == null && appliedEffort != null) " (${effortLabel(appliedEffort)})" else ""
             Choice(
-                L.claude.chatControls.effort, Icons.Outlined.Speed, effortLabel(effort) + applied, ClaudeAccent,
+                L.claude.chatControls.effort, Icons.Outlined.Speed, effortLabel(effort) + applied, ClaudeAccent, effortChip = true,
                 options = listOf<String?>(null) + levels, selected = effort,
                 label = ::effortLabel, select = { backend.setEffort(it) }
             )
@@ -205,15 +206,16 @@ fun ClaudeControlsStrip(
             Action(
                 L.claude.chatControls.promptCache, Icons.Outlined.Timer,
                 if (warm) L.claude.chatControls.cacheValueM((left + 59_999) / 60_000) else L.claude.chatControls.cacheCold,
-                if (warm) QuotaGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                if (warm) QuotaGreen else MaterialTheme.colorScheme.onSurfaceVariant, chip = ChipOrder.Extra
             ) { showCache = true }
         }
         context?.let { ctx ->
             val pct = ctx.percentage
-            Action(L.local.chatUi.context, Icons.Outlined.DataUsage, "${pct.toInt()}%", usageColor(pct / 100.0)) {
+            Action(L.local.chatUi.context, Icons.Outlined.DataUsage, "${pct.toInt()}%", usageColor(pct / 100.0), chip = ChipOrder.Context) {
                 onOpenContext()
             }
         }
+        if (showingChips) return@AgentControlMenu
         val planUsage by account.usage.collectAsState()
         val groups = remember(planUsage, limits) { ClaudeQuotaGroups.groups(planUsage, limits) }
         if (!custom) QuotaControls(QuotaAgent.CLAUDE, groups, ClaudeAccent) {

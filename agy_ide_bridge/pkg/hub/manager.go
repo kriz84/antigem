@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"gemini-server/pkg/config"
+	"gemini-server/pkg/phoneenv"
 	"gemini-server/pkg/procgroup"
 	"gemini-server/pkg/security"
 )
@@ -802,6 +803,12 @@ func (m *HubManager) start(recoverExited bool) error {
 		"AGY_NO_UPDATE_PROMPT=1",
 		"DEBIAN_FRONTEND=noninteractive",
 	)
+	if err := phoneenv.Apply(cmd, "AGY"); err != nil {
+		cancel()
+		m.setStatusLocked(HubStatusError, err.Error())
+		m.mu.Unlock()
+		return err
+	}
 	handleLine := m.handleHubLine
 	if m.BlockTelemetry {
 		proxyEnv, redact, err := startClearcutProxy(ctx, cancel)

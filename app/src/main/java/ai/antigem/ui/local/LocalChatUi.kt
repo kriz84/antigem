@@ -1,6 +1,7 @@
 package ai.antigem.ui.local
 
 import ai.antigem.ui.components.AgentControlMenu
+import ai.antigem.ui.components.ChipOrder
 import ai.antigem.ui.components.ContextDropdown
 import ai.antigem.ui.components.ContextMeter
 import ai.antigem.ui.models.ModelPickerPanel
@@ -132,7 +133,7 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
             Action(
                 L.local.chatUi.context, Icons.Outlined.DataUsage,
                 "${short(used)} / ${short(ctx)} · ${(fraction * 100).toInt()}%",
-                levelColor(fraction, settings.compactAtPercent / 100f)
+                levelColor(fraction, settings.compactAtPercent / 100f), chip = ChipOrder.Context
             ) { contextOpen = true }
         }
         if (messages.size > 1) {

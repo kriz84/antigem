@@ -7,6 +7,24 @@ import ai.antigem.ui.settings.*
 import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.settings.SettingsSection.*
 import ai.antigem.ui.components.AgentLogo
+import ai.antigem.ui.components.AgentIconRow
+import ai.antigem.ui.components.CompactAgentPickerSample
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.text.font.FontWeight
+import ai.antigem.ui.drawer.FilterHeading
+import ai.antigem.ui.drawer.HistoryFilterIcons
+import ai.antigem.ui.drawer.HistorySection
+import ai.antigem.ui.drawer.HistorySource
+import ai.antigem.ui.drawer.SessionMarker
+import ai.antigem.ui.drawer.SessionTitle
+import ai.antigem.ui.drawer.selectedSessionColor
+import ai.antigem.ui.drawer.subtitle
+import ai.antigem.theme.EtaSurface
+import ai.antigem.theme.LocalChatScheme
+import ai.antigem.ui.components.ControlChipsPreview
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import ai.antigem.ui.components.ChatActionIcon
 import ai.antigem.ui.components.NewChatIconSize
 import ai.antigem.ui.components.ChatActionSlot
@@ -94,58 +112,77 @@ internal fun ChatNavigationPage(
         if (section == CHAT_HEADER) part("headerSample", "preview") {
             SettingsPreview { HeaderSample(chatHeaderItems, floating, telemetry) }
         }
-        if (section == AGENT_PICKER) part("picker", "choices", "settings.modern.picker") {
-            SearchableSetting(SettingsSection.AGENT_PICKER, L.settings.modern.picker, keywords = "compact switch agents icon row") {
-                SettingsCardRow {
-                    listOf(true, false).forEach { compact ->
-                        if (!compact) SettingsRule()
-                        VisualChoice(if (compact) L.settings.modern.compact else L.settings.modern.row,
-                            ModernUi.compact == compact, { ModernUi.useCompactPicker(compact) }) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Outlined.Menu, null, Modifier.size(18.dp))
-                                AgentLogo(AgentKind.CLAUDE, Modifier.size(20.dp))
-                                if (compact) {
-                                    Text(L.common.claude, style = MaterialTheme.typography.labelSmall)
-                                    Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(16.dp))
-                                } else {
-                                    Icon(Icons.Outlined.Check, null, Modifier.size(16.dp))
-                                    AgentLogo(AgentKind.CODEX, Modifier.size(20.dp))
-                                }
-                            }
-                        }
+        if (section == AGENT_PICKER) part("picker", "choices", "settings.modern.picker", "settings.modern.pickerColors") {
+            SettingsCardRow {
+                SearchableSetting(SettingsSection.AGENT_PICKER, L.settings.modern.picker, keywords = "compact switch agents icon row") {
+                    Column(Modifier.fillMaxWidth().selectableGroup()) {
+                        AgentPickerChoice(compact = true)
+                        SettingsRule()
+                        AgentPickerChoice(compact = false)
                     }
                 }
+                SettingsRule()
+                SearchableSetting(SettingsSection.AGENT_PICKER, L.settings.modern.pickerColors,
+                    keywords = "new chat agent picker icon row logos monochrome color black white grayscale") {
+                    SettingsChoice(
+                        L.settings.modern.pickerColors, ModernUi.monochromePicker,
+                        listOf(true to L.settings.modern.mono, false to L.settings.modern.color),
+                        ModernUi::useMonochromePicker
+                    )
+                }
             }
+        }
+        if (section == AGENT_PICKER) part("chips", "switch", "settings.modern.chatChips") {
+            SettingsCardRow {
+                SearchableSetting(SettingsSection.AGENT_PICKER, L.settings.modern.chatChips,
+                    keywords = "composer quick actions reasoning thinking level effort context permissions sliders") {
+                    SettingsSwitch(L.settings.modern.chatChips, ModernUi.controlChips, ModernUi::showControlChips)
+                }
+            }
+        }
+        if (section == AGENT_PICKER) part("chipsSample", "preview") {
+            SettingsPreview { EtaSurface(LocalChatScheme.current) { ControlChipsPreview(ModernUi.controlChips) } }
         }
         if (section == CHAT_SIDEBAR) part("sidebarPreview", "preview") {
-            SettingsPreview {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AgentLogo(AgentKind.CLAUDE, Modifier.size(20.dp), monochrome = ModernUi.monochromeFilters)
-                    Text(L.common.claude, style = MaterialTheme.typography.labelMedium)
+            SettingsPreview { EtaSurface(LocalChatScheme.current) { SidebarSample() } }
+        }
+        if (section == CHAT_SIDEBAR) part("sidebar", "choices", "settings.modern.filterRow",
+            "settings.modern.chatIcons", "settings.modern.chatNames", "settings.modern.chatProjects", "settings.modern.chatTimes") {
+            val details = ModernUi.details
+            SettingsCardRow {
+                SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.filterRow,
+                    keywords = "quick filters switch agents monochrome icons row all chats") {
+                    SettingsSwitch(L.settings.modern.filterRow, ModernUi.filterRow, ModernUi::showFilterRow)
                 }
-                SessionSample(false)
-                SessionSample(true)
+                SettingsRule()
+                SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.chatIcons,
+                    keywords = "sessions history markers logos monochrome black white agent labels") {
+                    SettingsSwitch(L.settings.modern.chatIcons, details.icons, { ModernUi.showDetails(details.copy(icons = it)) })
+                }
+                SettingsRule()
+                SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.chatNames,
+                    keywords = "sessions history markers short names agent labels") {
+                    SettingsSwitch(L.settings.modern.chatNames, details.names, { ModernUi.showDetails(details.copy(names = it)) })
+                }
+                SettingsRule()
+                SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.chatProjects,
+                    keywords = "sessions history folders workspace subtitle") {
+                    SettingsSwitch(L.settings.modern.chatProjects, details.projects, { ModernUi.showDetails(details.copy(projects = it)) })
+                }
+                SettingsRule()
+                SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.chatTimes,
+                    keywords = "sessions history dates timestamps last message updated") {
+                    SettingsSwitch(L.settings.modern.chatTimes, details.times, { ModernUi.showDetails(details.copy(times = it)) })
+                }
             }
         }
-        if (section == CHAT_SIDEBAR) part("sidebar", "choices", "settings.modern.filterIcons", "settings.modern.markers") {
+        if (section == CHAT_SIDEBAR) part("filterMenu", "choice", "settings.modern.filterIcons") {
             SettingsCardRow {
-                SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.filterIcons, keywords = "sidebar agent filters color monochrome black white grayscale logos") {
+                SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.filterIcons, keywords = "sidebar agent filters dropdown color monochrome black white grayscale logos") {
                     SettingsChoice(
                         L.settings.modern.filterIcons, ModernUi.monochromeFilters,
                         listOf(false to L.settings.modern.color, true to L.settings.modern.mono),
                         ModernUi::useMonochromeFilters
-                    )
-                }
-                SettingsRule()
-                SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.markers, keywords = "sessions drawer history logo icons names hide") {
-                    SettingsChoice(
-                        L.settings.modern.markers, ModernUi.marker,
-                        listOf(
-                            ModernUi.Marker.MONO to L.settings.modern.mono,
-                            ModernUi.Marker.COLOR to L.settings.modern.color,
-                            ModernUi.Marker.NAME to L.settings.modern.names,
-                            ModernUi.Marker.HIDDEN to L.settings.modern.hidden
-                        ), ModernUi::chooseMarker
                     )
                 }
             }
@@ -198,21 +235,26 @@ private fun LinkSettings() {
     val context = LocalContext.current
     val prefs = remember(context) { AuthPreferences(context) }
     val scope = rememberCoroutineScope()
-    val mode by prefs.chatLinkOpenMode.collectAsState(initial = null)
+    val mode by prefs.chatLinkOpenMode.collectAsState(initial = prefs.getChatLinkOpenModeSync())
     val choices = listOf("ASK" to L.settings.dialog.chatLinksAsk,
         "IN_APP" to L.settings.dialog.chatLinksInApp, "EXTERNAL" to L.settings.dialog.chatLinksExternal)
-    val selected = mode?.uppercase()
+    val selected = mode.uppercase()
     SettingsForm {
         part("domain", "sample") {
             SettingsPreview {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(L.settings.alpha.domain)
+                val colors = MaterialTheme.colorScheme
+                Row(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(12.dp)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(when (selected) {
                         "IN_APP" -> Icons.Outlined.Web
                         "EXTERNAL" -> Icons.Outlined.OpenInNew
                         else -> Icons.Outlined.HelpOutline
-                    }, null)
-                    Text(choices.find { it.first == selected }?.second ?: L.common.loading)
+                    }, null, tint = colors.primary)
+                    Column(Modifier.weight(1f)) {
+                        Text(L.settings.alpha.domain, style = MaterialTheme.typography.titleMedium)
+                        Text(choices.find { it.first == selected }?.second ?: L.settings.dialog.chatLinksAsk,
+                            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -224,7 +266,7 @@ private fun LinkSettings() {
                     SettingsCardRow {
                         choices.forEachIndexed { index, (id, label) ->
                             if (index > 0) SettingsRule()
-                            CheckedSetting(label, id == selected, enabled = selected != null) {
+                            CheckedSetting(label, id == selected) {
                                 scope.launch { prefs.saveChatLinkOpenMode(id) }
                             }
                         }
@@ -235,21 +277,80 @@ private fun LinkSettings() {
     }
 }
 
+/** Both examples stay visible so the row color can be previewed before changing layouts. */
 @Composable
-private fun SessionSample(team: Boolean) {
-    val marker = ModernUi.marker
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(if (team) L.settings.personal.sampleOther else L.settings.personal.sampleTitle)
-            if (marker != ModernUi.Marker.HIDDEN) Text(if (team) L.settings.alpha.minutes(12)
-                else L.settings.eta.sampleProject + " · " + L.settings.alpha.minutes(2),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun AgentPickerChoice(compact: Boolean) {
+    val selected = ModernUi.compact == compact
+    val label = if (compact) L.settings.modern.compact else L.settings.modern.row
+    Column(
+        Modifier.fillMaxWidth().settingsFocusRing()
+            .selectable(selected, role = Role.RadioButton) { ModernUi.useCompactPicker(compact) }
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+            RadioButton(selected, onClick = null)
         }
-        if (team) ai.antigem.ui.drawer.TeamMarker(marker, L.common.teams) { size ->
-            ai.antigem.ui.teams.TeamsEmblemIcon(size)
-        } else ai.antigem.ui.drawer.SessionMarker(marker, L.common.claude) { size, mono ->
-            AgentLogo(AgentKind.CLAUDE, Modifier.size(size), monochrome = mono)
+        EtaSurface(LocalChatScheme.current) {
+            Box(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
+                    .padding(vertical = 6.dp).clearAndSetSemantics {},
+                contentAlignment = Alignment.Center
+            ) {
+                if (compact) {
+                    CompactAgentPickerSample(AgentKind.CLAUDE)
+                } else {
+                    val agents = listOf(AgentKind.AGY, AgentKind.CLAUDE, AgentKind.OPENCODE, AgentKind.CODEX)
+                    AgentIconRow(
+                        visibleAgents = agents,
+                        selected = AgentKind.CLAUDE,
+                        monochrome = ModernUi.monochromePicker,
+                        statusColors = agents.associateWith { ai.antigem.theme.AppColors.success }
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun SidebarSample() {
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FilterHeading(L.drawer.chatHistoryDrawer.allChats, true, Modifier.weight(1f))
+            FilterHeading(L.common.allProjects, false, Modifier.weight(1f))
+        }
+        if (ModernUi.filterRow) {
+            HistoryFilterIcons(listOf(HistorySource.All, HistorySource.Agent(AgentKind.AGY),
+                HistorySource.Agent(AgentKind.CLAUDE), HistorySource.Agent(AgentKind.OPENCODE),
+                HistorySource.Agent(AgentKind.CODEX)), HistorySource.All)
+        }
+        HistorySection(L.drawer.chatHistoryDrawer.today, first = true)
+        SessionSample(team = false, selected = true)
+        Spacer(Modifier.height(2.dp))
+        SessionSample(team = true)
+    }
+}
+
+@Composable
+private fun SessionSample(team: Boolean, selected: Boolean = false) {
+    val details = ModernUi.details
+    val minutes = if (team) 12 else 2
+    val time = ai.antigem.ui.drawer.formatRelativeTime(1L, 1L + minutes * 60_000L)
+    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp)
+        .then(if (selected) Modifier.background(selectedSessionColor(), RoundedCornerShape(14.dp)) else Modifier)
+        .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        SessionTitle(if (team) L.settings.personal.sampleOther else L.settings.personal.sampleTitle,
+            selected, details.subtitle(if (team) null else L.settings.eta.sampleProject, time))
+        if (team) {
+            SessionMarker(details, team = L.teams.drawer.teamLabel)
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+            }
+        } else SessionMarker(details, AgentKind.CLAUDE)
     }
 }
 

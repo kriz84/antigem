@@ -1,5 +1,7 @@
 package ai.antigem.ui.dsh
 
+import ai.antigem.ui.settings.McpEnvironmentPicker
+import ai.antigem.domain.model.AgentKind
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import ai.antigem.ui.settings.components.*
@@ -64,6 +66,7 @@ import ai.antigem.i18n.L
 import ai.antigem.ui.settings.McpDeviceIdWarning
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.currentMcpDeviceId
+import ai.antigem.ui.settings.search.searchTarget
 import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.theme.AppColors
 import ai.antigem.ui.claude.ClaudeCard
@@ -290,7 +293,10 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
         // REA runs in the terminal's proot-distro Ubuntu; its tile picks the tool groups
         DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.settings.extensions.rea, page = "MCP"),
             L.settings.extensions.rea, L.codex.mcp.reverseEngineeringApkNative, Icons.Outlined.BugReport, null, rea = true),
-        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.codex.mcp.customServer, page = "MCP"),
+        DshMcpPreset(Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.codex.mcp.customServer, page = "MCP")
+            .searchTarget(SettingsSection.DSH_PAGE, L.settings.environment.pick, page = "MCP")
+            .searchTarget(SettingsSection.DSH_PAGE, L.settings.environment.bearer, page = "MCP")
+            .searchTarget(SettingsSection.DSH_PAGE, L.settings.environment.headerName, page = "MCP"),
             L.codex.mcp.customServer, L.codex.mcp.anyRemoteHttpOrLocalCommand, Icons.Outlined.Add, DshMcpDraft())
     )
     // REA servers: local servers running the rea-mcp launcher (name → env)
@@ -497,6 +503,9 @@ private fun DshMcpServerDialog(
                         d.headers, { d = d.copy(headers = it) }, label = { Text(L.codex.mcp.headersOnePerLineNameValue) },
                         minLines = 2, modifier = Modifier.fillMaxWidth()
                     )
+                    McpEnvironmentPicker(AgentKind.DSH, d.headers,
+                        Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.settings.environment.pick,
+                            hint = L.settings.environment.pickHint, page = "MCP"), endpoint = d.url) { d = d.copy(headers = it) }
                 } else {
                     OutlinedTextField(
                         d.command, { d = d.copy(command = it) }, label = { Text(L.common.command) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -507,6 +516,9 @@ private fun DshMcpServerDialog(
                         d.env, { d = d.copy(env = it) }, label = { Text(L.settings.targets.environment) },
                         minLines = 2, modifier = Modifier.fillMaxWidth()
                     )
+                    McpEnvironmentPicker(AgentKind.DSH, d.env,
+                        Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.settings.environment.pick,
+                            hint = L.settings.environment.pickHint, page = "MCP")) { d = d.copy(env = it) }
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         d.cwd, { d = d.copy(cwd = it) }, label = { Text(L.dsh.mcp.workingFolderOptional) }, singleLine = true,

@@ -232,7 +232,7 @@ fun CodexControlsStrip(backend: CodexChatBackend) {
             select = { backend.setPermissionMode(it) }
         )
         if (efforts.isNotEmpty()) Choice(
-            L.common.reasoning, Icons.Outlined.Psychology, codexEffortLabel(effort), CodexAccent,
+            L.common.reasoning, Icons.Outlined.Psychology, codexEffortLabel(effort), CodexAccent, effortChip = true,
             options = efforts, selected = effort, label = ::codexEffortLabel,
             off = { it == "none" || it == "off" }, select = { backend.selectEffort(it) }
         )

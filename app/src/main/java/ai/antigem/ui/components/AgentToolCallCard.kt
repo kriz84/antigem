@@ -91,7 +91,8 @@ fun AgentToolCallCard(
     onReject: ((ToolCall) -> Unit)? = null,
     onTerminate: ((ToolCall) -> Unit)? = null,
     onSubmitChoices: ((ToolCall, List<AskQuestionResponseItemDto>, String) -> Unit)? = null,
-    onSkipChoices: ((ToolCall, List<AskQuestionResponseItemDto>) -> Unit)? = null
+    onSkipChoices: ((ToolCall, List<AskQuestionResponseItemDto>) -> Unit)? = null,
+    hasContinuation: Boolean = false
 ) {
     val isChoice = toolCall.toolType == ToolType.ASK_CHOICE
     if (isChoice) {
@@ -160,10 +161,12 @@ fun AgentToolCallCard(
 
     val isPendingApproval = toolCall.status == "PENDING_APPROVAL"
     val isRunning = toolCall.status == "RUNNING"
-    val isTerminated = toolCall.status == "TERMINATED"
+    val outcome = toolCall.outcome(hasContinuation)
+    val isTerminated = outcome == ToolOutcome.STOPPED
     val isRejected = toolCall.status == "REJECTED"
-    val isSuccess = toolCall.status == "SUCCESS" || (toolCall.status != "FAILED" && !isTerminated && !isRejected && !isPendingApproval && toolCall.exitCode == 0)
-    val isFailed = toolCall.status == "FAILED" || (toolCall.exitCode != null && toolCall.exitCode != 0 && !isTerminated && !isRejected)
+    val isSuccess = outcome == ToolOutcome.SUCCESS
+    val isFailed = outcome == ToolOutcome.FAILED
+    val nonZero = outcome == ToolOutcome.NON_ZERO
     // the header's picture count: an image file read whose step came without its detail (Antigravity) counts as 1
     // until opening it reads the real pictures (no fetch, just the file name)
     val badgeCount = remember(shownImages.size, isViewFile, toolCall.detailPending, isSuccess, toolCall.filePath) {
@@ -206,6 +209,7 @@ fun AgentToolCallCard(
 
         isTerminated -> L.components.agentToolCallCard.stopped
         isRejected -> L.components.agentToolCallCard.rejected
+        nonZero -> L.components.agentToolCallCard.ranCommand
         isFailed -> L.components.agentToolCallCard.failed
         else -> L.components.agentToolCallCard.tool
     }
@@ -213,7 +217,7 @@ fun AgentToolCallCard(
     val actionColor = when {
         isPendingApproval -> ai.antigem.theme.AppColors.warning
         isRunning -> ClaudeTerracotta
-        isSuccess -> MaterialTheme.colorScheme.onSurface
+        isSuccess || nonZero -> MaterialTheme.colorScheme.onSurfaceVariant
         isTerminated || isFailed -> ai.antigem.theme.AppColors.danger
         isRejected -> Color.Gray
         else -> MaterialTheme.colorScheme.onSurface
@@ -279,7 +283,7 @@ fun AgentToolCallCard(
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = L.common.failed,
-                        tint = Color.Red,
+                        tint = AppColors.danger,
                         modifier = Modifier.size(14.dp)
                     )
                 } else {
@@ -299,7 +303,7 @@ fun AgentToolCallCard(
                 text = actionPrefix, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = ai.antigem.theme.ChatType.thinking.body,
                 modifier = Modifier.workShimmer(active),
-                color = if (isSuccess) MaterialTheme.colorScheme.onSurfaceVariant else actionColor
+                color = actionColor
             )
 
             Spacer(modifier = Modifier.width(6.dp))
@@ -376,30 +380,33 @@ fun AgentToolCallCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Red.copy(alpha = 0.12f))
+                        .background(AppColors.danger.copy(alpha = 0.12f))
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = L.components.agentToolCallCard.stopped2,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.Red
+                        color = AppColors.danger
                     )
                 }
             } else if (toolCall.exitCode != null && !isRunning && !isPendingApproval && !isRejected) {
-                // green only for exit 0: a command that ran but exited non-zero is not a success
-                val exitOk = isSuccess && toolCall.exitCode == 0
+                val exitColor = when {
+                    isSuccess -> QuotaGreen
+                    nonZero -> lerp(AppColors.warning, MaterialTheme.colorScheme.onSurface, .24f)
+                    else -> AppColors.danger
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(if (exitOk) QuotaGreen.copy(alpha = 0.12f) else Color.Red.copy(alpha = 0.12f))
+                        .background(exitColor.copy(alpha = 0.12f))
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = "exit ${toolCall.exitCode}",
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (exitOk) QuotaGreen else Color.Red
+                        color = exitColor
                     )
                 }
             }
@@ -723,6 +730,7 @@ fun AgentToolCallCard(
                             isRejected -> L.components.agentToolCallCard.rejectedNoOutput
                             isTerminated -> L.components.agentToolCallCard.stoppedNoOutput
                             isFailed -> L.components.agentToolCallCard.failedNoOutput
+                            nonZero -> L.components.agentToolCallCard.noOutputReturned
                             isViewFile -> L.components.agentToolCallCard.fileInspectedByModel
                             isEditFile -> L.components.agentToolCallCard.fileModificationCompleted
                             isListDir -> L.components.agentToolCallCard.directoryContentsScanned
@@ -743,7 +751,8 @@ fun AgentToolCallCard(
                             shownText = shownText,
                             isEditFile = isEditFile,
                             isViewFile = isViewFile,
-                            isFailed = isFailed,
+                            // Keep the tail of non-zero output visible, including stderr.
+                            isFailed = isFailed || nonZero,
                             onOpenFullOutput = { showFullOutput = true }
                         )
                     }

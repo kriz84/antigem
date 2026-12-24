@@ -140,6 +140,8 @@ class CodexBridgeClient(
 
     /** [rpc] with a response size. For bounded history pages the size is in decompressed bytes. */
     suspend fun rpcSized(method: String, params: JsonElement? = null, timeoutMs: Long? = null, preview: Boolean = false, bounded: Boolean = false): Result<Pair<JsonElement, Int>> = runCatching {
+        // A draft can be visible to history readers before thread/start returns. It is never an RPC target.
+        require((params as? JsonObject).str("threadId")?.startsWith("codex-new-") != true) { "Codex thread has not started" }
         val body = buildJsonObject {
             put("method", method)
             put("params", params ?: JsonObject(emptyMap()))

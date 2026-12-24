@@ -1,5 +1,6 @@
 package ai.antigem.ui.opencode
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.ui.components.AppModalBottomSheet
 import android.content.Context
 import android.content.Intent
@@ -493,7 +494,7 @@ private fun ModelsCard(backend: OpenCodeChatBackend) {
             if (open) {
                 var query by remember(providerId) { mutableStateOf("") }
                 Column(Modifier.padding(start = 24.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsActions {
                         TextButton(onClick = { backend.setProviderModelsEnabled(providerId, true) }, enabled = providerOn) { Text(L.opencode.providers.allOn, fontSize = 12.sp) }
                         TextButton(onClick = { backend.setProviderModelsEnabled(providerId, false) }, enabled = providerOn) { Text(L.opencode.providers.allOff, fontSize = 12.sp) }
                     }

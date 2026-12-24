@@ -224,16 +224,11 @@ func (m *Manager) runLoggedEnv(ctx context.Context, j *installJob, env []string,
 }
 
 func (m *Manager) installTermuxPackage(ctx context.Context, j *installJob) error {
-	bin := filepath.Join(m.termuxPrefix(), "bin", "pkg")
-	if _, err := os.Stat(bin); err != nil {
-		bin = filepath.Join(m.termuxPrefix(), "bin", "apt-get")
-		if err := m.runLogged(ctx, j, bin, "update"); err != nil {
-			return err
-		}
-	}
 	// Codex's unversioned openssl dependency can leave an older libssl installed
 	// when the binary needs a new major version. Request both in one transaction.
-	return m.runLogged(ctx, j, bin, "install", "-y", "openssl", "codex")
+	return cliutil.InstallTermuxPackages(m.termuxPrefix(), func(bin string, args ...string) error {
+		return m.runLogged(ctx, j, bin, args...)
+	}, "openssl", "codex")
 }
 
 // afterInstall forgets the cached version and restarts a running app-server on its next use.

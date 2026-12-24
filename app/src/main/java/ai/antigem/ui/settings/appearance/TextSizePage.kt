@@ -18,6 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import kotlin.math.roundToInt
 
 internal fun percent(scale: Float) = L.settings.shell.percent((scale * 100).roundToInt())
@@ -41,14 +44,26 @@ private fun SampleScale(scale: Float, content: @Composable () -> Unit) {
 }
 
 @Composable
+internal fun AppTextSample(family: FontFamily? = null) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(L.settings.dialog.appearance, fontFamily = family, fontSize = 16.sp, lineHeight = 21.sp,
+            fontWeight = FontWeight.Medium, color = colors.onSurface)
+        Text(L.settings.dialog.thisIsHowTheAppsText, fontFamily = family,
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+    }
+}
+
+@Composable
 internal fun MessageSample(scale: Float) = SampleScale(scale) {
     val c = LocalChatScheme.current.material
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(L.settings.eta.question, Modifier.align(Alignment.End)
-            .background(c.surfaceContainerHigh, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+            .background(c.surfaceContainerHigh, RoundedCornerShape(22.dp, 22.dp, 4.dp, 22.dp))
+            .padding(horizontal = 16.dp, vertical = 10.5.dp),
             style = ChatType.user, color = c.onSurface)
         Text(L.settings.eta.answer, style = ChatType.answer.body, color = c.onSurface)
-        Text(L.settings.eta.code, Modifier.background(c.surfaceContainer, RoundedCornerShape(8.dp)).padding(6.dp),
+        Text(L.settings.eta.code, Modifier.fillMaxWidth().background(c.surfaceContainer, RoundedCornerShape(8.dp)).padding(8.dp),
             style = ChatType.answer.code, color = c.onSurface)
     }
 }
@@ -82,16 +97,11 @@ internal fun TextSizePage(chatScale: Float, changeChat: (Float) -> Unit, startCh
         part("sample", "sample") {
             SettingsPreview {
                 // Reserve the actual wrapped maximum, including the system font scale and translation.
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                val canvas = if (chat) LocalChatScheme.current.material.surface else MaterialTheme.colorScheme.surface
+                Box(Modifier.fillMaxWidth().background(canvas, RoundedCornerShape(12.dp)).padding(12.dp),
+                    contentAlignment = Alignment.CenterStart) {
                     @Composable fun specimen(size: Float) {
-                        if (chat) Surface(shape = RoundedCornerShape(12.dp), color = LocalChatScheme.current.material.surface) {
-                            Box(Modifier.padding(10.dp)) { MessageSample(size) }
-                        } else SampleScale(size) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(L.settings.dialog.appearance, style = MaterialTheme.typography.titleMedium)
-                                Text(L.settings.dialog.thisIsHowTheAppsText, style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
+                        if (chat) MessageSample(size) else SampleScale(size) { AppTextSample() }
                     }
                     Box(Modifier.alpha(0f).clearAndSetSemantics {}) { specimen(if (chat) 1.60f else AppFontScale.MAX) }
                     specimen(scale)

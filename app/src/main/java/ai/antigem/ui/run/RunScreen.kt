@@ -116,12 +116,7 @@ fun RunBubbleHost(isRunScreen: Boolean) {
     val runs by RunManager.runs.collectAsState()
     val seen by RunPanel.seen.collectAsState()
     val anyRunning = runs.any { it.status == RunStatus.RUNNING }
-    // keepScreenOn on any view of the window keeps it on, without touching the flag other screens set
-    androidx.compose.ui.viewinterop.AndroidView(
-        factory = { android.view.View(it) },
-        update = { it.keepScreenOn = anyRunning },
-        modifier = Modifier.size(1.dp)
-    )
+    ai.antigem.ui.components.KeepScreenOn(anyRunning)
     val showBubble = !isRunScreen && runs.any { it.status == RunStatus.RUNNING || RunPanel.key(it) !in seen }
     if (showBubble) RunBubble(runs, seen)
 }

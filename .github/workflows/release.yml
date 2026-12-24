@@ -75,6 +75,7 @@ jobs:
             fi
             echo "tag=v$VERSION_NAME"
             echo "name=v$VERSION_NAME"
+            echo "channel=$CHANNEL"
             echo "changelog<<EOF"
             echo "$CHANGELOG"
             echo "EOF"
@@ -114,6 +115,8 @@ jobs:
           mapping=app/build/outputs/mapping/release/mapping.txt
           ./scripts/build_all_apks.sh --release "${identity[@]}"
           zip -j "output/AntiGem-${RELEASE_TAG}-mapping.zip" "$mapping"
+          # Snapshot the standard APK's guide before the other builds reuse the output directory.
+          python3 scripts/publish_app_guide.py
 
           ./scripts/build_all_apks.sh --release --chroot "${identity[@]}"
           zip -j "output/AntiGem-${RELEASE_TAG}-chroot-mapping.zip" "$mapping"
@@ -139,18 +142,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # CHANGELOG.md: every change of every version (version.json keeps only the current one), rebuilt from the
-      # history of version.json, for people and AI tools. A push with this token starts no other workflow.
-      - name: Update CHANGELOG.md
+      # Publish the changelog and this channel's /antigem guide in one bot commit.
+      - name: Update CHANGELOG.md and the app guide
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          CHANNEL: ${{ steps.version.outputs.channel }}
         run: |
           python3 scripts/changelog_history.py
-          git add CHANGELOG.md
-          if git diff --cached --quiet; then echo "CHANGELOG.md is up to date"; exit 0; fi
+          git add CHANGELOG.md app-guide/README.md "app-guide/$CHANNEL/SKILL.md" \
+            "app-guide/$CHANNEL/references/settings.md" "app-guide/$CHANNEL/references/app.md"
+          if git diff --cached --quiet; then echo "Release documentation is up to date"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Update CHANGELOG.md for ${RELEASE_TAG}"
+          git commit -m "Update changelog and app guide for ${RELEASE_TAG}"
           # another commit may have landed during the build
           git pull --rebase --autostash origin "$GITHUB_REF_NAME"
           git push origin "HEAD:$GITHUB_REF_NAME"

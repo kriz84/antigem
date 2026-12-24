@@ -1,6 +1,7 @@
 package ai.antigem.ui.settings.chat
 
 import ai.antigem.i18n.L
+import ai.antigem.ui.components.NavigationIcon
 import ai.antigem.ui.settings.components.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -27,14 +28,18 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.graphics.vector.ImageVector
 
-internal data class OrderItem(val title: String, val icon: ImageVector, val modifier: Modifier)
+internal data class OrderItem(
+    val title: String, val icon: ImageVector, val modifier: Modifier,
+    val image: String? = null, val editIcon: (() -> Unit)? = null
+)
 
 @Composable
 internal fun OrderGroups(
     shown: List<String>, all: List<String>, minShown: Int, save: (List<String>) -> Unit,
-    maxShown: Int = Int.MAX_VALUE,
     item: @Composable (String) -> OrderItem
 ) {
+    // User shortcuts are removable even when the minimum number of pages is shown.
+    val canRemovePage = shown.count { it in all } > minShown
     val bounds = remember { mutableMapOf<String, Rect>() }
     val commit by rememberUpdatedState(save)
     var focus by remember { mutableStateOf<Pair<String, Int>?>(null) }
@@ -47,7 +52,7 @@ internal fun OrderGroups(
             Column(Modifier.semantics { collectionInfo = CollectionInfo(ids.size, 1) }) {
                 ids.forEachIndexed { index, id -> key(id) {
                     val row = item(id)
-                    val canToggle = if (active) shown.size > minShown else shown.size < maxShown
+                    val canToggle = !active || id !in all || canRemovePage
                     val requester = remember { FocusRequester() }
                     var delta by remember(shown) { mutableFloatStateOf(0f) }
                     fun move(to: Int): Boolean {
@@ -82,7 +87,11 @@ internal fun OrderGroups(
                                 }.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Checkbox(active, null, enabled = canToggle)
-                                Icon(row.icon, null, Modifier.size(24.dp))
+                                if (row.editIcon == null) Icon(row.icon, null, Modifier.size(24.dp))
+                                else IconButton(onClick = row.editIcon) {
+                                    NavigationIcon(row.icon, row.image, L.settings.bottomNav.changeIcon + " · " + row.title,
+                                        Modifier.size(24.dp))
+                                }
                                 Text(row.title, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp)
                             }
                             if (active && shown.size > 1) Icon(Icons.Outlined.DragHandle,

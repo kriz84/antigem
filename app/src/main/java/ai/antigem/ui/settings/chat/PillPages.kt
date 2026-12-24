@@ -22,6 +22,7 @@ import ai.antigem.ui.settings.search.searchableSetting
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -272,8 +273,6 @@ internal fun PillExample(
         else -> Text(mode.label(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
     }
     if (handleEditor && edge && mode.hasPanel) {
-        Text(listOf(appearance.design.label(), appearance.expansion.label(), panelLabel).joinToString(" · "),
-            style = MaterialTheme.typography.bodyMedium)
         EdgeExample(appearance, pages, vertical)
         return
     }
@@ -413,9 +412,9 @@ private fun PositionTrial(handle: String, edgeStyle: Boolean, separate: Boolean)
             else -> L.settings.personal.positionFree
         }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(144.dp)) {
-            Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(24.dp)
-                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp)))
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(144.dp)
+            .clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface)) {
+            PillBackdrop()
             BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = if (above) 24.dp else 0.dp)) {
                 val w = constraints.maxWidth
                 val h = constraints.maxHeight
@@ -440,63 +439,85 @@ private fun PositionTrial(handle: String, edgeStyle: Boolean, separate: Boolean)
     }
 }
 
-/** Keep the idle sample visible while trying the dock. Taps change only local state. */
+/** A synthetic conversation gives the grip a screen edge and an input baseline. */
+@Composable
+private fun BoxScope.PillBackdrop() {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.matchParentSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.align(Alignment.End).fillMaxWidth(.42f).height(20.dp)
+            .background(colors.primary.copy(alpha = .14f), CircleShape))
+        Spacer(Modifier.height(16.dp))
+        listOf(.62f, .72f, .39f).forEach { fraction ->
+            Spacer(Modifier.fillMaxWidth(fraction).height(5.dp)
+                .background(colors.onSurface.copy(alpha = .13f), CircleShape))
+            Spacer(Modifier.height(7.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.fillMaxWidth().height(18.dp).background(colors.surfaceContainerHigh, CircleShape))
+    }
+}
+
 @Composable
 private fun EdgeExample(appearance: SwitcherAppearance, pages: List<String>, vertical: Boolean) {
-    var open by remember(appearance.expansion, vertical, appearance.iconScale) { mutableStateOf(true) }
+    var open by remember(appearance.design, appearance.edgeScale, appearance.idleOpacity) { mutableStateOf(false) }
+    val panel = Triple(appearance.expansion, vertical, appearance.iconScale)
+    var previousPanel by remember { mutableStateOf(panel) }
+    LaunchedEffect(panel) {
+        if (previousPanel != panel) open = true
+        previousPanel = panel
+    }
     var selectedPage by remember(pages) { mutableStateOf(pages.firstOrNull()) }
     val action = if (open) L.components.floatingSwitcherWidget.collapseSwitcher
         else L.components.floatingSwitcherWidget.expandSwitcher
     val description = listOf(appearance.design.label(), L.settings.shell.percent((appearance.idleOpacity * 100).roundToInt()),
         appearance.expansion.label(), if (vertical) L.settings.dialog.vertical else L.settings.dialog.horizontal,
         pages.joinToString { pillPageTitle(it) }).joinToString(" · ")
-    val scene = Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface)
     val density = LocalDensity.current
-    Row(Modifier.fillMaxWidth().height(152.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        val tryHandle = Modifier.searchableSetting(SettingsSection.PILL_HANDLE,
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val detail = if (open) appearance.expansion.label() + " · " +
+            (if (vertical) L.settings.dialog.vertical else L.settings.dialog.horizontal)
+            else appearance.design.label() + " · " + L.settings.shell.percent((appearance.idleOpacity * 100).roundToInt())
+        Text(detail, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = { open = !open }, modifier = Modifier.searchableSetting(SettingsSection.PILL_HANDLE,
             L.settings.switcherOverviewSettings.tryHandle, keywords = "sidepill preview expand collapse")
-            .settingsFocusRing().clickable(role = Role.Button, onClickLabel = action) { open = !open }
-        Column(Modifier.weight(.36f).fillMaxHeight().then(scene).then(tryHandle)
-            .semantics { contentDescription = description }, horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = AbsoluteAlignment.CenterRight) {
-                EdgeGrip(appearance, Modifier.alpha(appearance.idleOpacity))
-            }
-            Text(L.settings.switcherOverviewSettings.tryHandle, Modifier.padding(6.dp),
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            .settingsFocusRing().semantics { stateDescription = description }) {
+            Text(if (open) action else L.settings.switcherOverviewSettings.tryHandle)
         }
-        BoxWithConstraints(Modifier.weight(.64f).fillMaxHeight().then(scene),
-            contentAlignment = AbsoluteAlignment.CenterRight) {
-            if (!open) {
-                EdgeGrip(appearance, Modifier.clickable(role = Role.Button, onClickLabel = action) { open = true }
-                    .semantics { contentDescription = action }.alpha(appearance.idleOpacity))
-            } else {
-                val endButton = appearance.expansion == EdgeExpansion.DETACHED || appearance.expansion == EdgeExpansion.INLINE
-                val side = when (appearance.expansion) {
-                    EdgeExpansion.ANCHORED -> maxOf(32f, 24f * appearance.edgeScale + 8f)
-                    EdgeExpansion.UNIFIED -> 24f * appearance.iconScale
-                    EdgeExpansion.DETACHED -> 14f
-                    EdgeExpansion.INLINE -> 0f
-                }
-                // Reserve room for at least one real icon and the overflow count.
-                val minimumWidth = if (vertical) 44f else if (endButton) 132f else 92f
-                val zoom = minOf(.78f, maxWidth.value / (side + minimumWidth * appearance.iconScale))
-                    .coerceAtLeast(.1f)
-                val available = if (vertical) maxHeight.value / zoom else maxWidth.value / zoom - side
-                val capacity = (((available / appearance.iconScale - 10f) / 40f).toInt() -
-                    if (endButton) 1 else 0).coerceAtLeast(1)
-                val count = if (pages.size > capacity) capacity - 1 else pages.size
-                CompositionLocalProvider(LocalDensity provides Density(density.density * zoom, density.fontScale)) {
-                    EdgeDock(appearance, vertical, onClose = { open = false }) {
-                        pages.take(count).forEach { id ->
-                            FloatingSwitcherItemButton(
-                                icon = pillPageIcon(id), contentDescription = pillPageTitle(id),
-                                isSelected = id == selectedPage, onClick = { selectedPage = id }
-                            )
-                        }
-                        if (count < pages.size) Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                            Text("+" + (pages.size - count), fontSize = 13.sp, maxLines = 1)
-                        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().height(152.dp).clip(RoundedCornerShape(12.dp))
+        .background(MaterialTheme.colorScheme.surface), contentAlignment = AbsoluteAlignment.CenterRight) {
+        PillBackdrop()
+        if (!open) {
+            EdgeGrip(appearance, Modifier.clickable(role = Role.Button, onClickLabel = action) { open = true }
+                .semantics { contentDescription = action }.alpha(appearance.idleOpacity))
+        } else {
+            val endButton = appearance.expansion == EdgeExpansion.DETACHED || appearance.expansion == EdgeExpansion.INLINE
+            val side = when (appearance.expansion) {
+                EdgeExpansion.ANCHORED -> maxOf(32f, 24f * appearance.edgeScale + 8f)
+                EdgeExpansion.UNIFIED -> 24f * appearance.iconScale
+                EdgeExpansion.DETACHED -> 14f
+                EdgeExpansion.INLINE -> 0f
+            }
+            // Reserve room for at least one real icon and the overflow count.
+            val minimumWidth = if (vertical) 44f else if (endButton) 132f else 92f
+            val zoom = minOf(1f, maxWidth.value / (side + minimumWidth * appearance.iconScale),
+                maxHeight.value / ((if (vertical && endButton) 132f else 92f) * appearance.iconScale))
+                .coerceAtLeast(.1f)
+            val available = if (vertical) maxHeight.value / zoom else maxWidth.value / zoom - side
+            val capacity = (((available / appearance.iconScale - 10f) / 40f).toInt() -
+                if (endButton) 1 else 0).coerceAtLeast(1)
+            val count = if (pages.size > capacity) capacity - 1 else pages.size
+            CompositionLocalProvider(LocalDensity provides Density(density.density * zoom, density.fontScale)) {
+                EdgeDock(appearance, vertical, onClose = { open = false }) {
+                    pages.take(count).forEach { id ->
+                        FloatingSwitcherItemButton(
+                            icon = pillPageIcon(id), contentDescription = pillPageTitle(id),
+                            isSelected = id == selectedPage, onClick = { selectedPage = id }
+                        )
+                    }
+                    if (count < pages.size) Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                        Text("+" + (pages.size - count), fontSize = 13.sp, maxLines = 1)
                     }
                 }
             }
