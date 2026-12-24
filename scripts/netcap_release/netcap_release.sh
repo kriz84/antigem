@@ -11,6 +11,8 @@
 #                                                               for the APK build (not committed)
 #   bash scripts/netcap_release/netcap_release.sh pin          the same hashes for a local release build: downloads the
 #                                                               published files and writes their hashes
+#   bash scripts/netcap_release/netcap_release.sh build-arm64 <job directory>
+#                                                               fork: one engine for the APKs and release assets
 #   bash scripts/netcap_release/netcap_release.sh build        builds both files into out/ (nothing published)
 #   bash scripts/netcap_release/netcap_release.sh pin --local  hashes of the files in out/ (testing -Pnetcap=download
 #                                                               against your own server)
@@ -131,6 +133,12 @@ case "${1:-}" in
     fi
     write_pin
     echo "netcap/release.json now pins these files: don't commit the hashes (the release workflow writes its own)"
+    ;;
+  build-arm64)
+    dir="${2:?Expected a private build directory}"
+    archive="$dir/dist/$(file_of arm64)"
+    build_one arm64 "$archive"
+    xz -dc "$archive" > "$dir/netcap"
     ;;
   build)
     build_all

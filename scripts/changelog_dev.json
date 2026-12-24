@@ -189,5 +189,11 @@
     "Check IPv6 NAT and Android packet filters, overlapping ports, other guests and active listeners. Require the guest name for new exposures and prevent turning off IPv6 while its rules remain. Recheck saved rules before starting a guest or restoring a type backup.",
     "Update English and German port controls and pin the verified language index for Gitea. Document incoming IPv6 traffic, IPv4 loopback access and the scope of the separate S24 Ultra kernel checks.",
     "Verify twelve distinct TCP and UDP destinations on an S24 Ultra using IPv4 loopback and incoming IPv6 through the internal bridge. Check 512 wizard configurations across both container types in memory. An external LAN test remains open."
+  ],
+  "3.0.0-beta.6": [
+    "Merge all 26 upstream changes through f7dc4e70, including Beta 5 and Beta 6 (build 177). Keep terminal shortcuts, explicit chroot and Droidspaces destinations, paired X11 setup and the selected package target alongside startup commands, launch variables and the new power controls.",
+    "Use the private guest bridge for Storage Analyzer and the Recycle bin in a Droidspaces workspace. Check the listing instance and connection before file actions and keep guest editor tabs and clipboard separate.",
+    "Build ARM64 debug and release APKs manually from main or main-dev on GitHub and Gitea. Check both pinned Termux submodules, build Droidspaces and the Network Interceptor, and verify X11, the IDE bridges, setup scripts and German pack before publishing.",
+    "Publish the bundled Network Interceptor as an identical standalone download, the built-in guide for each variant, the release R8 mapping and SHA256SUMS. Check drafts before publishing and leave the upstream release automation to the original project."
   ]
 }

@@ -17,6 +17,8 @@ env:
 
 jobs:
   build-and-release:
+    # Forks use the manual, separately signed android.yml workflow.
+    if: github.repository == 'antigem/antigem'
     runs-on: ubuntu-latest
 
     steps:

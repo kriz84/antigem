@@ -1,6 +1,8 @@
 """Exercise draft publication offline. No credentials, APK builds or network required."""
 import hashlib
 import io
+import lzma
+import zipfile
 import json
 from pathlib import Path
 import sys
@@ -10,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gitea"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assets
 import publish
 from test_x11_pair import shortcut_paths
 
@@ -45,7 +48,10 @@ class ReleaseTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        (self.root / assets.engine_name()).write_bytes(b"engine")
+        (self.root / "AntiGem-release-arm64-mapping.zip").write_bytes(b"mapping")
         for variant in ["debug", "release"]:
+            (self.root / f"AntiGem-{variant}-guide.zip").write_bytes(b"guide")
             for name in ("AntiGem-7-{}.apk", "Termux-X11-7-{}.apk", "termux-x11-7-{}.deb"):
                 (self.root / name.format(variant + "-arm64")).write_bytes(b"test bytes")
 
@@ -58,11 +64,63 @@ class ReleaseTest(unittest.TestCase):
     def test_only_selected_files_and_hashes(self):
         (self.root / "private.jks").write_bytes(b"excluded")
         files = publish.files_for(self.root, "7", ["debug"])
-        self.assertEqual(len(files), 4)
+        self.assertEqual(len(files), 6)
         checksums = files[-1].read_text()
         self.assertNotIn("release", checksums)
         self.assertNotIn("private", checksums)
         self.assertEqual(checksums.count(hashlib.sha256(b"test bytes").hexdigest()), 3)
+
+    def test_missing_engine_or_mapping_stops_publication(self):
+        for name in (assets.engine_name(), "AntiGem-release-arm64-mapping.zip"):
+            file = self.root / name
+            file.unlink()
+            with self.assertRaises(ValueError):
+                publish.files_for(self.root, "7", ["release"])
+            file.write_bytes(b"fixture")
+
+    def test_changed_files_stop_publication(self):
+        files = publish.files_for(self.root, "7", ["debug"])
+        self.assertEqual(publish.files_for(self.root, "7", ["debug"], prepare=False), files)
+        files[0].write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            publish.files_for(self.root, "7", ["debug"], prepare=False)
+
+    def test_embedded_engine_and_guide(self):
+        engine = b"\x7fELF\x02\x01" + bytes(12) + b"\xb7\x00" + bytes(48)
+        (self.root / "netcap").write_bytes(engine)
+        dist = self.root / "dist"
+        dist.mkdir()
+        archive = dist / assets.engine_name()
+        archive.write_bytes(lzma.compress(engine))
+        apk = self.root / "example.apk"
+        with zipfile.ZipFile(apk, "w") as jar:
+            for path in assets.REQUIRED:
+                if path.endswith("netcap.sha256"):
+                    jar.writestr(path, hashlib.sha256(engine).hexdigest())
+                elif path.endswith("netcap.xz"):
+                    jar.writestr(path, archive.read_bytes())
+                else:
+                    jar.writestr(path, "fixture")
+            for page in assets.GUIDE:
+                jar.writestr("assets/skills/antigem/" + page, "guide")
+        assets.collect(apk, self.root, "debug")
+        self.assertTrue((dist / "AntiGem-debug-guide.zip").exists())
+        archive.write_bytes(lzma.compress(engine + b"other"))
+        with self.assertRaises(ValueError):
+            assets.inspect(apk, self.root)
+
+    @patch.dict("os.environ", REPO="fork/app")
+    @patch.object(publish.subprocess, "check_output")
+    def test_github_publishes_only_complete_drafts(self, command):
+        files = publish.files_for(self.root, "7", ["release"])
+        draft = dict(isDraft=True, tagName="dev", assets=[dict(name=f.name, size=f.stat().st_size) for f in files])
+        command.side_effect = ["", "", json.dumps(draft), ""]
+        publish.publish_github("dev", "sha", "title", "", files)
+        self.assertEqual([call.args[0][2] for call in command.call_args_list], ["create", "upload", "view", "edit"])
+        draft["assets"].pop()
+        command.side_effect = ["", "", json.dumps(draft)]
+        with self.assertRaises(ValueError):
+            publish.publish_github("dev", "sha", "title", "", files)
 
     @patch.object(publish, "request")
     def test_incomplete_upload_is_never_published(self, request):
@@ -100,7 +158,7 @@ class ReleaseTest(unittest.TestCase):
 
         connection.return_value.request.side_effect = send
         publish.publish("dev", "sha", "title", "", files)
-        self.assertEqual(calls, ["POST"] * 8 + ["PATCH"])
+        self.assertEqual(calls, ["POST"] * (len(files) + 1) + ["PATCH"])
 
 
 if __name__ == "__main__":
