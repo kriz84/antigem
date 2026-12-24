@@ -98,9 +98,14 @@ internal fun ContextDropdown(
     onRefresh: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val choices = LocalComposerChoices.current
+    val chip = choices?.contextChip
+    LaunchedEffect(expanded, chip) {
+        if (!expanded && chip != null) choices?.contextChip = null
+    }
     ComposerDetailMenu(
         expanded, onDismiss, Icons.Outlined.DataUsage, L.claude.chatControls.contextWindow,
-        onRefresh = onRefresh, content = content
+        anchor = chip, onRefresh = onRefresh, content = content
     )
 }
 

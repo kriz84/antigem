@@ -191,7 +191,7 @@ private fun DshServerPage(backend: DshChatBackend) {
                 if (st.free_bytes > 0) Muted(L.dsh.settings.freeOnTheServerGbNeeds(gb(st.free_bytes), gb(st.install_needed_bytes)))
             }
             Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsActions {
                 val customBin = st?.custom_bin?.isNotBlank() == true
                 if (st != null && !st.installed && !customBin) {
                     Button(

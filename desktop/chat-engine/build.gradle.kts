@@ -9,6 +9,9 @@ kotlin {
         kotlin.srcDir("../../chat-engine/src/main/java")
         kotlin.exclude("**/InlineMediaStore.kt", "**/AndroidTrajectoryParser.kt")
     }
+    sourceSets.named("test") {
+        kotlin.srcDir("../../app/src/test/java/ai/antigem/domain/power")
+    }
 }
 
 dependencies {

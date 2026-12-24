@@ -6,12 +6,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
@@ -26,8 +24,9 @@ import androidx.core.content.IntentCompat
  */
 class MediaPlaybackService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var wakeLock: PowerManager.WakeLock? = null
-    private var wifiLock: WifiManager.WifiLock? = null
+    private val wakeLock = ai.antigem.data.power.CpuLock("AntiGem:browser-media")
+    private val wifiLock = ai.antigem.data.power.WifiPerformanceLock("AntiGem:browser-media-wifi")
+    private val expireWifi = Runnable { wifiLock.set(this, false) }
     private var isForeground = false
     private var pendingWakeRelease: Runnable? = null
 
@@ -104,41 +103,16 @@ class MediaPlaybackService : Service() {
     }
 
     private fun acquireLocks() {
-        if (wakeLock?.isHeld != true) {
-            runCatching {
-                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return@runCatching
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "antigem:browser-media").apply {
-                    setReferenceCounted(false)
-                    acquire(4 * 60 * 60 * 1000L) // 4-hour safety cap; refreshed on playback updates
-                }
-            }.onFailure { Log.w(TAG, "Failed to acquire media WakeLock: ${it.message}") }
-        }
-        if (wifiLock?.isHeld != true) {
-            runCatching {
-                val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return@runCatching
-                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                } else {
-                    @Suppress("DEPRECATION")
-                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
-                }
-                wifiLock = wm.createWifiLock(mode, "antigem:browser-media-wifi").apply {
-                    setReferenceCounted(false)
-                    acquire()
-                }
-            }.onFailure { Log.w(TAG, "Failed to acquire media WifiLock: ${it.message}") }
-        }
+        wakeLock.acquire(this, 4 * 60 * 60 * 1000L)
+        mainHandler.removeCallbacks(expireWifi)
+        wifiLock.set(this, wakeLock.held)
+        if (wakeLock.held) mainHandler.postDelayed(expireWifi, wakeLock.remainingMs)
     }
 
     private fun releaseLocks() {
-        runCatching {
-            wakeLock?.let { if (it.isHeld) it.release() }
-            wakeLock = null
-        }
-        runCatching {
-            wifiLock?.let { if (it.isHeld) it.release() }
-            wifiLock = null
-        }
+        mainHandler.removeCallbacks(expireWifi)
+        wakeLock.release()
+        wifiLock.set(this, false)
     }
 
     private fun stopAndCleanup() {
@@ -232,13 +206,7 @@ class MediaPlaybackService : Service() {
                 }
                 return
             }
-            runCatching {
-                val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return@runCatching
-                pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "antigem:browser-media-pulse").apply {
-                    setReferenceCounted(false)
-                    acquire(durationMs)
-                }
-            }
+            ai.antigem.data.power.CpuLock("AntiGem:browser-media-pulse").acquire(context, durationMs)
         }
 
         fun stop(context: Context) {

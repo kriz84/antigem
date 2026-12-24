@@ -1,16 +1,20 @@
-# APKs mit Gitea Actions bauen
+# ARM64-APKs mit GitHub Actions und Gitea Actions bauen
 
-Im privaten Repository **kriz/antigem → Actions → AntiGem Dev APKs → Workflow starten** wählen. Für den Entwicklungsstand `main-dev` wählen, für den freigegebenen Stand `main`. Der [Workflow](../.gitea/workflows/android.yml) startet ausschließlich von Hand. Ein Push, ein Tag oder ein Update von `main` löst ihn nicht aus.
+Im gewünschten Repository **Actions → AntiGem Dev APKs → Run workflow** öffnen. Für den Entwicklungsstand `main-dev` wählen, für den freigegebenen Stand `main`. Beide Abläufe starten von Hand. Beim Synchronisieren von `version.json` bleibt die Release-Automatik des Originalprojekts im Fork inaktiv.
+
+- Auf [GitHub](https://github.com/kriz84/antigem/actions/workflows/android.yml) den [GitHub-Workflow](../.github/workflows/android.yml) verwenden. Der Job veröffentlicht im GitHub-Fork. Bei einem öffentlichen Repository sind die Downloads öffentlich.
+- Auf Gitea im Repository **kriz/antigem** den [Gitea-Workflow](../.gitea/workflows/android.yml) verwenden. Der Job veröffentlicht nur auf diesem Server.
+- Beide nutzen dieselben [Build-Skripte](../scripts/gitea). Jeder Lauf holt `termux-am` und `termux-terminal-emulator` mit `git submodule update --init --depth 1 termux-am termux-terminal-emulator` und vergleicht beide Commits mit dem gewählten Projektstand. Aus diesen Quellen entstehen `am.apk` und `libtermux.so` für das Terminal.
 
 | Auswahl | Was auf dem Runner passiert | Freigabe |
 | --- | --- | --- |
 | `check` | Checkout mit Git-Historie, Architektur, Paketnamen, Changelog und Tests der Veröffentlichung prüfen | Keine |
 | `verify` | Debug und Release nacheinander bauen. Pro Variante einen eigenen kurzlebigen Schlüssel erzeugen und die APKs prüfen. | Keine. Die Testdateien werden entfernt. |
-| `debug` | Debug mit dem vorhandenen Dev-Schlüssel bauen | Ein Gitea-Vorabrelease |
-| `release` | Release mit eigenem Release-Schlüssel bauen | Ein Gitea-Vorabrelease |
-| `both` | Erst Debug, dann Release bauen und prüfen | Ein gemeinsames Gitea-Vorabrelease |
+| `debug` | Debug mit dem vorhandenen Dev-Schlüssel bauen | Ein Vorabrelease |
+| `release` | Release mit eigenem Release-Schlüssel bauen | Ein Vorabrelease |
+| `both` | Erst Debug, dann Release bauen und prüfen | Ein gemeinsames Vorabrelease |
 
-`check` und `verify` brauchen keine hinterlegten Signierschlüssel. Für den ersten Versuch `check` auswählen. `verify` benötigt mehrere GB für Android SDK, zwei NDKs, Go, Gradle und die Quellen. Nur auf einem vertrauenswürdigen Runner starten. Der Job verwendet das Label `ubuntu-latest` und benötigt Linux x86_64, Internetzugang und Zugriff auf die interne Gitea-Adresse. Die Pakete werden im kurzlebigen Job-Container installiert.
+`check` und `verify` brauchen keine hinterlegten Signierschlüssel. Für den ersten Versuch `check` auswählen. `verify` benötigt mehrere GB für Android SDK, zwei NDKs, Go, Gradle und die Quellen. Nur auf einem vertrauenswürdigen Runner starten. Der Job verwendet das Label `ubuntu-latest` und benötigt Linux x86_64, Internetzugang und auf Gitea zusätzlich Zugriff auf die interne Serveradresse. Die benötigten Pakete installiert der Job auf dem temporären Runner.
 
 Der Android-Build auf dem Runner erlaubt dem Gradle-Prozess bis zu 10 GiB Java-Heap und vier logische Prozessoren. Kotlin läuft in diesem Prozess. Ein vollständiger Neubau hat die früheren 4 GiB beim Kompilieren überschritten. Der Container braucht zusätzlich Platz für native Bibliotheken und andere Prozesse. Der lokale Build auf dem Telefon behält seine eigenen Speichergrenzen.
 
@@ -33,7 +37,7 @@ Die Paketwahl ändert die Standardports der lokalen Dienste nicht. Debug und Rel
 
 ## Einmalig die Schlüssel hinterlegen
 
-Im **privaten** Repo unter **Einstellungen → Actions → Secrets** nur die benötigten Einträge über eine geschützte Verbindung anlegen. Zugriff auf den Runner und auf Änderungen an den Workflows begrenzen. Ein Workflow mit Zugriff auf Secrets kann sie auslesen. Ein im Screenshot sichtbares Runner-Registrierungstoken in Gitea ersetzen und die Konfiguration in Portainer aktualisieren.
+Die Secrets für GitHub und Gitea werden getrennt gespeichert. In GitHub unter **Settings → Secrets and variables → Actions → Repository secrets** und in Gitea unter **Einstellungen → Actions → Secrets** die benötigten Einträge anlegen. Für kompatible Updates über beide Server denselben Schlüssel und dieselbe Paket-ID je Variante verwenden. Zugriff auf den Runner und auf Änderungen an den Workflows begrenzen. Ein Workflow mit Zugriff auf Secrets kann sie auslesen. Ein im Screenshot sichtbares Runner-Registrierungstoken in Gitea ersetzen und die Konfiguration in Portainer aktualisieren.
 
 **Einmal einrichten.** Gitea behält die Secrets für spätere Builds. Beim Bearbeiten bleibt das Wertfeld [absichtlich leer](https://github.com/go-gitea/gitea/blob/main/templates/shared/secrets/add_list.tmpl). Zum Prüfen des Namens genügt die Liste. Wer keinen neuen Wert setzen möchte, schließt den Dialog mit **Abbrechen**. Die Beschreibung dient nur der Orientierung.
 
@@ -92,6 +96,10 @@ Nach dem Speichern den Editor schließen, die temporäre Textkopie mit `rm -- "$
 
 ## Was ins Release gelangt
 
+Der Schritt **Build Network Interceptor for Android ARM64** baut den Quellcode aus `netcap/` mit der Version aus `netcap/release.json`. Debug und Release enthalten dieselbe Engine. Für ihren ersten Start ist kein Download bei GitHub nötig. Der Job prüft die Architektur, die SHA-256-Prüfsumme der entpackten Datei und die Bytegleichheit des Archivs in der APK mit `netcap-<Version>-android-arm64.xz`. Die separate Datei im Vorabrelease ist optional.
+
+Jede Variante enthält ihr eingebautes Handbuch auch als ZIP-Download. Das Release stellt zusätzlich `AntiGem-release-arm64-mapping.zip` für die Auswertung von Absturzberichten bereit. Die Workflows schreiben weder in die Git-Historie noch in den Branch `download-stats`.
+
 Unter **Releases** das Vorabrelease mit dem passenden Commit öffnen. Die Hauptdatei heißt `AntiGem-<Version>-<Variante>-arm64.apk`. Sie enthält Ubuntu-Unterstützung, das deutsche Sprachpaket, die Android-Setup-Skripte, den X11-Server und den zugehörigen lokalen Terminalbefehl. Die X11-APK und das `.deb` liegen auch separat bei. Zur Installation zuerst die Haupt-APK öffnen und den X11-Server über die zugehörige App einrichten. Eine laufende Sitzung vor einem Update sichern und beenden.
 
 Die Prüfung kontrolliert Paketnamen, gemeinsame UID, Prozess, Berechtigungen, Signaturen, 16-KiB-Ausrichtung, ZIP-Inhalt und das im Loader gespeicherte Zertifikat. Release-APKs müssen ohne Debug-Flag gebaut sein. `SHA256SUMS` enthält Prüfsummen aller Downloads. Zum Nachprüfen alle Dateien in einen leeren Ordner legen und `sha256sum -c SHA256SUMS` ausführen.
@@ -100,6 +108,8 @@ Ein neuer Tag enthält Version, Kurz-Commit und Laufnummer. Der Job prüft Namen
 
 ## Fehler eingrenzen
 
+- **Fehler beim Öffnen des Keystores** – Zuerst Base64-Inhalt und Store-Passwort, dann Alias und Key-Passwort prüfen. Ein Alias bezeichnet den Eintrag im Keystore. Ein für die Veröffentlichung verwendeter Schlüssel bleibt bei Updates derselbe.
+- **GitHub verweigert die Veröffentlichung** – Prüfen, ob Actions im Fork aktiviert ist und der Workflow mit `contents: write` ein Release erstellen darf. Die Veröffentlichung verwendet das GitHub-Job-Token.
 - **Checkout scheitert** – Der Job-Container muss Gitea über die konfigurierte Server-URL auflösen und erreichen können. Runner-Label und Container-Netz prüfen.
 - **Fehlendes Secret** – Schreibweise und Geltungsbereich prüfen. Bei `both` sind alle fünf Einträge erforderlich.
 - **HTTP 403 beim Veröffentlichen** – Der Job verwendet `GITEA_TOKEN` mit `contents: write`. Die maximalen Rechte der Instanz, des Besitzers und des Repos können diese Anforderung begrenzen. [Gitea-Dokumentation zu Job-Token](https://docs.gitea.com/usage/actions/token-permissions/)

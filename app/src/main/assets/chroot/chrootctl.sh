@@ -1070,7 +1070,7 @@ cmd__bridge_run() {
     leave_app_cgroup
     read_conf
     pre=$(ns_prefix) || exit 1
-    exec $ENV -i PATH="$CPATH" TERM=xterm-256color LANG=C.UTF-8 $pre $CHROOT "$ROOT" /bin/su -l "$USER_NAME" -c ". $EXEC_FILE"
+    exec $ENV -i PATH="$CPATH" TERM=xterm-256color LANG=C.UTF-8 $pre $CHROOT "$ROOT" /bin/su -l "$USER_NAME" -c "export ANTIGEM_CHROOT=1; . $EXEC_FILE"
 }
 
 [ "$(id -u)" = 0 ] || die "chrootctl must run as root"

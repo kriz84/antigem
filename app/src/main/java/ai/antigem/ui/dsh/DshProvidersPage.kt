@@ -1,5 +1,6 @@
 package ai.antigem.ui.dsh
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.ui.components.AppModalBottomSheet
 import android.content.Intent
 import android.net.Uri
@@ -802,7 +803,7 @@ private fun ProvKeyDialog(p: DshBuiltinProvider, cfg: DshConfig, settings: DshSe
             }
         },
         dismissButton = {
-            Row {
+            SettingsActions(horizontalArrangement = Arrangement.End) {
                 if (has) TextButton(enabled = !busy, onClick = { saveKey("") }) { Text(L.dsh.providers.removeKey, color = QuotaRed) }
                 TextButton(onClick = onDismiss) { Text(L.common.cancel) }
             }
@@ -1475,7 +1476,7 @@ private fun ProvFetchedDialog(
                 if (models.size > 8) {
                     OutlinedTextField(query, { query = it }, placeholder = { Text(L.common.search) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
-                Row {
+                SettingsActions {
                     TextButton(onClick = { picked = picked + shown.map { it.id }.filter { it !in existing } }) { Text(L.common.selectAll) }
                     TextButton(onClick = { picked = picked - shown.map { it.id }.toSet() }) { Text(L.common.clear) }
                 }

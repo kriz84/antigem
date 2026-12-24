@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 
 	"gemini-server/pkg/commands"
+	"gemini-server/pkg/phoneenv"
 	"gemini-server/pkg/procgroup"
 )
 
@@ -498,6 +499,9 @@ func (s *Session) spawnLocked() error {
 	procgroup.HideConsole(cmd)
 	cmd.Dir = cwd
 	cmd.Env = os.Environ()
+	if err := phoneenv.Apply(cmd, "CLAUDE"); err != nil {
+		return err
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err

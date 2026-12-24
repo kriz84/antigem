@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.ui.settings.components.SettingsCardRow
 import ai.antigem.ui.settings.search.LocalSettingsSearchNav
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -273,7 +274,7 @@ internal fun NetcapCertSection(cardBg: Color, cardBorder: BorderStroke, refreshK
         SearchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.cert.fileTitle, hint = L.netcap.cert.fileWhat, keywords = "share export pem certificate") {
             WayCard(cardBg, cardBorder, Icons.Outlined.Share, C.fileTitle, null) {
                 Text(C.fileWhat, fontSize = 12.5.sp, color = dim)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsActions {
                     OutlinedButton(enabled = hasCert, onClick = {
                         runCatching {
                             val f = NetcapCert.shareFile(context)
@@ -312,7 +313,7 @@ internal fun NetcapCertSection(cardBg: Color, cardBorder: BorderStroke, refreshK
             },
             confirmButton = { TextButton(onClick = { showCommands = null }) { Text(L.common.close) } },
             dismissButton = {
-                Row {
+                SettingsActions(horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { showCommands = NetcapCert.removeScriptPreview() }) { Text(C.removeCommands) }
                     TextButton(onClick = { clipboard.setText(AnnotatedString(script)) }) { Text(L.common.copy) }
                 }

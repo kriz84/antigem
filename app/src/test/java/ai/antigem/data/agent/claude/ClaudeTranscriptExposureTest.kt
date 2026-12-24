@@ -53,6 +53,19 @@ class ClaudeTranscriptExposureTest {
     }
 
     @Test
+    fun bashToolErrorWithoutAnExitCodeStaysAnExecutionFailure() {
+        val t = history(
+            prompt,
+            assistant("a1", toolUse("t1", "Bash", """{"command":"pwd"}""")),
+            result("r1", "t1", "<tool_use_error>Unable to start shell</tool_use_error>", true)
+        )
+        val call = tools(t).getValue("t1")
+        assertEquals("FAILED", call.status)
+        assertNull(call.exitCode)
+        assertEquals("Unable to start shell", call.output)
+    }
+
+    @Test
     fun toolUseErrorTagsAreStripped() {
         val t = history(
             prompt,

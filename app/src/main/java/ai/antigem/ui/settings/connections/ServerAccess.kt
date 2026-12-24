@@ -131,8 +131,8 @@ internal fun ServerDraft.Ssh() {
                 modifier = Modifier.searchableSetting(SettingsSection.SERVER_SSH, L.settings.serversSettings.privateKeyRecommended).invalidField("sshKey").fillMaxWidth().height(110.dp), minLines = 3, maxLines = 4, shape = RoundedCornerShape(10.dp),
                 textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 10.sp)
             )
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { keyPicker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)) {
+            SettingsActions(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                OutlinedButton(onClick = { keyPicker.launch(arrayOf("*/*")) }, shape = RoundedCornerShape(8.dp)) {
                     Text(L.settings.serversSettings.chooseKeyFile, Modifier.searchableSetting(SettingsSection.SERVER_SSH, L.settings.serversSettings.chooseKeyFile), fontSize = 14.sp)
                 }
                 OutlinedButton(
@@ -142,7 +142,7 @@ internal fun ServerDraft.Ssh() {
                         if (SshSessionFactory.looksLikePrivateKey(text)) { sshKey = text.trim(); sshTestStatus = null; saveFeedback = null }
                         else Toast.makeText(context, L.settings.serversSettings.theClipboardDoesNotHoldA, Toast.LENGTH_SHORT).show()
                     },
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) { Text(L.settings.serversSettings.pasteKey, Modifier.searchableSetting(SettingsSection.SERVER_SSH, L.settings.serversSettings.pasteKey), fontSize = 14.sp) }
             }
             if (sshKey.isNotBlank()) {

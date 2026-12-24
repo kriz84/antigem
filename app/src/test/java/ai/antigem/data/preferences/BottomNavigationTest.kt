@@ -1,11 +1,57 @@
 package ai.antigem.data.preferences
 
+import ai.antigem.domain.model.AgentKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BottomNavigationTest {
+    @Test fun chatShortcutsRoundTripAlongsideAllPagesWithoutChangingOverview() {
+        val first = NavigationChat("Chat,One", "Deploy, Friday", AgentKind.CODEX, "rocket")
+        val second = NavigationChat("Chat%2COne", "Ideas", AgentKind.CLAUDE, image = "custom")
+        val nav = BottomNavigation(style = NavigationStyle.BOTH, pins = BottomNavigation.pages)
+            .withChat(first).withChat(second)
+        val order = listOf(second.key, "chat", first.key) + (BottomNavigation.pages - "chat")
+        val moved = nav.withVisiblePins(order, network = true)
+        val restored = BottomNavigation.restore("BOTH", moved.pins.joinToString(","), null, null, null,
+            savedChats = moved.savedChats())
+        assertEquals(moved, restored)
+        assertEquals(order, restored.pins)
+        assertEquals(BottomNavigation.pages, restored.overview)
+        assertEquals(second, restored.chats[second.key])
+    }
+
+    @Test fun editingAnIconKeepsItsSlotAndRemovingTheChatKeepsThePage() {
+        val chat = NavigationChat("chat", "Planning", AgentKind.LOCAL, image = "custom")
+        val saved = BottomNavigation().withChat(chat)
+        val moved = saved.withVisiblePins(listOf(chat.key) + BottomNavigation.defaultPins, network = false)
+        val edited = moved.withChat(chat.copy(icon = "idea", image = null))
+        assertEquals(moved.pins, edited.pins)
+        assertEquals("idea", edited.chats.getValue(chat.key).icon)
+        assertEquals(BottomNavigation(), edited.withVisiblePins(edited.pins - chat.key, network = false))
+        assertEquals(BottomNavigation(), edited.withoutChat(chat.id))
+    }
+
+    @Test fun shortcutsDoNotCountTowardTheMinimumWhenNetworkIsHidden() {
+        val chat = NavigationChat("test", "Review", AgentKind.AGY)
+        val nav = BottomNavigation(pins = listOf("notes", "network", "ide")).withChat(chat)
+        assertEquals(nav, nav.withVisiblePins(nav.pins - "notes", network = true))
+        assertEquals(listOf("notes", "ide", chat.key, "chat"), nav.visiblePins(false))
+        val reordered = nav.withVisiblePins(nav.visiblePins(false).reversed(), network = false)
+        assertEquals(listOf("chat", "network", chat.key, "ide", "notes"), reordered.visiblePins(true))
+        assertEquals(listOf("chat", "ide", "notes"), reordered.withoutChat(chat.id).visiblePins(false))
+    }
+
+    @Test fun brokenOrMissingChatMetadataLeavesOrdinaryPagesUsable() {
+        val pages = listOf("files", "notes", "chat")
+        val pins = (pages + "conversation:unknown").joinToString(",")
+        val nav = BottomNavigation.restore("BOTTOM", pins, null, null, null, savedChats = "{")
+        assertTrue(nav.enabled)
+        assertEquals(pages, nav.pins)
+        assertTrue(nav.chats.isEmpty())
+    }
+
     @Test fun existingUsersKeepPillsAndUnknownValuesHaveSafeDefaults() {
         assertEquals(BottomNavigation(), BottomNavigation.restore(null, null, null, null, null))
         val restored = BottomNavigation.restore("old", "chat,chat,unknown", "old", null, null)

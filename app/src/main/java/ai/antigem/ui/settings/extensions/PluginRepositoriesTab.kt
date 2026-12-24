@@ -189,9 +189,8 @@ private fun RepoPluginRow(repo: PluginRepo, plugin: RepoPlugin, busy: Boolean, o
                 }, style = MaterialTheme.typography.labelSmall, color = if (comparison != null && comparison > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        SettingsActions(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp, Alignment.End)) {
             TextButton(onClick = onView) { Text(L.settings.pluginRepositoriesTab.view) }
-            Spacer(Modifier.width(6.dp))
             when {
                 installed == null -> Button(enabled = !busy, onClick = onInstall, contentPadding = PaddingValues(horizontal = 14.dp)) { Text(L.common.install) }
                 comparison != null && comparison > 0 -> Button(enabled = !busy, onClick = onInstall, contentPadding = PaddingValues(horizontal = 14.dp)) { Text(L.common.update) }

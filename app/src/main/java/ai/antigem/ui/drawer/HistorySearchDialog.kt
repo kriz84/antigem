@@ -165,7 +165,8 @@ internal fun SearchChatsDialog(
                                 color = if (currentConversationId == chat.id) colors.secondaryContainer else colors.surfaceContainer
                             ) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(chat.title, style = ChatType.history, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(chat.title.ifBlank { L.drawer.chatHistoryDrawer.noTitle },
+                                        style = ChatType.history, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (!preview.isNullOrBlank()) Text(preview, style = ChatType.subtitle, maxLines = 2,
                                         overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
                                     val details = listOfNotNull(

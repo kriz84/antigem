@@ -1,5 +1,7 @@
 package ai.antigem.ui.components
 
+import ai.antigem.data.power.BatteryAccess
+import androidx.compose.material.icons.outlined.BatteryChargingFull
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -81,21 +83,23 @@ object PermissionUtils {
 }
 
 /**
- * The three permissions the app asks for (notifications are needed, files and the microphone can wait), read again
+ * App permissions and optional battery access, read again
  * when the user comes back from Android's settings. [rememberAppPermissionsState] wires the system requests.
  */
-class AppPermissionsState internal constructor(notification: Boolean, storage: Boolean, audio: Boolean) {
+class AppPermissionsState internal constructor(notification: Boolean, storage: Boolean, audio: Boolean, battery: Boolean) {
     var notification by mutableStateOf(notification)
         internal set
     var storage by mutableStateOf(storage)
         internal set
     var audio by mutableStateOf(audio)
         internal set
+    var battery by mutableStateOf(battery)
+        internal set
     internal var requestNotification: () -> Unit = {}
     internal var requestStorage: () -> Unit = {}
     internal var requestAudio: () -> Unit = {}
 
-    val allowedCount: Int get() = listOf(notification, storage, audio).count { it }
+    val allowedCount: Int get() = listOf(notification, storage, audio, battery).count { it }
 }
 
 @Composable
@@ -106,7 +110,8 @@ fun rememberAppPermissionsState(): AppPermissionsState {
         AppPermissionsState(
             PermissionUtils.hasNotificationPermission(context),
             PermissionUtils.hasStoragePermission(context),
-            PermissionUtils.hasAudioPermission(context)
+            PermissionUtils.hasAudioPermission(context),
+            BatteryAccess.unrestricted(context)
         )
     }
 
@@ -117,6 +122,7 @@ fun rememberAppPermissionsState(): AppPermissionsState {
                 state.notification = PermissionUtils.hasNotificationPermission(context)
                 state.storage = PermissionUtils.hasStoragePermission(context)
                 state.audio = PermissionUtils.hasAudioPermission(context)
+                state.battery = BatteryAccess.unrestricted(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -197,7 +203,7 @@ fun rememberAppPermissionsState(): AppPermissionsState {
     return state
 }
 
-/** The card with the three permissions: each with its Allow button, a check once it is allowed. */
+/** The card with the permissions: each with its Allow button, a check once it is allowed. */
 @Composable
 fun AppPermissionsCard(
     state: AppPermissionsState,
@@ -222,6 +228,21 @@ fun AppPermissionsCard(
                 required = true,
                 isGranted = state.notification,
                 onAllow = { state.requestNotification() }
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 68.dp),
+                color = AppColors.border.copy(alpha = if (isDark) 0.25f else 0.6f)
+            )
+            val context = LocalContext.current
+            PermissionRow(
+                allowButton = allowButton,
+                icon = Icons.Outlined.BatteryChargingFull,
+                accent = GeminiBlue,
+                title = L.settings.power.unrestricted,
+                subtitle = L.settings.power.onboarding,
+                required = false,
+                isGranted = state.battery,
+                onAllow = { BatteryAccess.open(context) }
             )
             HorizontalDivider(
                 modifier = Modifier.padding(start = 68.dp),
@@ -274,7 +295,7 @@ fun AppPermissionsDialog(
     val textPrimary = if (isDark) TextPrimaryDark else TextPrimaryLight
     val textSecondary = if (isDark) TextSecondaryDark else TextSecondaryLight
     val allowedCount = state.allowedCount
-    val progress by animateFloatAsState(allowedCount / 3f, label = "permProgress")
+    val progress by animateFloatAsState(allowedCount / 4f, label = "permProgress")
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -349,7 +370,7 @@ fun AppPermissionsDialog(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = L.components.appPermissions.allowedcountOf3Allowed(allowedCount),
+                        text = L.components.appPermissions.allowedOfTotal(allowedCount, 4),
                         fontSize = 12.5.sp,
                         color = textSecondary
                     )
@@ -509,4 +530,20 @@ private fun PermissionRow(
             }
         }
     }
+}
+
+/** Includes changes made outside AntiGem while the user was in Android Settings. */
+@Composable
+internal fun rememberBatteryExemption(): Boolean {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var allowed by remember(context) { mutableStateOf(BatteryAccess.unrestricted(context)) }
+    DisposableEffect(owner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) allowed = BatteryAccess.unrestricted(context)
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return allowed
 }

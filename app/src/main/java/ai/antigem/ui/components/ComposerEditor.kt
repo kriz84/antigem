@@ -69,7 +69,7 @@ internal fun ComposerPanel(
 
 /** Keep the fine glass rim and recording state without darkening the wallpaper outside the editor. */
 @Composable
-private fun Modifier.composerPanel(voice: Boolean, cancelling: Boolean): Modifier {
+internal fun Modifier.composerPanel(voice: Boolean, cancelling: Boolean): Modifier {
     val page = LocalChatPage.current
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < .5f

@@ -111,18 +111,7 @@ internal fun CloneEditorDialog(
     val urlValid = trimmedUrl.startsWith("https://") && repoNameOf(trimmedUrl).isNotBlank()
     val nameValid = projectName.isBlank() || projectName.trim().matches(Regex("[A-Za-z0-9._-]+"))
 
-    val activity = (context as? android.app.Activity) ?: ((context as? android.content.ContextWrapper)?.baseContext as? android.app.Activity)
-    DisposableEffect(isRunning) {
-        val window = activity?.window
-        if (isRunning) {
-            window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-        onDispose {
-            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-    }
+    ai.antigem.ui.components.KeepScreenOn(isRunning)
 
     fun startClone() {
         if (isRunning) return

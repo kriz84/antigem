@@ -31,7 +31,7 @@ internal fun DisplayApp(state: X11.State) {
     val app = state.app
     val context = LocalContext.current
     val idle = state.task == null
-    searchDependency(true, "settings.x11Desktop.termuxX11App", L.settings.x11Desktop.termuxX11App) {
+    searchDependency(state.ready, "settings.x11Desktop.termuxX11App", L.settings.x11Desktop.termuxX11App) {
         when (it) {
             "settings.x11Desktop.downloadInstall" -> app != null
             "common.update" -> !state.appOk
@@ -40,7 +40,7 @@ internal fun DisplayApp(state: X11.State) {
             else -> false
         }
     }
-    searchDependency(!state.desktopOk || state.running, "settings.x11Desktop.desktop", L.settings.x11Desktop.desktop) {
+    searchDependency(state.ready && (!state.desktopOk || state.running), "settings.x11Desktop.desktop", L.settings.x11Desktop.desktop) {
         it == "settings.terminal.repair"
     }
     ConnectionCard {
@@ -66,6 +66,7 @@ internal fun DisplayApp(state: X11.State) {
             return@ConnectionCard
         }
         when {
+            !state.ready -> Hint(L.settings.x11Desktop.antigemsOwnBuildOfTermuxX11)
             app == null -> {
                 Text(L.common.notInstalled)
                 Hint(L.settings.x11Desktop.antigemsOwnBuildOfTermuxX11)
@@ -99,12 +100,12 @@ internal fun DisplayApp(state: X11.State) {
 
 @Composable
 internal fun DisplayCommand(state: X11.State) {
-    searchDependency(!state.companionOk, "settings.terminal.command", L.settings.terminal.command) { it == "common.reinstall" }
+    searchDependency(state.ready && !state.companionOk, "settings.terminal.command", L.settings.terminal.command) { it == "common.reinstall" }
     ConnectionCard {
         SearchableSetting(SettingsSection.X11_DESKTOP, L.settings.terminal.command, keywords = "companion deb repair install") {
             Text(L.settings.terminal.command, style = MaterialTheme.typography.titleMedium)
         }
-        Text(when {
+        if (state.ready) Text(when {
             state.companionOk -> L.common.installed
             state.companion != null -> L.settings.x11Desktop.wrongPackage
             else -> L.common.notInstalled
@@ -129,8 +130,8 @@ internal fun DisplayCommand(state: X11.State) {
                 color = MaterialTheme.colorScheme.error)
         }
         if (state.companionOk) SearchableSetting(SettingsSection.X11_DESKTOP, L.common.reinstall, keywords = "companion command") {
-            OutlinedButton(X11::installCompanion, enabled = state.task == null) { Text(L.common.reinstall) }
-        } else Button(X11::installCompanion, enabled = state.task == null) {
+            OutlinedButton(X11::installCompanion, enabled = state.ready && state.task == null) { Text(L.common.reinstall) }
+        } else Button(X11::installCompanion, enabled = state.ready && state.task == null) {
             Text(L.settings.x11Desktop.installNeededcompanion(state.neededCompanion))
         }
         TaskOutput(state, Task.COMPANION)

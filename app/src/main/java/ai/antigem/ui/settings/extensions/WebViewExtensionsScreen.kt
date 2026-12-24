@@ -226,7 +226,7 @@ internal fun WebViewExtensionsScreen(section: SettingsSection, open: (SettingsSe
             val uri = zip!!; zip = null; conflict = null
             install(uri, existing.folderName, existing.id, copy = false, previousVersion = existing.version)
         }) { Text(L.common.update) } },
-        dismissButton = { Row {
+        dismissButton = { SettingsActions(horizontalArrangement = Arrangement.End) {
             TextButton(onClick = { zip = null; conflict = null }) { Text(L.common.cancel) }
             TextButton(onClick = { conflict = null; asNew = true; folder = freeFolder(folder) }) { Text(L.settings.webViewExtensions.installAsNew) }
         } }

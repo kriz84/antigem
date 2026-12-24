@@ -37,18 +37,7 @@ internal fun ScriptExecutionDialog(info: ScriptExecutionInfo, onDismiss: () -> U
     val run = remember(info) { android.os.SystemClock.elapsedRealtime() }
     var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var stopping by remember { mutableStateOf(false) }
-    val activity = (context as? android.app.Activity) ?: ((context as? android.content.ContextWrapper)?.baseContext as? android.app.Activity)
-    DisposableEffect(isRunning) {
-        val window = activity?.window
-        if (isRunning) {
-            window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-        onDispose {
-            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-    }
+    ai.antigem.ui.components.KeepScreenOn(isRunning)
 
     LaunchedEffect(info) {
         job = coroutineContext[kotlinx.coroutines.Job]

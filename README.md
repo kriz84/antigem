@@ -14,13 +14,13 @@
 [![Releases](https://img.shields.io/github/v/release/antigem/antigem?style=flat-square&label=Download)](https://github.com/antigem/antigem/releases)
 [![Total GitHub release downloads](https://img.shields.io/github/downloads/antigem/antigem/total?style=flat-square&label=Downloads&color=blue)](#github-downloads)
 
-[Download](https://github.com/antigem/antigem/releases) · [Website](https://antigem.github.io/) · [Docs & guides](https://antigem.github.io/docs/) · [Changelog](CHANGELOG.md) · [AntiGem for PC](https://github.com/antigem/antigem_for_pc) · [Plugin SDK](extension_docs/README.md) · [Discord](https://discord.gg/pJvvTDTc6G) · [WhatsApp community](https://chat.whatsapp.com/IGQX8q9zSVV0RarG70sclV) · [Donate](https://buymemomo.com/antigem)
+[Download](https://github.com/antigem/antigem/releases) · [App guide](app-guide/README.md) · [Website](https://antigem.github.io/) · [Docs & guides](https://antigem.github.io/docs/) · [Changelog](CHANGELOG.md) · [AntiGem for PC](https://github.com/antigem/antigem_for_pc) · [Plugin SDK](extension_docs/README.md) · [Discord](https://discord.gg/pJvvTDTc6G) · [WhatsApp community](https://chat.whatsapp.com/IGQX8q9zSVV0RarG70sclV) · [Donate](https://buymemomo.com/antigem)
 
 <br>
 
 [![Join the AntiGem Discord](https://img.shields.io/badge/Join%20the%20AntiGem%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/pJvvTDTc6G)
 
-**Get help, share what you build, request features and hear about new releases first.**
+**Get help, share what you build and hear about new releases first.**
 
 <br>
 
@@ -86,7 +86,9 @@ A full tour on a real phone: launch, chats, settings and themes, then Claude Cod
 
 ## What you get
 
-A short tour of everything in the app. Every title opens its full guide on the [website](https://antigem.github.io/docs/). For AI tools, the whole documentation is also one text file: [llms-full.txt](https://antigem.github.io/llms-full.txt) (index: [llms.txt](https://antigem.github.io/llms.txt)).
+**Looking for a setting or trying to do something in AntiGem?** Open the [built-in app guide](app-guide/README.md) or ask `/antigem` in chat. The repository includes the same Markdown the app uses for exact Settings paths, shortcuts and troubleshooting. Choose the guide for your release channel.
+
+Each title below opens a longer guide on the [website](https://antigem.github.io/docs/). AI assistants can also read the website documentation in [llms-full.txt](https://antigem.github.io/llms-full.txt) or browse its [index](https://antigem.github.io/llms.txt).
 
 ### Five coding agents
 
@@ -236,7 +238,7 @@ AntiGem comes in parts that link to each other:
 
 ## Contributing
 
-Issues, ideas and pull requests are welcome. Before you open an issue, read the [issue guide](ISSUE_GUIDE.md). Before you write code, read [CONTRIBUTING.md](CONTRIBUTING.md): every pull request needs an issue that a maintainer approved first. **Translations** go to [AntiGem Languages](https://github.com/antigem/antigem_languages): its README shows how to add or update a language, with or without git. For help, join the [Discord server](https://discord.gg/pJvvTDTc6G) or the [WhatsApp community](https://chat.whatsapp.com/IGQX8q9zSVV0RarG70sclV?s=cl&p=a&mlu=4&ilr=4).
+While [feature requests are paused](ISSUE_GUIDE.md#feature-requests-are-paused), please open issues only for bugs or very small changes to existing features. Include the exact AntiGem version in every issue. Before you write code, read [CONTRIBUTING.md](CONTRIBUTING.md). Every PR must target `main`, link one open issue and include your own real-device app test. **Translations** go to [AntiGem Languages](https://github.com/antigem/antigem_languages): its README shows how to add or update a language, with or without git. For help, join the [Discord server](https://discord.gg/pJvvTDTc6G) or the [WhatsApp community](https://chat.whatsapp.com/IGQX8q9zSVV0RarG70sclV?s=cl&p=a&mlu=4&ilr=4).
 
 **Docs and guides:** the user guide lives on the [website](https://antigem.github.io/docs/): how to install and set up AntiGem, every screen and setting, the agents, MCP, plugins, mini apps, how-to guides and troubleshooting. Its source is a separate repository, [antigem/antigem_website](https://github.com/antigem/antigem_website). The docs are new and need improvement: if you figured something out, found a page that's wrong or unclear, or want to add a guide or screenshots, please contribute there (every docs page has an **Edit this page on GitHub** link).
 

@@ -1,5 +1,6 @@
 package ai.antigem.ui.claude
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.data.clipboard.SafeClipboard
 import android.widget.Toast
@@ -970,7 +971,7 @@ private fun FetchedModelsDialog(
                 if (models.size > 8) {
                     OutlinedTextField(query, { query = it }, placeholder = { Text(L.common.search) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
-                Row {
+                SettingsActions {
                     TextButton(onClick = { picked = picked + shown.map { it.id }.filter { it !in existing } }) { Text(L.common.selectAll) }
                     TextButton(onClick = { picked = picked - shown.map { it.id }.toSet() }) { Text(L.claude.providers.none) }
                 }
@@ -1236,7 +1237,7 @@ private fun ModelsMappingDialog(
         },
         confirmButton = { TextButton(onClick = { onApply(m) }) { Text(L.claude.providers.applyFetch, color = ClaudeAccent) } },
         dismissButton = {
-            Row {
+            SettingsActions(horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { m = ClaudeModelsMapping(); sizeText = "" }) { Text(L.claude.providers.reset) }
                 TextButton(onClick = onDismiss) { Text(L.common.cancel) }
             }

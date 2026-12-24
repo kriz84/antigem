@@ -173,7 +173,7 @@ fun OpenCodeControlsStrip(backend: OpenCodeChatBackend) {
         if (levels.isNotEmpty() && !binary) {
             val level = variant?.takeIf { it != "none" }
             Choice(
-                L.claude.chatControls.effort, Icons.Outlined.Speed, ai.antigem.ui.claude.effortLabel(level), OpenCodeAccent,
+                L.claude.chatControls.effort, Icons.Outlined.Speed, ai.antigem.ui.claude.effortLabel(level), OpenCodeAccent, effortChip = true,
                 options = listOf<String?>(null) + levels, selected = level,
                 label = { ai.antigem.ui.claude.effortLabel(it) }, select = { backend.setVariant(it) }
             )

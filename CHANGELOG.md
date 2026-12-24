@@ -7,6 +7,37 @@ edit it by hand.
 For what the app can do today, see the [README](README.md) and the [docs](https://antigem.github.io/docs/). The whole
 documentation as one text file, for AI tools: [llms-full.txt](https://antigem.github.io/llms-full.txt).
 
+## 3.0.0-beta.6 (beta) · 2026-12-24
+
+1. Added optional quick agent controls above the message box. Turn on Show control chips above the message box in Settings → Chat & navigation → Agent picker
+2. Fixed flickering in the New Chat agent picker. Under Icon row colors, choose monochrome or full-color agent icons
+3. In Settings → Chat & navigation → Sidebar, add an agent filter row and choose whether to show agent icons, agent names, project names and time since last activity. The Settings and More icons now match the chat header
+4. In Settings → Agents → Environment variables, set variables for all local terminals, runs and agents or for one agent. Private is on by default to encrypt saved values and hide them in Settings
+5. Use saved variable in MCP editors to copy non-private values into Stdio environments, HTTP or SSE headers, and Antigravity’s Raw JSON. Copies are saved as plain text and stay unchanged if you edit or delete the original
+6. In Settings → Terminal → Startup commands, choose which commands to run when AntiGem starts and set a delay for each. Each command opens in its own interactive tab using your current Termux, Ubuntu chroot or SSH connection
+7. Fixed new Codex chats losing Jarvis mode and rapid follow-up messages creating duplicate chats
+8. Fixed automatic Termux package installs failing when a package asked whether to keep a modified configuration file. This includes Codex and DeepSeek Harness setup
+9. Settings buttons now move to the next line on narrow screens so long translations stay readable
+
+## 3.0.0-beta.5 (beta) · 2026-12-23
+
+1. Added Storage Analyzer to the file explorer. Open Files → Places → Storage Analyzer to find large files and folders, see what grew since your last scan and move unwanted items to the Recycle bin
+2. Added Settings → Battery & background. Choose how long AntiGem keeps the phone awake for active work, manage battery optimization and control whether the screen stays on during replies
+3. Improved background reliability for agent replies, Teams, Jarvis tasks and Read Aloud when the screen is off or you switch apps
+4. Fixed Codex startup failures caused by missing OpenSSL libraries on older Termux installations. Open Settings → Agents → Codex → Account & CLI and tap Check for updates to repair an existing installation
+5. Fixed Shizuku shell commands and Virtual screen timing out on some Infinix, Tecno and Itel phones
+6. Chat now shows intermediate nonzero command exits and searches with no matches in amber. Step summaries count these separately from failures
+7. Made the sidebar Settings and three-dot icons easier to see. The + menu in chat is narrower and shows one icon and one short label per attachment option
+8. Fixed the Half-moon handle shape. Try opening and closing the switcher in Settings → Chat & navigation → Navigation pills → Main pill & icons
+9. Fixed Settings titles overlapping content while scrolling and improved previews for Text size, Custom fonts, Sidebar, Chat links and navigation pills
+10. Fixed Update Linux system disappearing briefly when returning to Terminal. Linux desktop, Termux:API, Device access and other Settings pages now show controls sooner while status checks run in the background
+
+## 3.0.0-beta.4 (beta) · 2026-12-22
+
+1. Added a customizable bottom navigation bar. Pin and reorder your favorite pages in Settings → Chat & navigation → Bottom navigation
+2. Fixed a database version mismatch that could prevent Teams from opening after an update. Your existing chats and team data are preserved
+3. Network Interceptor now checks its engine at startup and automatically repairs it if a terminal package update replaced it
+
 ## 3.0.0-beta.3 (beta) · 2026-12-22
 
 1. Follow Teams members’ tool calls, thinking and elapsed time live. Group chats now show avatars and group messages by sender
@@ -61,7 +92,7 @@ documentation as one text file, for AI tools: [llms-full.txt](https://antigem.gi
 22. Plugins now refresh MCP schemas automatically after updates and show clearer errors when missing approval cancels an install or update
 23. Fixed a UI focus crash when removing focused views in lists, fixed sidebar lag when opening Settings, and fixed floating text selection and navigation pill positioning in right-to-left (Arabic) layouts
 
-## 3.0.0-alpha.2 (alpha) · 2026-12-22
+## 3.0.0-alpha.2 (alpha) · 2026-12-24
 
 1. Added more options to Settings. The update is still in progress.
 
@@ -70,7 +101,7 @@ documentation as one text file, for AI tools: [llms-full.txt](https://antigem.gi
 1. First AntiGem v3 alpha preview (installs side-by-side as Alpha / ai.antialp)
 2. Improved chat screen,sidebar(setting is in partial pending)
 
-## 2.0.9 · 2026-12-22
+## 2.0.9 · 2026-12-24
 
 1. This is the final update for AntiGem v2: development is now shifting to AntiGem v3 (alpha testing starting soon), and the next update will go straight to v3
 2. Queue follow-up messages while any agent is replying. Edit, reorder or remove messages, pause the queue, or send each one manually

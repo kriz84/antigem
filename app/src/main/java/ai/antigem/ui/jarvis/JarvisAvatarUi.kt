@@ -1,5 +1,6 @@
 package ai.antigem.ui.jarvis
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.data.jarvis.JarvisAvatar
 import ai.antigem.i18n.L
 import android.graphics.Bitmap
@@ -9,12 +10,13 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -109,7 +111,7 @@ internal fun AvatarCropDialog(
                     val my = ((src.height * base * z - v) / 2f).coerceAtLeast(0f)
                     return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
                     Canvas(
                         Modifier.size(side).clip(RoundedCornerShape(8.dp)).pointerInput(src, v) {
@@ -141,7 +143,7 @@ internal fun AvatarCropDialog(
                         value = zoom, valueRange = 1f..MAX_ZOOM, enabled = !busy,
                         onValueChange = { z -> offset = clamp(offset * (z / zoom), z); zoom = z }
                     )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    SettingsActions(Modifier.fillMaxWidth()) {
                         TextButton(enabled = !busy, onClick = {
                             busy = true
                             val current = src
@@ -153,7 +155,7 @@ internal fun AvatarCropDialog(
                         }) { Text(L.jarvis.settings.avatarRotate) }
                         TextButton(enabled = !busy, onClick = { zoom = 1f; offset = Offset.Zero }) { Text(L.jarvis.settings.avatarReset) }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    SettingsActions(Modifier.fillMaxWidth(), Arrangement.End) {
                         TextButton(enabled = !busy, onClick = onDismiss) { Text(L.common.cancel) }
                         Button(enabled = !busy, onClick = {
                             busy = true

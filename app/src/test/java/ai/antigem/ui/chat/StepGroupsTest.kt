@@ -6,6 +6,8 @@ import ai.antigem.domain.model.MessageRole
 import ai.antigem.domain.model.ToolCall
 import ai.antigem.domain.model.ToolType
 import ai.antigem.ui.components.MarkdownBlock
+import ai.antigem.ui.components.ToolOutcome
+import ai.antigem.ui.components.outcome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -19,6 +21,59 @@ class StepGroupsTest {
 
     private fun rows(vararg blocks: MarkdownBlock) = blocks.mapIndexed { index, block ->
         ChatFeedItem.AssistantBlock("reply", index, block, isFirst = index == 0, isLast = index == blocks.lastIndex)
+    }
+
+    private val command = ToolCall(id = "cmd", command = "python script.py", status = "FAILED",
+        exitCode = 1, output = "SyntaxError")
+
+    private fun group(message: ChatMessage): ChatFeedItem.StepGroup {
+        val messages = listOf(message)
+        val feed = ChatFeedCache.buildFeedItems(messages, "")
+        return StepGroups.apply(feed, true, 1, emptySet(), messages).first() as ChatFeedItem.StepGroup
+    }
+
+    @Test fun commandExitStaysMutedWhileStreamingOrFollowedByAReplyButNotAtAnUnresolvedEnd() {
+        val message = ChatMessage(conversationId = "exits", role = MessageRole.ASSISTANT,
+            content = "<!-- tool_call:cmd -->", toolCalls = listOf(command))
+        val live = group(message.copy(isStreaming = true))
+        assertEquals(1, summarizeSteps(live.steps).nonZero)
+        assertEquals(1, summarizeSteps(group(message).steps).failed)
+        val error = group(message.copy(content = message.content + "\n\n<!-- error -->API error<!-- /error -->"))
+        assertEquals(1, summarizeSteps(error.steps).failed)
+
+        val finished = group(message.copy(content = message.content + "\n\nHere is the corrected script."))
+        val summary = summarizeSteps(finished.steps)
+        assertEquals(0, summary.failed)
+        assertEquals(1, summary.nonZero)
+        assertEquals("Ran: python script.py", summary.latest)
+        val card = finished.steps.single().block as MarkdownBlock.AgentTool
+        assertEquals(command, card.toolCall)
+        assertEquals(ToolOutcome.NON_ZERO, card.toolCall.outcome(card.hasContinuation))
+    }
+
+    @Test fun laterSuccessSoftensOnlyProcessExitsInAMixedGroup() {
+        val message = ChatMessage(conversationId = "mixed", role = MessageRole.ASSISTANT,
+            content = "<!-- tool_call:cmd -->\n<!-- tool_call:mcp -->\n<!-- tool_call:ok -->",
+            toolCalls = listOf(command, execute.copy(id = "mcp", status = "FAILED", exitCode = 1),
+                command.copy(id = "ok", status = "SUCCESS", exitCode = 0, output = "done")))
+        val summary = summarizeSteps(group(message).steps)
+        assertEquals(3, summary.tools)
+        assertEquals(1, summary.nonZero)
+        assertEquals(1, summary.failed)
+    }
+
+    @Test fun checkExitsAndExecutionFailuresStayDistinct() {
+        val search = command.copy(name = "shell", interactionType = "codex", toolType = ToolType.GREP_SEARCH,
+            command = "git grep missing", output = "")
+        assertEquals(ToolOutcome.NON_ZERO, search.outcome(false))
+        assertEquals(ToolOutcome.FAILED, search.copy(exitCode = 2).outcome(false))
+        assertEquals(ToolOutcome.FAILED, command.copy(command = "grep x file && make").outcome(false))
+        assertEquals(ToolOutcome.NON_ZERO, command.copy(status = "SUCCESS", exitCode = 128).outcome(true))
+        assertEquals(ToolOutcome.FAILED, command.copy(exitCode = null).outcome(true))
+        assertEquals(ToolOutcome.FAILED, command.copy(exitCode = -1).outcome(true))
+        assertEquals(ToolOutcome.STOPPED, command.copy(status = "TERMINATED").outcome(true))
+        assertEquals(ToolOutcome.OTHER, command.copy(status = "REJECTED").outcome(true))
+        assertEquals(ToolOutcome.SUCCESS, command.copy(status = "SUCCESS", exitCode = 0).outcome(false))
     }
 
     @Test fun tableAndTrailingParagraphSurviveTheHandoffFromLiveStepsToWorked() {

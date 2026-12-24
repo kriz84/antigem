@@ -3,6 +3,8 @@ package ai.antigem.ui.components
 import ai.antigem.AppViewMode
 import ai.antigem.data.preferences.BottomNavigation
 import ai.antigem.data.preferences.NavigationSize
+import ai.antigem.domain.model.Conversation
+import ai.antigem.ui.teams.TeamsNav
 import ai.antigem.i18n.L
 import ai.antigem.theme.isAppInDarkTheme
 import ai.antigem.theme.LocalUiSurfaceConfig
@@ -25,7 +27,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.material.GlassDefaults
@@ -70,7 +72,7 @@ internal val BottomBarVerticalPadding = 8.dp
 private val TabInset = 4.dp
 private val DividerHeight = 5.dp
 
-// Allow for the chat column's 820 dp cap even with all ten destinations pinned.
+// Allow for the chat column's 820 dp cap even with an overflowing row.
 private fun navigationPanelWidth(count: Int) =
     minOf(80.dp * count + TabInset * 2, 820.dp - BottomBarSidePadding * 2)
 
@@ -78,7 +80,8 @@ private fun navigationPanelWidth(count: Int) =
 internal class EmbeddedNavigation(
     val tabHeight: Dp,
     val pins: List<String>,
-    val haptics: Boolean,
+    val config: BottomNavigation,
+    val conversation: StateFlow<Conversation?>,
     val onOpen: (String) -> Unit,
     val onOverview: () -> Unit
 ) {
@@ -87,6 +90,14 @@ internal class EmbeddedNavigation(
 }
 
 internal val LocalEmbeddedNavigation = compositionLocalOf<EmbeddedNavigation?> { null }
+
+private fun BottomNavigation.tabs(pins: List<String>) = pins.mapNotNull { id ->
+    val chat = chats[id]
+    if (chat == null) overviewPage(id) else OverviewPage(
+        id, AppViewMode.CHAT, L.settings.bottomNav.shortcutLabel(chat.title.ifBlank { L.common.chat }),
+        chatPinIcon(chat.icon), chat.image
+    )
+}
 
 @Composable
 internal fun embeddedTabHeight(): Dp = LocalEmbeddedNavigation.current?.height ?: 0.dp
@@ -102,7 +113,12 @@ internal fun embeddedTabClearance(): Dp {
 internal fun EmbeddedTabs(active: AppViewMode, modifier: Modifier = Modifier) {
     val nav = LocalEmbeddedNavigation.current ?: return
     val page = if (active == AppViewMode.CHAT) LocalChatPage.current else null
-    val pages = nav.pins.mapNotNull(::overviewPage)
+    val pages = nav.config.tabs(nav.pins)
+    val selectedChat = if (active == AppViewMode.CHAT && nav.config.chats.isNotEmpty()) {
+        val current by nav.conversation.collectAsState()
+        val team by TeamsNav.mainChatId.collectAsState()
+        if (team == null) current?.let { nav.config.shortcutKey(it.id, it.agent) } else null
+    } else null
     val colors = MaterialTheme.colorScheme
     val line = colors.onSurface.copy(alpha = .14f)
     val clear = line.copy(alpha = 0f)
@@ -114,8 +130,8 @@ internal fun EmbeddedTabs(active: AppViewMode, modifier: Modifier = Modifier) {
         }
         Box(Modifier.widthIn(max = nav.panelWidth).fillMaxWidth().height(nav.tabHeight)
             .padding(horizontal = TabInset).clip(RoundedCornerShape(16.dp))) {
-            NavigationTabs(pages, active, nav.haptics, page,
-                colors.onSurface, colors.primary, nav.onOpen, nav.onOverview)
+            NavigationTabs(pages, active, nav.config.haptics, page,
+                colors.onSurface, colors.primary, nav.onOpen, nav.onOverview, selectedChat)
         }
     }
 }
@@ -251,7 +267,7 @@ internal fun BottomNavigationPreview(config: BottomNavigation, pins: List<String
         NavigationCapsule(config.copy(haptics = false), pins, overviewPage(current)?.mode,
             config.barHeight(), page,
             surface = if (page == null) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
-            onOpen = { current = it }, onOverview = null)
+            onOpen = { current = it }, onOverview = null, selectedId = current)
     }
 }
 
@@ -287,10 +303,11 @@ private fun NavigationCapsule(
     surface: Color,
     onOpen: (String) -> Unit,
     onOverview: (() -> Unit)?,
-    customPalette: Boolean = false
+    customPalette: Boolean = false,
+    selectedId: String? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val pages = pins.mapNotNull(::overviewPage)
+    val pages = config.tabs(pins)
     if (pages.isEmpty()) return
     // Editor and terminal palettes can be independent of the app's day/night mode.
     val ink = when {
@@ -301,7 +318,7 @@ private fun NavigationCapsule(
     val accent = if (customPalette) lerp(colors.primary, ink, .55f) else colors.primary
     Box(Modifier.widthIn(max = navigationPanelWidth(pages.size)).fillMaxWidth().height(height)
         .navigationSurface(page, surface, ink).clip(CircleShape).padding(horizontal = TabInset)) {
-        NavigationTabs(pages, active, config.haptics, page, ink, accent, onOpen, onOverview)
+        NavigationTabs(pages, active, config.haptics, page, ink, accent, onOpen, onOverview, selectedId)
     }
 }
 
@@ -316,10 +333,15 @@ private fun NavigationTabs(
     ink: Color,
     accent: Color,
     onOpen: (String) -> Unit,
-    onOverview: (() -> Unit)?
+    onOverview: (() -> Unit)?,
+    selectedId: String?
 ) {
     if (pages.isEmpty()) return
-    val index = pages.indexOfFirst { it.mode == active }
+    val index = when {
+        selectedId != null -> pages.indexOfFirst { it.id == selectedId }
+        active == AppViewMode.CHAT -> pages.indexOfFirst { it.id == "chat" }
+        else -> pages.indexOfFirst { it.mode == active }
+    }
     // Retained panes share the visible range. Only the foreground pane may
     // scroll a newly selected tab into view. The Settings preview stays local.
     val scroll = LocalBottomBar.current?.scroll ?: rememberScrollState()
@@ -503,7 +525,7 @@ private fun SlidingTabs(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(tab.icon, tab.label, Modifier.size(25.dp), tint)
+                    NavigationIcon(tab.icon, tab.image, tab.label, Modifier.size(25.dp), tint)
                 }
             }
         }

@@ -589,19 +589,11 @@ private fun BackgroundSection(app: MiniApp, tick: Int, refresh: () -> Unit) {
     }
     if (tasks.length() > 0 || app.backgroundScript != null) {
         Text(L.miniapps.miniAppUi.runsOfMaxRunsPerDay(runs, MiniAppScheduler.MAX_RUNS_PER_DAY), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val pm = context.getSystemService(android.os.PowerManager::class.java)
-        if (!pm.isIgnoringBatteryOptimizations(context.packageName)) {
+        if (!ai.antigem.ui.components.rememberBatteryExemption()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(L.miniapps.miniAppUi.androidMayDelayOrSkipBackground, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-                @android.annotation.SuppressLint("BatteryLife")
-                val allow = {
-                    runCatching {
-                        context.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}")))
-                    }
-                    refresh()
-                }
-                TextButton(onClick = allow) { Text(L.common.allow) }
+                TextButton(onClick = { ai.antigem.data.power.BatteryAccess.open(context) }) { Text(L.common.allow) }
             }
         }
     }

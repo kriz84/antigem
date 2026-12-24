@@ -2,6 +2,7 @@ package ai.antigem.ui.navigation
 
 import ai.antigem.AppViewMode
 import ai.antigem.data.local.LocalTerminalManager
+import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.agents.AgentStatusEntry
 import ai.antigem.ui.chat.ChatViewModel
 import ai.antigem.ui.drawer.HistoryPaneState
@@ -62,6 +63,8 @@ internal class WindowNavigation(
     private val rootBack: () -> Unit,
 ) {
     val preview = BackPreview()
+    val chatTabs = BottomChatTabs()
+    private var pendingShortcut: kotlinx.coroutines.Job? = null
     var agentStatuses by mutableStateOf<List<AgentStatusEntry>>(emptyList())
     var prepareHome by mutableStateOf(false)
     var installed by mutableStateOf<Boolean?>(null)
@@ -90,6 +93,7 @@ internal class WindowNavigation(
             val current = vm.currentConversation.value
             if (current?.id == chat.id && current.agent == chat.agent && TeamsNav.mainChatId.value == null) return
         }
+        if (chat != null) rememberMainChat()
         if (history.activeMode != mode || chat != null) leaving()
         history.push(mode, chat, teams)
         if (id == visitId) return
@@ -98,6 +102,51 @@ internal class WindowNavigation(
             drawer.closeForChat()
             vm.openChatFromOutside(chat.id, chat.agent)
         }
+    }
+
+    fun rememberMainChat() {
+        if (chatTabs.config == null) return
+        val current = vm.currentConversation.value ?: return
+        chatTabs.remember(
+            ChatTarget(current.id, current.agent, TeamsNav.mainChatId.value),
+            { vm.unsentVisit(current) }, current.id == vm.newChatDraftId.value,
+            history.chatVisit?.conversations.orEmpty()
+        )
+    }
+
+    /** Returning from a shortcut changes the retained Chat pane without pushing another Chat visit. */
+    fun openMainChatTab() {
+        if (history.activeMode != AppViewMode.CHAT) open(AppViewMode.CHAT)
+        pendingShortcut?.cancel()
+        pendingShortcut = null
+        val current = vm.currentConversation.value ?: return
+        if (!chatTabs.pinned(ChatTarget(current.id, current.agent, TeamsNav.mainChatId.value))) return
+
+        drawer.closeForChat()
+        val previous = chatTabs.regular()
+        history.top.conversations.clear()
+        if (previous != null) {
+            val target = previous.target
+            if (vm.restoreVisitedChat(target.id, target.agent, previous.draft, previous.shared)) {
+                history.top.conversations.addAll(previous.callers)
+                if (target.team != null) TeamsNav.openChatInMain(target.team)
+                return
+            }
+        }
+        vm.startNewChat()
+    }
+
+    /** Bottom shortcuts and drawer rows replace the current chat within the same visit. */
+    fun selectHistoryChat(id: String, agent: AgentKind? = null) {
+        val current = vm.currentConversation.value
+        if (current?.id != id || (agent != null && current.agent != agent) || TeamsNav.mainChatId.value != null) {
+            rememberMainChat()
+        }
+        if (history.activeMode != AppViewMode.CHAT) open(AppViewMode.CHAT)
+        drawer.closeForChat()
+        TeamsNav.closeMainChat()
+        history.top.conversations.clear()
+        pendingShortcut = vm.selectHistoryChat(id, agent)
     }
 
     fun openChatLink(target: ChatTarget) {

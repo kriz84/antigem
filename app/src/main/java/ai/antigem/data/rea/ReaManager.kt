@@ -2,7 +2,6 @@ package ai.antigem.data.rea
 
 import android.content.Context
 import kotlinx.coroutines.ensureActive
-import android.os.PowerManager
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
@@ -247,7 +246,7 @@ object ReaManager {
     @Volatile private var job: Job? = null
     @Volatile private var runInstall: ChrootInstall? = null
     @Volatile private var stopJob: Job? = null
-    private var wakeLock: PowerManager.WakeLock? = null
+    private val wakeLock = ai.antigem.data.power.CpuLock("AntiGem:rea-setup")
 
     private val http by lazy {
         OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
@@ -952,7 +951,7 @@ object ReaManager {
                 it.copy(task = task, runId = it.runId + 1, outputHidden = false, stopping = false, logTask = task, log = emptyList(), progress = null, message = null, isError = false,
                     installing = null, batch = emptyList(), batchIndex = 0)
             }
-            acquireWakeLock()
+            wakeLock.acquire(appContext, 3 * 60 * 60 * 1000L)
             try {
                 UbuntuSetup.checkTarget(target?.path)
                 if (task in setOf("doctor", "tools", "uninstall", "remove-container", "clean-cache", "uninstall-flutter") ||
@@ -967,7 +966,7 @@ object ReaManager {
                 appendLog("✗ ${e.message ?: e.javaClass.simpleName}")
                 report(e.message ?: L.rea.manager.failed, isError = true)
             } finally {
-                releaseWakeLock()
+                wakeLock.release()
                 pidFile.delete()
                 // also after Stop (the job is cancelled; reading the chroot's status still has to happen)
                 withContext(NonCancellable) {
@@ -1112,21 +1111,6 @@ object ReaManager {
     }
 
     private fun appendLog(line: String) = _state.update { it.copy(log = (it.log + line).takeLast(600)) }
-
-    private fun acquireWakeLock() {
-        runCatching {
-            val pm = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AntiGem:rea-setup").apply {
-                setReferenceCounted(false)
-                acquire(3 * 60 * 60 * 1000L)
-            }
-        }.onFailure { Log.w(TAG, "wake lock: ${it.message}") }
-    }
-
-    private fun releaseWakeLock() {
-        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
-        wakeLock = null
-    }
 
     /** SIGTERM to [root] and every process under it (read from /proc; all run as this app's UID), SIGKILL to survivors. */
     private suspend fun killTree(root: Int) {

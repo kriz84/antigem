@@ -196,7 +196,7 @@ internal fun ClaudePluginsPage(deps: ClaudeSettingsDeps) {
                             }
                             if (p.description.isNotBlank()) Text(p.description, fontSize = 11.5.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                            SettingsActions(Modifier.padding(top = 6.dp), Arrangement.spacedBy(6.dp)) {
                                 OutlinedButton(onClick = { deps.config.pluginAction("update", ClaudePluginAction(plugin = p.key)) }, enabled = op == null) { Text(L.common.update, fontSize = 12.sp) }
                                 OutlinedButton(onClick = { pending = ai.antigem.ui.settings.PluginRemoval(p.key, L.settings.extensions.removeAgentPlugin(p.key)) { deps.config.pluginAction("uninstall", ClaudePluginAction(plugin = p.key, scope = p.scope)) } }, enabled = op == null) {
                                     Text(L.common.uninstall, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
@@ -214,9 +214,10 @@ internal fun ClaudePluginsPage(deps: ClaudeSettingsDeps) {
                             modifier = Modifier.fillMaxWidth()
                         )
                     } }
-                    item(key = "count") { ToolHint(if (searching) L.claude.settings.searching else L.settings.targets.plugins(results.size)) }
-                    items(results.size, key = { "a_" + results[it].key }) { i ->
-                        val p = results[i]
+                    // Keep the count, keys and rows on the same list when a search finishes.
+                    val visibleResults = results
+                    item(key = "count") { ToolHint(if (searching) L.claude.settings.searching else L.settings.targets.plugins(visibleResults.size)) }
+                    items(visibleResults, key = { "a_" + it.key }) { p ->
                         val op = ops[p.key]
                         ClaudeCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {

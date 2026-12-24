@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.ui.settings.components.settingsScroll
 
 import androidx.compose.foundation.background
@@ -378,7 +379,7 @@ private fun HistoryViewer(chat: MemoryBridgeClient.HistoryChat, onSaved: () -> U
             ) { Text(if (saving) L.common.saving else L.common.save) }
         },
         dismissButton = {
-            Row {
+            SettingsActions(horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = { confirmRemove = true }, enabled = !busy) {
                     Text(if (removing) L.common.removing else L.common.remove, color = MaterialTheme.colorScheme.error)
                 }

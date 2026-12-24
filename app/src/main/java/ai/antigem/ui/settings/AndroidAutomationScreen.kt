@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.adb.AdbConnectManager
@@ -40,7 +41,6 @@ import ai.antigem.ui.settings.search.searchableSetting
  * Android Automation has no on/off switch: it is "on" once the user grants the Accessibility service here,
  * and the android_automation_mcp server refuses to connect until then.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbConnect: () -> Unit, agentLinks: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -129,8 +129,11 @@ fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCo
                 CheckRow(L.settings.androidAutomation.antigemAndroidAutomation, enabledInSettings)
                 CheckRow(L.common.running, running)
                 if (!running) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(modifier = Modifier.searchableSetting(SettingsSection.ANDROID_AUTOMATION, L.settings.androidAutomation.openAccessibility), onClick = ::openAccessibility) { Text(L.settings.androidAutomation.openAccessibility) }
+                    SettingsActions(Modifier.fillMaxWidth()) {
+                        Button(
+                            modifier = Modifier.searchableSetting(SettingsSection.ANDROID_AUTOMATION, L.settings.androidAutomation.openAccessibility),
+                            onClick = ::openAccessibility
+                        ) { Text(L.settings.androidAutomation.openAccessibility, textAlign = TextAlign.Center) }
                         if (accessReady) OutlinedButton(
                             enabled = !enablingViaAdb,
                             onClick = {
@@ -146,7 +149,13 @@ fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCo
                                     }
                                 }
                             }
-                        ) { Text(if (enablingViaAdb) L.settings.androidAutomation.turningOn else L.settings.androidAutomation.turnOnWithLabel(accessMode.label)) }
+                        ) {
+                            Text(
+                                if (enablingViaAdb) L.settings.androidAutomation.turningOn
+                                else L.settings.androidAutomation.turnOnWithLabel(accessMode.label),
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                     adbError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
                     if (android.os.Build.VERSION.SDK_INT >= 33) {

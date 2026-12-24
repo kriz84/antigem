@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       variant:
-        description: ARM64 · check scripts, verify both locally on runner, or publish selected builds
+        description: ARM64 · check, verify without publishing, or publish signed APKs
         type: choice
         required: true
         default: check
@@ -21,9 +21,7 @@ jobs:
   android:
     if: >-
       github.ref == 'refs/heads/main-dev' ||
-      github.ref == 'refs/heads/main' ||
-      github.ref == 'refs/heads/standalone-dev' ||
-      github.ref == 'refs/heads/standalone'
+      github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
@@ -36,6 +34,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Fetch pinned Termux builds (am.apk and terminal JNI)
+        shell: bash
+        run: |
+          git submodule update --init --depth 1 termux-am termux-terminal-emulator
+          for module in termux-am termux-terminal-emulator; do
+            test "$(git -C "$module" rev-parse HEAD)" = "$(git rev-parse "HEAD:$module")"
+          done
 
       - name: Check runner, package IDs, scripts and changelog
         shell: bash
@@ -64,13 +70,17 @@ jobs:
           log-accepted-android-sdk-licenses: false
           packages: platform-tools
 
-      - name: Prepare ARM64 dependencies
+      - name: Prepare pinned X11, language and Android build tools
         if: env.VARIANT != 'check'
         run: bash scripts/gitea/prepare.sh
 
       - name: Build pinned ARM64 container engine
         if: env.VARIANT != 'check'
         run: bash scripts/gitea/engine.sh
+
+      - name: Build Network Interceptor for Android ARM64
+        if: env.VARIANT != 'check'
+        run: bash scripts/netcap_release/netcap_release.sh build-arm64 "$BUILD_ROOT"
 
       - name: Test both variants with disposable keys and no publication
         if: env.VARIANT == 'verify'
@@ -98,6 +108,10 @@ jobs:
           ANTIGEM_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: bash scripts/gitea/build.sh release
 
+      - name: Check the entire download set and produce SHA256SUMS
+        if: env.VARIANT != 'check'
+        run: python3 scripts/gitea/publish.py prepare
+
       - name: Publish verified files to Gitea Releases
         if: env.VARIANT == 'debug' || env.VARIANT == 'release' || env.VARIANT == 'both'
         env:
@@ -106,7 +120,7 @@ jobs:
           REPO: ${{ github.repository }}
           REVISION: ${{ github.sha }}
           RUN_ID: ${{ github.run_id }}
-        run: python3 scripts/gitea/publish.py
+        run: python3 scripts/gitea/publish.py gitea
 
       - name: Remove temporary build files
         if: always()

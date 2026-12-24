@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.ui.settings.components.settingsScroll
 import ai.antigem.ui.settings.search.searchTarget
 import androidx.compose.ui.focus.FocusRequester
@@ -302,7 +303,7 @@ private fun EntryEditor(
             ) { Text(L.common.save) }
         },
         dismissButton = {
-            Row {
+            SettingsActions(horizontalArrangement = Arrangement.End) {
                 if (!isNew) TextButton(onClick = { confirmDelete = true }) { Text(L.common.delete, color = MaterialTheme.colorScheme.error) }
                 TextButton(onClick = closeEditor) { Text(L.common.cancel) }
             }

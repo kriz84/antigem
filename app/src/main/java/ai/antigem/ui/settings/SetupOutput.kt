@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.i18n.L
 import ai.antigem.data.clipboard.SafeClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -105,11 +106,11 @@ internal fun InstallationLog(
     var expanded by rememberSaveable(run) { mutableStateOf(false) }
     val scroll = key(run) { rememberScrollState() }
     var follow by rememberSaveable(run) { mutableStateOf(true) }
-    Row(Modifier.fillMaxWidth()) {
+    SettingsActions(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         TextButton(onClick = {
             localVisible = !visible
             setHidden?.invoke(visible)
-        }, modifier = Modifier.weight(1f)) {
+        }) {
             Text(if (visible) L.settings.setup.hideLog else L.settings.setup.viewLog)
         }
         if (visible) TextButton(onClick = { expanded = true }) { Text(L.common.expand) }
@@ -223,9 +224,10 @@ internal fun SetupDisclosure(title: String, expanded: Boolean, change: (Boolean)
     }
 }
 
-/** A visit may still be composed behind search, another page, or Android's permission activity. */
+/** A visit may still be composed behind search, another page, or Android's permission activity.
+ * Only passive local reads can start before the transition finishes. */
 @Composable
-internal fun setupForeground(): Boolean {
+internal fun setupForeground(waitForTransition: Boolean = true): Boolean {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var resumed by remember(lifecycle) {
         mutableStateOf(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
@@ -237,7 +239,7 @@ internal fun setupForeground(): Boolean {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    return LocalSettingsReady.current && resumed
+    return resumed && (if (waitForTransition) LocalSettingsReady.current else LocalSettingsPresented.current)
 }
 
 /** Compact steps keep the selected plan outside the disclosure. Hidden source drafts stay visit-owned. */

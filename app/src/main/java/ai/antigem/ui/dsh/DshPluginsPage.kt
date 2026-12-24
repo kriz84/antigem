@@ -1,5 +1,6 @@
 package ai.antigem.ui.dsh
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.data.agent.dsh.DshPluginsAnswer
 import ai.antigem.data.agent.opencode.a
 import ai.antigem.data.agent.opencode.bool
@@ -1068,10 +1069,7 @@ private fun DpInstallCard(
             modifier = Modifier.fillMaxWidth()
         )
         if (normalized.isNotEmpty() && normalized != spec.trim()) DpHint(L.dsh.plugins.installsNormalized(normalized))
-        Row(
-            Modifier.padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
-        ) {
+        SettingsActions(Modifier.padding(top = 8.dp)) {
             OutlinedButton(onClick = onCheck, enabled = normalized.isNotEmpty() && !inspecting) {
                 if (inspecting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                 else Text(L.common.check, fontSize = 12.sp)
@@ -1158,9 +1156,7 @@ private fun DpBundleCard(
 
         val canInstall = b.missing && !b.installed && b.installSpec != null
         val canUpdate = b.update == "registry"
-        if (op == null && (canInstall || canUpdate || b.removable)) Row(
-            Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        if (op == null && (canInstall || canUpdate || b.removable)) SettingsActions(Modifier.padding(top = 8.dp)) {
             if (canInstall) Button(
                 onClick = onInstall, enabled = !busy,
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)

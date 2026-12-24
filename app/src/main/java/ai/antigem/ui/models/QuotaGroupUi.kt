@@ -206,6 +206,7 @@ internal fun AgentMenuScope.QuotaControls(
     accent: Color,
     models: () -> List<QuotaModel>
 ) {
+    if (showingChips) return
     val hasWindowChoice = groups.any { it.fiveHour != null }
     if (groups.size < 2 && !hasWindowChoice) return
     val pill by ModelGroupPrefs.pillWindow(agent).collectAsState()

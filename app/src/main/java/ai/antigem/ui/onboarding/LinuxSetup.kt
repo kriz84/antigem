@@ -86,7 +86,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -214,13 +213,7 @@ internal fun LinuxSetupStep(
     LaunchedEffect(locked) { onInstallingChange(locked) }
 
     // the screen stays on while installing
-    val activity = (context as? android.app.Activity) ?: ((context as? android.content.ContextWrapper)?.baseContext as? android.app.Activity)
-    DisposableEffect(installing) {
-        val window = activity?.window
-        if (installing) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        else window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-    }
+    ai.antigem.ui.components.KeepScreenOn(installing)
     // Back hides the terminal dialog first. The running installation stays on screen.
     BackHandler(enabled = locked) {
         AppToastHelper.showToast(if (installing) L.onboarding.linuxSetup.installingWait else L.onboarding.linuxSetup.finishTools)

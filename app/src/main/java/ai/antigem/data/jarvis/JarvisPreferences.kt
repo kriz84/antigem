@@ -261,14 +261,20 @@ object JarvisPreferences {
     @Synchronized
     fun addChatId(id: String) {
         if (id.isBlank() || id in _chatIds.value) return
-        val next = _chatIds.value + id
-        _chatIds.value = next
-        sp?.edit()?.putStringSet("chat_ids", next)?.apply()
+        saveChatIds(_chatIds.value + id)
     }
 
     @Synchronized
     fun removeChatId(id: String) {
-        val next = _chatIds.value - id
+        saveChatIds(_chatIds.value - id)
+    }
+
+    @Synchronized
+    internal fun replaceChatId(oldId: String, newId: String) {
+        saveChatIds(_chatIds.value - oldId + newId)
+    }
+
+    private fun saveChatIds(next: Set<String>) {
         _chatIds.value = next
         sp?.edit()?.putStringSet("chat_ids", next)?.apply()
     }

@@ -76,7 +76,7 @@ object RunManager {
 
     // A build keeps the CPU awake while it runs (the Run screen also keeps the screen on while it is in front)
     private var appContext: Context? = null
-    private var wakeLock: android.os.PowerManager.WakeLock? = null
+    private val wakeLock = ai.antigem.data.power.CpuLock("AntiGem:run")
 
     init {
         scope.launch {
@@ -85,19 +85,8 @@ object RunManager {
     }
 
     private fun syncWakeLock(running: Boolean) {
-        if (running && wakeLock?.isHeld != true) {
-            val ctx = appContext ?: return
-            runCatching {
-                val pm = ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
-                wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "AntiGem:run").apply {
-                    setReferenceCounted(false)
-                    acquire(3 * 60 * 60 * 1000L)
-                }
-            }.onFailure { Log.w(TAG, "wake lock: ${it.message}") }
-        } else if (!running) {
-            runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
-            wakeLock = null
-        }
+        if (running) appContext?.let { wakeLock.acquire(it, 3 * 60 * 60 * 1000L) }
+        else wakeLock.release()
     }
 
     fun find(id: String): RunEntry? = _runs.value.find { it.id == id }
@@ -378,6 +367,7 @@ object RunManager {
             id = "run_$id",
             initialTitle = name,
             context = context,
+            useLaunchEnvironment = true,
             forceShell = "bash",
             initialWorkingDir = dir?.takeIf { it.startsWith("/") },
             initialCommand = "$cd$header\n$script",

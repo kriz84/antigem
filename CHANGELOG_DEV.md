@@ -5,6 +5,13 @@ See [CHANGELOG.md](CHANGELOG.md) for upstream changes.
 
 Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to regenerate this file.
 
+## 3.0.0-beta.6
+
+- Merge all 26 upstream changes through f7dc4e70, including Beta 5 and Beta 6 (build 177). Keep terminal shortcuts, explicit chroot and Droidspaces destinations, paired X11 setup and the selected package target alongside startup commands, launch variables and the new power controls.
+- Use the private guest bridge for Storage Analyzer and the Recycle bin in a Droidspaces workspace. Check the listing instance and connection before file actions and keep guest editor tabs and clipboard separate.
+- Build ARM64 debug and release APKs manually from main or main-dev on GitHub and Gitea. Check both pinned Termux submodules, build Droidspaces and the Network Interceptor, and verify X11, the IDE bridges, setup scripts and German pack before publishing.
+- Publish the bundled Network Interceptor as an identical standalone download, the built-in guide for each variant, the release R8 mapping and SHA256SUMS. Check drafts before publishing and leave the upstream release automation to the original project.
+
 ## 3.0.0-beta.4
 
 - Fix the memory error in Settings → Codex → Plugins. Installed requests installed plugins directly. Discover and Marketplaces search the full selection and show 50 results at a time. Keep local marketplace paths and remote install IDs intact.

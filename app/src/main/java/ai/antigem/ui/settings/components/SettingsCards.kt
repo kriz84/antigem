@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -42,6 +43,22 @@ internal fun settingsCardColor(): Color {
 internal fun SettingsRule(start: Dp = 16.dp) {
     HorizontalDivider(Modifier.padding(start = start, end = 16.dp), thickness = .5.dp,
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = .20f))
+}
+
+/** Measure each action against the whole line so a long label can't squeeze the next button. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SettingsActions(
+    modifier: Modifier = Modifier,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(8.dp),
+    content: @Composable () -> Unit
+) {
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = horizontalArrangement,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) { content() }
 }
 
 /** Keep short readouts on one line. Long values can use the full width below their label. */

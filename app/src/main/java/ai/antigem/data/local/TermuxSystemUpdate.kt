@@ -29,13 +29,12 @@ internal object TermuxSystemUpdate {
     private val current = MutableStateFlow(State())
     val state = current.asStateFlow()
 
-    fun available(context: Context, prefs: AuthPreferences): Boolean {
-        if (AuthPreferences.currentRemoteMode || prefs.isChrootModeSync()) return false
-        return when (LocalEnvironmentManager.installerState.value) {
-            LocalInstallerState.Idle, is LocalInstallerState.Success -> LocalEnvironmentManager.isTermuxInstalled(context)
-            else -> false
-        }
-    }
+    fun supported(prefs: AuthPreferences, installer: LocalInstallerState): Boolean =
+        !AuthPreferences.currentRemoteMode && !prefs.isChrootModeSync() &&
+            (installer == LocalInstallerState.Idle || installer is LocalInstallerState.Success)
+
+    fun available(context: Context, prefs: AuthPreferences): Boolean =
+        supported(prefs, LocalEnvironmentManager.installerState.value) && LocalEnvironmentManager.isTermuxInstalled(context)
 
     fun start(context: Context, prefs: AuthPreferences) {
         val previous = current.value

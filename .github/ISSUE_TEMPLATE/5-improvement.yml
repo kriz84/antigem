@@ -1,25 +1,37 @@
 name: ✨ Improve an existing feature
-description: Something that already exists in AntiGem could work better (UI, speed, a missing option).
+description: Suggest a very small change to an existing feature, like clarifying a button label.
 title: "[Improvement]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        This is for features that **already exist in AntiGem** and that **you use**.
-        Want something completely new (a new agent, provider, MCP, tool, model or big feature)? Use **🧩 New feature / integration** instead.
+        Use this form only for **very small changes** to a feature you already use.
+        You must have personally used the requested behavior in an app or tool for **more than three months**.
+        The only exception is a simple change that helps many people. Explain why below so maintainers can decide.
+        If something doesn’t work as expected, use the matching bug report form.
+        [New feature and integration requests are paused](https://github.com/antigem/antigem/blob/main/ISSUE_GUIDE.md#feature-requests-are-paused).
 
   - type: checkboxes
     id: checks
     attributes:
       label: Before you start
       options:
-        - label: I read the [issue guide](https://github.com/antigem/antigem/blob/standalone/ISSUE_GUIDE.md). I understand that an issue without the details it asks for, or with no reply to a question for 7 days, is closed.
+        - label: I read the [issue guide](https://github.com/antigem/antigem/blob/main/ISSUE_GUIDE.md). I understand that missing app versions cause immediate closure and I have 7 days to reply to a request for details.
           required: true
         - label: I searched the [existing issues](https://github.com/antigem/antigem/issues?q=is%3Aissue) and this has not been asked yet.
           required: true
         - label: I use this feature of AntiGem myself, regularly.
           required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App version
+      description: "Enter the AntiGem version from Settings → About & Info, the crash report or the release you tried to install. Missing versions and answers like 'latest' are closed immediately."
+      placeholder: "2.0.9 (169)"
+    validations:
+      required: true
 
   - type: input
     id: feature
@@ -34,7 +46,7 @@ body:
     attributes:
       label: What is the problem today?
       description: What annoys you or slows you down when you use it? A real situation, not a theory.
-      placeholder: "When I search in a 3,000-line file, I can't use regex, so I have to open the terminal and use grep."
+      placeholder: "The Replace button label leaves me unsure whether it changes one match or all of them."
     validations:
       required: true
 
@@ -42,21 +54,26 @@ body:
     id: proposal
     attributes:
       label: What should change?
-      description: Describe the result you want. Screenshots or a quick sketch from another app help.
+      description: Describe the smallest change that would help.
+      placeholder: "Rename the button to Replace one so it’s clear that only the current match will change."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: experience
+    attributes:
+      label: Personal experience
+      options:
+        - I have used this behavior for more than three months
+        - I request an exception for a simple change that helps many people
+        - Neither applies (this request will be closed)
     validations:
       required: true
 
   - type: textarea
     id: example
     attributes:
-      label: Where have you seen this done well?
-      description: An app or tool you use that does it, and how.
-      placeholder: "VS Code: the .* toggle in the find box."
-
-  - type: input
-    id: app_version
-    attributes:
-      label: App version
-      placeholder: "1.2.0 (129)"
+      label: Experience or exception details
+      description: Name the app or tool, how long you used it and a real example. For an exception, explain why the change is simple and who else benefits.
     validations:
       required: true

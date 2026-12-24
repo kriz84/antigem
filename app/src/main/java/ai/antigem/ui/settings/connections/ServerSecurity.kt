@@ -9,7 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.text.input.VisualTransformation
 import ai.antigem.ui.settings.components.*
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -119,10 +118,10 @@ internal fun ServerDraft.Security() {
                 modifier = Modifier.searchableSetting(SettingsSection.SERVER_SECURITY, L.settings.serversSettings.headerValueSecret).invalidField("edgeValue").fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsActions(Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = { edgeValue = AuthPreferences.generateEdgeHeaderValue(); hubTestStatus = null; bridgeTestStatus = null; saveFeedback = null },
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) { Icon(Icons.Outlined.Shuffle, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text(L.settings.serversSettings.generate, Modifier.searchableSetting(SettingsSection.SERVER_SECURITY, L.settings.serversSettings.generate), fontSize = 14.sp) }
                 OutlinedButton(
                     enabled = edgeValue.isNotBlank(),
@@ -132,7 +131,7 @@ internal fun ServerDraft.Security() {
                         ai.antigem.data.security.SecretClipboard.copy(context, L.settings.shell.nginxRule, snippet)
                         Toast.makeText(context, L.settings.serversSettings.nginxRuleCopied, Toast.LENGTH_SHORT).show()
                     },
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) { Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text(L.settings.serversSettings.copyNginxRule, Modifier.searchableSetting(SettingsSection.SERVER_SECURITY, L.settings.serversSettings.copyNginxRule), fontSize = 14.sp) }
             }
             Spacer(Modifier.height(6.dp))
@@ -183,10 +182,10 @@ internal fun ServerDraft.Security() {
             val framedHeader = AuthPreferences.buildFramedHeader(securityToken)
             if (reveal) Text(L.settings.serversSettings.httpFramedHeaderFramedheader(framedHeader), fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsActions(Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = { securityToken = AuthPreferences.generateRandomToken(); bridgeTestStatus = null; saveFeedback = null },
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Icon(Icons.Outlined.Shuffle, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text(L.settings.serversSettings.randomize, Modifier.searchableSetting(SettingsSection.SERVER_SECURITY, L.settings.serversSettings.randomize), fontSize = 14.sp)
                 }
@@ -195,7 +194,7 @@ internal fun ServerDraft.Security() {
                         ai.antigem.data.security.SecretClipboard.copy(context, L.settings.shell.framedHeader, framedHeader)
                         Toast.makeText(context, L.settings.connections.copied, Toast.LENGTH_SHORT).show()
                     },
-                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text(L.settings.serversSettings.copyHeader, Modifier.searchableSetting(SettingsSection.SERVER_SECURITY, L.settings.serversSettings.copyHeader), fontSize = 14.sp)
                 }

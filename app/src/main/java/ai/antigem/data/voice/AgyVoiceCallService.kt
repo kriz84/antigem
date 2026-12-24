@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -34,7 +33,7 @@ import ai.antigem.i18n.L
 class AgyVoiceCallService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
-    private var wakeLock: PowerManager.WakeLock? = null
+    private val wakeLock = ai.antigem.data.power.CpuLock("AntiGem:agy-voice-call")
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -57,11 +56,7 @@ class AgyVoiceCallService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (wakeLock == null) runCatching {
-            wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "antigem:agy-voice-call")
-                .apply { setReferenceCounted(false); acquire(4 * 60 * 60 * 1000L) }
-        }
+        wakeLock.acquire(this, 4 * 60 * 60 * 1000L)
         job?.cancel()
         job = scope.launch {
             AgyVoiceCall.state
@@ -86,7 +81,7 @@ class AgyVoiceCallService : Service() {
         job?.cancel()
         VoiceCallTileService.refresh(this)
         scope.cancel()
-        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock.release()
         super.onDestroy()
     }
 

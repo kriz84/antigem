@@ -95,6 +95,14 @@ object PromptExpansion {
     /** Instructions for the model that the chat never shows (the block collapses to nothing for display). */
     fun hidden(body: String) = block("", body)
 
+    /** Rewrite only the app's leading hidden instructions, leaving typed text and other expansions intact. */
+    internal fun replaceInHiddenPrefix(text: String, from: String, to: String): String {
+        if (!text.startsWith("<$TAG command=\"\">")) return text
+        val end = text.indexOf("</$TAG>")
+        if (end < 0) return text
+        return text.substring(0, end).replace(from, to) + text.substring(end)
+    }
+
     /** [body] goes to the model, the chat shows only [label] in its place (e.g. a one-line summary of Jarvis' events). */
     fun labeled(label: String, body: String) = block(label, body.replace("</$TAG>", "</$TAG\u2060>"))
 

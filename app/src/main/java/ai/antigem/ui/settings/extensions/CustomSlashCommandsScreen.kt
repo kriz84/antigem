@@ -67,7 +67,7 @@ fun CustomSlashCommandsScreen() {
                         overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (command.pluginId.isNotBlank()) Text(listOf(command.pluginId, command.skill).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.labelSmall)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    SettingsActions(Modifier.fillMaxWidth(), Arrangement.End) {
                         TextButton({ editing = command.name }) { Text(L.common.edit) }
                         TextButton({ deleting = command.name }) { Text(L.common.delete, color = MaterialTheme.colorScheme.error) }
                     }

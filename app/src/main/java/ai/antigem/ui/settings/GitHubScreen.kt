@@ -195,7 +195,7 @@ private fun InstallCard(state: GitHubManager.State, cardBg: Color, cardBorder: B
                     if (GitHubManager.chroot) "sudo apt update && sudo apt install gh"
                     else "sudo apt install gh        # Debian / Ubuntu\nsudo dnf install gh        # Fedora\nbrew install gh            # macOS / Homebrew"
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsActions {
                     OutlinedButton(onClick = { openUrl(context, GitHubManager.INSTALL_DOCS_URL) }) { Text(L.settings.gitHub.installGuide) }
                     Button(onClick = { GitHubManager.refresh() }) { Text(L.common.refresh) }
                 }
@@ -327,7 +327,7 @@ private fun AccountCard(state: GitHubManager.State, cardBg: Color) {
             DetailRow(L.settings.gitHub.gitProtocol, state.gitProtocol, mono = true)
             DetailRow(L.settings.gitHub.githubCli, state.ghVersion?.removePrefix("gh version ")?.substringBefore(' '), mono = true)
             DetailRow(L.settings.gitHub.runsOn, runtimeName())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsActions {
                 account?.let { OutlinedButton(onClick = { openUrl(context, it.htmlUrl) }) { Text(L.settings.gitHub.openProfile, Modifier.searchableSetting(SettingsSection.GITHUB_ACCOUNT, L.settings.gitHub.openProfile)) } }
                 OutlinedButton(
                     enabled = state.busy == null,

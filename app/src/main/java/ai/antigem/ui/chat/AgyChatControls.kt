@@ -1,6 +1,7 @@
 package ai.antigem.ui.chat
 
 import ai.antigem.ui.components.AgentControlMenu
+import ai.antigem.ui.components.ChipOrder
 import ai.antigem.ui.components.ContextDropdown
 import ai.antigem.ui.components.ContextMeter
 import ai.antigem.ui.components.ContextTokenRow
@@ -189,7 +190,7 @@ fun AgyControlsStrip(
         }
         if (model != null && levels.size > 1) {
             Choice(
-                L.common.thinking, Icons.Outlined.Psychology, levelLabel(model), AgyAccent,
+                L.common.thinking, Icons.Outlined.Psychology, levelLabel(model), AgyAccent, effortChip = true,
                 options = levels, selected = model, enabled = !isRunning,
                 off = { it.levelKey.ifBlank { it.tier.orEmpty() }.lowercase() in setOf("off", "none") },
                 label = ::levelLabel, select = { viewModel.selectModel(it.id) }
@@ -203,7 +204,7 @@ fun AgyControlsStrip(
         }
         usage?.let { u ->
             val fraction = u.estimated_tokens_used.toDouble() / maxTokens
-            Action(L.local.chatUi.context, Icons.Outlined.DataUsage, "${(fraction * 100).toInt()}%", usageColor(fraction)) {
+            Action(L.local.chatUi.context, Icons.Outlined.DataUsage, "${(fraction * 100).toInt()}%", usageColor(fraction), chip = ChipOrder.Context) {
                 onOpenContext()
             }
         }

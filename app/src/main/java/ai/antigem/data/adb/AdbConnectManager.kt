@@ -614,6 +614,59 @@ object AdbConnectManager {
 
     fun shellQuote(value: String) = "'" + value.replace("'", "'\\''") + "'"
 
+    data class ChildLimit(val serial: String, val busy: Boolean, val output: String = "", val failed: Boolean = false)
+    private val _childLimit = MutableStateFlow<ChildLimit?>(null)
+    val childLimit = _childLimit.asStateFlow()
+
+    /** Explicit, confirmed device-wide action shared by X11 and Battery. Leave DeviceConfig sync alone. */
+    @MainThread
+    fun changeChildLimit(serial: String, restore: Boolean) {
+        if (_childLimit.value?.busy == true || state.value.connectedDevice?.serial != serial) return
+        val runtime = currentRuntime()
+        if (state.value.checkedRuntime != runtime) {
+            _childLimit.value = ChildLimit(serial, false, L.settings.setup.checkAdb, true)
+            return
+        }
+        _childLimit.value = ChildLimit(serial, busy = true)
+        scope.launch {
+            try {
+                val flag = "settings_enable_monitor_phantom_procs"
+                val limit = "activity_manager max_phantom_processes"
+                val modern = if (restore) "settings delete global $flag" else "settings put global $flag false"
+                val legacy = if (restore) "device_config delete $limit" else "device_config put $limit 2147483647"
+                val expected = if (restore) "null" else "false"
+                val oldExpected = if (restore) "null" else "2147483647"
+                // Check the target API, then read the value back. Android 12L added the monitoring flag.
+                val command = """
+                    set -e
+                    sdk=${'$'}(getprop ro.build.version.sdk)
+                    if [ "${'$'}sdk" -ge 32 ]; then
+                        $modern
+                        value=${'$'}(settings get global $flag)
+                        echo "$flag=${'$'}value"
+                        [ "${'$'}value" = "$expected" ]
+                    elif [ "${'$'}sdk" = 31 ]; then
+                        $legacy
+                        value=${'$'}(device_config get $limit)
+                        echo "$limit=${'$'}value"
+                        [ "${'$'}value" = "$oldExpected" ]
+                    else
+                        exit 1
+                    fi
+                """.trimIndent()
+                if (state.value.connectedDevice?.serial != serial || runtime != currentRuntime()) {
+                    _childLimit.value = null
+                    return@launch
+                }
+                val result = adb("-s ${shellQuote(serial)} shell ${shellQuote(command)}", 60)
+                _childLimit.value = ChildLimit(serial, false, result.output.trim(), result.exitCode != 0)
+            } catch (e: Exception) {
+                _childLimit.value = ChildLimit(serial, false, e.message.orEmpty(), true)
+                if (e is CancellationException) throw e
+            }
+        }
+    }
+
     private fun maybeAutoConnect() {
         val s = _state.value
         if (!s.autoReconnect || !s.pairedOnce || autoConnectJob?.isActive == true || pairingJob?.isActive == true) return

@@ -28,6 +28,7 @@ internal fun SettingsHome(access: SettingsAvailability, open: (SettingsSection) 
     val personal = listOf(
         row(APPEARANCE, icons.Appearance, green),
         row(CHAT_NAVIGATION, icons.Chat, blue),
+        row(BATTERY, icons.Battery, green),
         row(NOTIFICATIONS, icons.Alerts, amber, L.settings.home.notifications),
         row(LANGUAGE, icons.Language, violet, L.settings.home.language),
         row(HOME_SCREEN, icons.Home, orange)

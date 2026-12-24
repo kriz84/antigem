@@ -106,6 +106,7 @@ fun IdeExecutionRunnerSheet(
                 id = "ide_run_${UUID.randomUUID()}",
                 initialTitle = request.profileName,
                 context = context,
+                useLaunchEnvironment = true,
                 forceShell = "bash",
                 initialWorkingDir = request.workingDir,
                 initialCommand = wrappedCmd

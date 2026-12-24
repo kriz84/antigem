@@ -14,6 +14,7 @@ for script in scripts/gitea/*.sh; do bash -n "$script"; done
 python3 scripts/changelog_dev.py --check
 python3 scripts/tests/test_changelog_history.py
 python3 scripts/tests/test_gitea.py
+bash -n scripts/netcap_release/netcap_release.sh
 bash -n scripts/droidspaces/build.sh
 sh -n app/src/main/assets/droidspaces/control.sh
 sh -n app/src/main/assets/droidspaces/ubuntu.sh

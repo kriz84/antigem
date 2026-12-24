@@ -175,7 +175,7 @@ fun CodexSettingsScreen(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            SettingsActions {
                 if (state == CodexState.NOT_INSTALLED) {
                     Button(
                         onClick = { backend.startCliJob("install") },
@@ -187,7 +187,6 @@ fun CodexSettingsScreen(
                     OutlinedButton(onClick = { backend.startCliJob("update") }, enabled = !jobRunning, shape = RoundedCornerShape(12.dp)) {
                         Text(if (jobRunning) L.common.checking else L.common.checkForUpdates)
                     }
-                    Spacer(Modifier.width(8.dp))
                     OutlinedButton(
                         onClick = {
                             restarting = true
@@ -204,7 +203,6 @@ fun CodexSettingsScreen(
                     ) { Text(if (restarting) L.common.restarting else L.common.restart) }
                 }
                 if (jobRunning || restarting) {
-                    Spacer(Modifier.width(10.dp))
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = CodexAccent)
                 }
             }
@@ -259,13 +257,12 @@ fun CodexSettingsScreen(
                     } else {
                         Text(L.codex.settings.finishSigningInInYourBrowser, fontSize = 12.5.sp, lineHeight = 17.sp)
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsActions {
                         Button(
                             onClick = { open(l.url) },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                         ) { Text(L.codex.settings.openSignInPage) }
-                        Spacer(Modifier.width(8.dp))
                         TextButton(onClick = { backend.cancelLogin() }) { Text(L.common.cancel) }
                     }
                     Text(l.url, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -278,7 +275,7 @@ fun CodexSettingsScreen(
                         fontSize = 12.5.sp, lineHeight = 17.sp
                     )
                     Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsActions {
                         val signInModifier = if (apiKeyAuth) Modifier.searchableSetting(
                             SettingsSection.CODEX_PAGE, L.codex.settings.switchToChatgpt,
                             keywords = "login subscription switch account api key", page = "ACCOUNT"
@@ -292,7 +289,6 @@ fun CodexSettingsScreen(
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                         ) { Text(if (apiKeyAuth) L.codex.settings.switchToChatgpt else L.codex.settings.signInWithChatgpt) }
-                        Spacer(Modifier.width(8.dp))
                         if (!remote) TextButton(onClick = { backend.startLogin(deviceCode = true) }) { Text(L.codex.settings.useACode) }
                     }
                     Text(

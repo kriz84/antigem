@@ -45,6 +45,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     HOME_SCRIPTS({ L.settings.personal.homeScripts }, { L.settings.personal.homeScriptsHint }),
     HOME_TERMINAL({ L.settings.personal.homeTerminal }, { L.settings.personal.homeTerminalHint }),
     HOME_SECURITY({ L.settings.personal.homeSecurity }, { L.settings.personal.homeSecurityHint }),
+    BATTERY({ L.settings.power.title }, { L.settings.power.hint }),
     NOTIFICATIONS({ L.settings.home.notifications }, { L.settings.home.notificationsHint }),
     CONNECTIONS({ L.cloud.agyCloudUi.connections }, { L.settings.home.connectionsHint }),
     DEVICE_TOOLS({ L.settings.home.device }, { L.settings.home.deviceHint }),
@@ -110,6 +111,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     TERMINAL({ L.common.terminal }, { L.settings.dialog.fontCursorAndColorsAndSsh }),
     TERMINAL_CONNECTION({ L.settings.connections.terminal }, { L.settings.dialog.useTerminalViaSsh }),
     TERMINAL_TEXT({ L.settings.terminal.text }, { L.settings.terminal.textHint }),
+    TERMINAL_STARTUP({ L.settings.startup.title }, { L.settings.startup.hint }),
     TERMINAL_SESSIONS({ L.settings.terminal.sessions }, { L.settings.terminal.sessionsHint }),
     TERMINAL_KEYBOARD({ L.settings.terminal.keyboard }, { L.settings.terminal.keyboardHint }),
     TERMINAL_KEYS({ L.settings.extraKeys.extraKeysAndShortcuts }, { L.settings.extraKeys.theKeysAboveTheKeyboardAnd }),
@@ -150,6 +152,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     /** One DeepSeek Harness page (which one: the agent page enum). */
     DSH_PAGE({ L.common.deepseekHarness }, { L.settings.dialog.installProvidersAndKeysMcpServers }),
     AGENTS({ L.settings.dialog.agents }, { L.settings.dialog.runAntigravityClaudeCodeOpencodeCodex }),
+    ENVIRONMENT({ L.settings.environment.title }, { L.settings.environment.hint }),
     GLOBAL_CONTEXT({ L.settings.dialog.globalContext }, { L.settings.dialog.whatEveryChatIsToldAbout }),
     MESSAGE_QUEUE({ L.queue.title }, { L.queue.subtitle }),
     AGENT_MEMORY({ L.settings.dialog.agentMemoryHistory }, { L.settings.dialog.memoriesEveryAgentKeepsAcrossChats }),
@@ -280,7 +283,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         PLUGIN_AUTHORS -> PLUGIN_REPOSITORIES
         FILE_PICKER, PROJECT_CHECKPOINTS, BACKUPS, DATA_PROTECTION -> DATA_RECOVERY
         ABOUT, UPDATES, TROUBLESHOOT, DONATE -> ABOUT_HELP
-        TERMINAL_CONNECTION, TERMINAL_TEXT, TERMINAL_SESSIONS, TERMINAL_KEYBOARD,
+        TERMINAL_CONNECTION, TERMINAL_TEXT, TERMINAL_STARTUP, TERMINAL_SESSIONS, TERMINAL_KEYBOARD,
         TERMINAL_GESTURES, TERMINAL_LINUX -> TERMINAL
         TERMINAL_KEYS -> TERMINAL_KEYBOARD
         TERMUX_SUPPORT -> TERMINAL_LINUX
@@ -299,7 +302,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         GITHUB_ACCOUNT, GITHUB_IDENTITY, GITHUB_REPOS -> GITHUB
         GITLAB_ACCOUNT, GITLAB_IDENTITY, GITLAB_REPOS -> GITLAB
         APP_RESET -> DATA_RECOVERY
-        GLOBAL_CONTEXT, AGENT_MEMORY, EGM -> AGENTS
+        GLOBAL_CONTEXT, ENVIRONMENT, AGENT_MEMORY, EGM -> AGENTS
         MEMORY_LIST, AGENT_HISTORY -> AGENT_MEMORY
         EGM_SETUP, EGM_REVIEW, EGM_REPORTS, EGM_INSTRUCTIONS -> EGM
         CHANGELOG -> ABOUT_HELP

@@ -8,7 +8,6 @@ import androidx.compose.runtime.*
 import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,10 +55,10 @@ internal fun ServerDraft.Profiles() {
     }
     val subtle = MaterialTheme.colorScheme.onSurfaceVariant
     ConnectionCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsActions {
                     OutlinedButton(
                         onClick = { profileTick++; showProfileMenu = true },
-                        modifier = Modifier.weight(1f).searchableSetting(SettingsSection.SERVERS, L.settings.serversSettings.savedProfiles), shape = RoundedCornerShape(8.dp)
+                        modifier = Modifier.searchableSetting(SettingsSection.SERVERS, L.settings.serversSettings.savedProfiles), shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(L.settings.serversSettings.savedProfiles, fontSize = 14.sp)
                     }

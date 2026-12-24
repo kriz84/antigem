@@ -2,6 +2,7 @@ package ai.antigem.ui.components
 
 import ai.antigem.domain.chat.JsonTrajectoryParser
 import ai.antigem.domain.model.ToolCall
+import ai.antigem.domain.model.ToolType
 import ai.antigem.i18n.L
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
@@ -26,7 +27,7 @@ sealed class MarkdownBlock {
     @Immutable
     data class AgentThought(val thought: String, val durationMs: Long? = null, val isStreaming: Boolean = false) : MarkdownBlock()
     @Immutable
-    data class AgentTool(val toolCall: ToolCall) : MarkdownBlock()
+    data class AgentTool(val toolCall: ToolCall, val hasContinuation: Boolean = false) : MarkdownBlock()
     @Immutable
     data class AgentError(
         val title: String = L.components.markdown.error,
@@ -820,7 +821,8 @@ private fun parseStandaloneMedia(line: String): MarkdownBlock? {
 
 fun parseMarkdownBlocks(
     rawText: String,
-    toolCalls: List<ToolCall> = emptyList()
+    toolCalls: List<ToolCall> = emptyList(),
+    isStreaming: Boolean = false
 ): List<MarkdownBlock> {
     val result = mutableListOf<MarkdownBlock>()
 
@@ -1298,7 +1300,31 @@ fun parseMarkdownBlocks(
         }
     }
 
+    if (toolCalls.any { (it.exitCode ?: 0) > 0 }) markIntermediateExits(result, isStreaming)
     return groupAppFiles(result, lines)
+}
+
+// Determine context once per reply, before grouping hides either the command or what followed it.
+// An in-flight reply can still continue. Re-evaluate its last exit when the final message arrives.
+private fun markIntermediateExits(blocks: MutableList<MarkdownBlock>, isStreaming: Boolean) {
+    var continued = isStreaming
+    for (index in blocks.indices.reversed()) {
+        val block = blocks[index]
+        when {
+            block is MarkdownBlock.AgentError -> continued = false
+            block is MarkdownBlock.AgentTool -> {
+                val tool = block.toolCall
+                if (continued && (tool.exitCode ?: 0) > 0) {
+                    blocks[index] = block.copy(hasContinuation = true)
+                }
+                if (tool.status == "SUCCESS" && (tool.exitCode ?: 0) == 0 &&
+                    tool.toolType != ToolType.SYSTEM_NOTIFICATION && tool.name != "system_notice") {
+                    continued = true
+                }
+            }
+            block.isFeedText -> continued = true
+        }
+    }
 }
 
 private fun isAppLang(lang: String): Boolean = lang.lowercase() in APP_LANGS

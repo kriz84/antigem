@@ -419,6 +419,14 @@ val compressAgyIdeBridge = tasks.register<Exec>("compressAgyIdeBridge") {
 
 // The Network Interceptor engine built from ../netcap for the builds that pack it (bundlesNetcap: debug ones by
 // default), xz-compressed into their own assets by NetcapAssetTask. Release builds download the pinned one instead.
+// Both signed variants use the exact ARM64 engine built by the fork's release job.
+val forkNetcap = providers.gradleProperty("forkNetcapFile").orNull?.let { path ->
+    val binary = rootProject.file(path)
+    require(forkVariant != null && netcapProp == "bundle" && binary.isFile && binary.length() > 0) {
+        "forkNetcapFile requires a bundled ARM64 fork build and a non-empty engine"
+    }
+    binary
+}
 val netcapRaw = layout.buildDirectory.file("intermediates/netcap/netcap")
 val buildNetcap = tasks.register<Exec>("buildNetcap") {
   val sourceDir = layout.projectDirectory.dir("../netcap")
@@ -1122,8 +1130,11 @@ androidComponents {
         // the Network Interceptor engine: packed only into the builds that don't download it (debug by default)
         if (bundlesNetcap(buildType)) {
             val engineAsset = tasks.register<NetcapAssetTask>("netcapAsset${variant.name.replaceFirstChar { it.uppercase() }}") {
-                dependsOn(buildNetcap)
-                rawEngine.set(netcapRaw)
+                val engine = forkNetcap
+                if (engine == null) {
+                    dependsOn(buildNetcap)
+                    rawEngine.set(netcapRaw)
+                } else rawEngine.set(engine)
             }
             variant.sources.assets?.addGeneratedSourceDirectory(engineAsset, NetcapAssetTask::outputDir)
         }

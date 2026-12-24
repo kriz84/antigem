@@ -249,11 +249,7 @@ private fun FontSample(target: FontTarget, chatScale: Float) {
                 Box(Modifier.fillMaxWidth().padding(12.dp)) {
                     when (target) {
                         FontTarget.CHAT -> MessageSample(chatScale)
-                        FontTarget.APP -> Column {
-                            Text(L.settings.dialog.appearance, fontFamily = current.family, style = MaterialTheme.typography.titleMedium)
-                            Text(L.settings.dialog.thisIsHowTheAppsText, fontFamily = current.family,
-                            color = colors.onSurface, style = MaterialTheme.typography.bodyLarge)
-                        }
+                        FontTarget.APP -> AppTextSample(current.family)
                         FontTarget.EDITOR -> Text(L.settings.fonts.codeSample,
                             fontFamily = current.family, color = AppColors.editorText,
                             style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))

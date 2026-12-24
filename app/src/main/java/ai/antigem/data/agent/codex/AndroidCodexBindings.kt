@@ -10,14 +10,18 @@ import ai.antigem.data.context.GlobalContext
 import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.files.AttachedFiles
 import ai.antigem.data.files.FileExplorerApi
+import ai.antigem.data.jarvis.JarvisManagers
 import ai.antigem.data.media.InlineMediaStore
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.AgyBridgeService
 import ai.antigem.data.remote.McpDeviceId
+import ai.antigem.data.remote.PromptExpansion
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.ChatAttachment
 import ai.antigem.ui.chat.ChatPerf
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 /** Android-owned bridge transport binding for [CodexBridgeClient]. */
@@ -58,6 +62,21 @@ class AndroidCodexBackendHost(private val application: Application) : CodexBacke
         }
         AttachedFiles.moveCopies(application, oldId, newId)
     }
+
+    override suspend fun publishDraft(draftId: String, threadId: String, publish: () -> Unit) {
+        if (!JarvisManagers.isTextManager(draftId)) return publish()
+        // Keep screen sends from seeing a new ID with the old manager, or vice versa.
+        withContext(Dispatchers.Main.immediate) {
+            JarvisManagers.adoptCodexDraft(draftId, threadId)
+            publish()
+        }
+    }
+
+    // Jarvis composed its manager_id before thread/start. Use the same real id for MCP and Codex.
+    override fun promptForThread(draftId: String, threadId: String, prompt: String): String =
+        if (draftId.startsWith("codex-new-") && JarvisManagers.isTextManager(threadId)) {
+            PromptExpansion.replaceInHiddenPrefix(prompt, draftId, threadId)
+        } else prompt
 
     override fun beforeTurnInBackground(threadId: String, workspaceUri: String, clientId: String, text: String) {
         ProjectCheckpoints.beforeTurnInBackground(AgentKind.CODEX, threadId, workspaceUri, clientId, text)

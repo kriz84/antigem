@@ -222,6 +222,7 @@ fun ChatInputBar(
     expanded: Boolean = false,
     onExpandedChange: (Boolean) -> Unit = {},
     accessories: @Composable ColumnScope.() -> Unit = {},
+    showControlChips: Boolean = false,
     pickerVisible: Boolean = false,
     restoreEditor: Boolean = true,
     modifier: Modifier = Modifier
@@ -692,6 +693,8 @@ fun ChatInputBar(
         val editorReserve = (if (isLiveDictating) 192.dp else 144.dp) + embeddedTabHeight()
         val accessoryLimit = minOf(maxHeight * .60f, (maxHeight - editorReserve).coerceAtLeast(0.dp))
         val accessoryScroll = key(cascadeId) { rememberScrollState() }
+        // A new draft gets fresh popup anchors. Their SideEffect registration must not resize the footer.
+        val chipsVisible = showControlChips && !expanded
         Column(Modifier.fillMaxWidth().then(if (expanded) Modifier.fillMaxHeight() else Modifier)) {
             // Keep the footer measured so opening / never moves the feed or the
             // editor. Covered controls (including the agent picker) cannot be tapped.
@@ -707,7 +710,7 @@ fun ChatInputBar(
                     }
                     .verticalScroll(accessoryScroll)
             ) {
-                accessories()
+                CompositionLocalProvider(LocalShowControlChips provides chipsVisible) { accessories() }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
                     if (isTranscribingAudio) {
                         Row(
@@ -743,7 +746,12 @@ fun ChatInputBar(
                     QueuedMessagesCard(queuedMessages, onSendQueuedNow, onDeleteQueued)
                 }
             }
-            val gap = if (appQueue != null || queuedMessages.isNotEmpty() || attachments.isNotEmpty()) 8.dp else 14.dp
+            val gap = when {
+                appQueue != null || queuedMessages.isNotEmpty() || attachments.isNotEmpty() -> 8.dp
+                // The 48 dp chip targets already leave 10 dp below their visible pills.
+                chipsVisible -> 0.dp
+                else -> 14.dp
+            }
             ComposerPanel(
                 modifier = Modifier.fillMaxWidth().weight(1f, fill = expanded)
                     .onSizeChanged { overlays?.inputHeightPx = it.height },

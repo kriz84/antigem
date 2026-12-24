@@ -139,7 +139,7 @@ internal fun EgmScreen(section: SettingsSection, open: (SettingsSection) -> Unit
                     }
                     // installed from the other source: one tap installs from the chosen one instead
                     val switching = state.version != null && state.installedSource != settings.source
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SettingsActions {
                         when {
                             state.version == null -> Button(enabled = !busy, onClick = EgmManager::install) {
                                 Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.egm.installEgm)

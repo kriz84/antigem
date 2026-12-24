@@ -192,6 +192,15 @@ internal fun CompactAgentPicker(
 }
 
 @Composable
+internal fun CompactAgentPickerSample(agent: AgentKind) {
+    val sample = AgentChoice(agent.name, agent.label(), true, { AgentLogo(agent, Modifier.size(it.dp)) }, pick = {})
+    Box(Modifier.heightIn(min = 48.dp).padding(vertical = 6.dp).chatGlass(CircleShape),
+        contentAlignment = Alignment.Center) {
+        AgentPickerLabel(sample, canSwitch = true)
+    }
+}
+
+@Composable
 private fun AgentPickerLabel(current: AgentChoice, canSwitch: Boolean, modifier: Modifier = Modifier) {
     Row(
         modifier.padding(horizontal = 13.dp, vertical = 8.dp),

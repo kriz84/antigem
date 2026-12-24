@@ -223,7 +223,8 @@ object TermuxRelocation {
     /**
      * Keeps package installs working: Termux .debs are built for com.termux.
      * - apt (`pkg install`, `apt upgrade`, `apt install ./x.deb`): the `DPkg::Pre-Install-Pkgs` hook in
-     *   apt.conf.d/99antigem-relocate rewrites each .deb before dpkg unpacks it.
+     *   apt.conf.d/99antigem-relocate rewrites each .deb before dpkg unpacks it. The dpkg wrapper handles
+     *   conffile prompts when apt configures packages without a terminal.
      * - dpkg run by hand (`dpkg -i x.deb`): dpkg is diverted to bin/dpkg.distrib with dpkg-divert (dpkg upgrades
      *   then keep the real binary there) and a wrapper in its place rewrites copies of the .debs first.
      * Called after each install and terminal start; only writes what changed.
@@ -512,8 +513,12 @@ object TermuxRelocation {
         |
         |install=0
         |recursive=0
+        |configure=0
+        |conffile_policy=0
         |for a in "${'$'}@"; do
         |    case "${'$'}a" in
+        |        --configure) configure=1 ;;
+        |        --*confold*|--*confnew*|--*confdef*|--*confask*) conffile_policy=1 ;;
         |        --install|--unpack|--record-avail) install=1 ;;
         |        --recursive) recursive=1 ;;
         |        --*) ;;
@@ -523,6 +528,13 @@ object TermuxRelocation {
         |            ;;
         |    esac
         |done
+        |# pkg/apt -y cannot answer dpkg's conffile prompt. Check stdin because apt can give
+        |# dpkg a terminal for output alone. Respect explicit dpkg options and DPKG_FORCE.
+        |if [ "${'$'}locked" = 1 ] && [ "${'$'}configure" = 1 ] && [ ! -t 0 ] &&
+        |   [ "${'$'}conffile_policy" = 0 ] && [ -z "${'$'}{DPKG_FORCE+x}" ]; then
+        |    set -- --force-confdef --force-confold "${'$'}@"
+        |fi
+        |
         |found=0
         |if [ "${'$'}install" = 1 ]; then
         |    for a in "${'$'}@"; do

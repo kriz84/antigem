@@ -7,6 +7,11 @@ import ai.antigem.ui.components.*
 import ai.antigem.ui.jarvis.JarvisBotIcon
 import ai.antigem.ui.teams.TeamsEmblemIcon
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -41,7 +46,14 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ExpandList
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
-/** Only the selected names live in the heading. Logo color applies inside the agent menu. */
+private fun HistorySource.label(): String = when (this) {
+    HistorySource.All -> L.drawer.chatHistoryDrawer.allChats
+    HistorySource.Jarvis -> L.common.jarvis
+    HistorySource.Teams -> L.common.teams
+    is HistorySource.Agent -> kind.label()
+}
+
+/** The menu keeps its color preference. Direct filters are always monochrome. */
 @Composable
 internal fun ChatHistoryFilters(
     agents: List<AgentKind>,
@@ -57,12 +69,7 @@ internal fun ChatHistoryFilters(
     onToggleArchive: () -> Unit
 ) {
     val source = filter.source
-    val title = when (source) {
-        HistorySource.All -> L.drawer.chatHistoryDrawer.allChats
-        HistorySource.Jarvis -> L.common.jarvis
-        HistorySource.Teams -> L.common.teams
-        is HistorySource.Agent -> source.kind.label()
-    }
+    val title = source.label()
     val mono = ModernUi.monochromeFilters
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
     val primary = MaterialTheme.colorScheme.primary
@@ -125,6 +132,66 @@ internal fun ChatHistoryFilters(
             }
         }
     }
+    if (ModernUi.filterRow) {
+        val sources = remember(agents, jarvisEnabled, teamsEnabled) {
+            buildList<HistorySource> {
+                add(HistorySource.All)
+                agents.forEach { add(HistorySource.Agent(it)) }
+                if (jarvisEnabled) add(HistorySource.Jarvis)
+                if (teamsEnabled) add(HistorySource.Teams)
+            }
+        }
+        HistoryFilterIcons(sources, source) { onFilter(filter.copy(source = it)) }
+    }
+}
+
+@Composable
+internal fun HistoryFilterIcons(
+    sources: List<HistorySource>,
+    selected: HistorySource,
+    onSelect: ((HistorySource) -> Unit)? = null
+) {
+    if (sources.size < 2) return
+    val feedback = LocalHapticFeedback.current
+    val ink = MaterialTheme.colorScheme.onSurface
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val slot = maxOf(48.dp, maxWidth / sources.size)
+        val scroll = rememberScrollState()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        LaunchedEffect(selected, sources, slot, maxWidth, density) {
+            val index = sources.indexOf(selected).coerceAtLeast(0)
+            with(density) {
+                val start = index * slot.roundToPx()
+                val end = start + slot.roundToPx()
+                if (start < scroll.value) scroll.scrollTo(start)
+                else if (end > scroll.value + maxWidth.roundToPx()) scroll.scrollTo(end - maxWidth.roundToPx())
+            }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup()) {
+            sources.forEach { source ->
+                val active = source == selected
+                val label = source.label()
+                val action = if (onSelect == null) Modifier else Modifier.selectable(active, role = Role.RadioButton) {
+                    if (!active) {
+                        feedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        onSelect(source)
+                    }
+                }
+                Box(Modifier.size(slot, 48.dp).clip(CircleShape).then(action)
+                    .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(36.dp).background(if (active) ink.copy(alpha = .10f) else Color.Transparent, CircleShape)
+                        .alpha(if (active) 1f else .74f), contentAlignment = Alignment.Center) {
+                        when (source) {
+                            HistorySource.All -> Icon(Icons.Outlined.Forum, null, Modifier.size(20.dp), tint = ink)
+                            HistorySource.Jarvis -> JarvisBotIcon(20.dp, ink, jarvisTint(true))
+                            HistorySource.Teams -> TeamsEmblemIcon(20.dp, ink)
+                            is HistorySource.Agent -> AgentLogo(source.kind, Modifier.size(20.dp), monochrome = true)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -138,23 +205,11 @@ private fun FilterTitle(
     val anchor = rememberChatAnchor()
     var open by remember(anchor) { mutableStateOf(false) }
     val feedback = LocalHapticFeedback.current
-    val color = if (primary) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier.chatAnchor(anchor).clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button) {
-                feedback.performHapticFeedback(HapticFeedbackType.ContextClick)
-                open = true
-            }.heightIn(min = 48.dp).padding(horizontal = 8.dp).semantics { heading() },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (primary) Arrangement.Start else Arrangement.End
-    ) {
-        Text(
-            title, Modifier.weight(1f, fill = false), fontSize = if (primary) 16.sp else 14.sp,
-            fontWeight = FontWeight.Medium, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
-        Icon(rememberSymbolPainter(MiuixIcons.Symbol.ExpandList), null, Modifier.padding(start = 4.dp).size(16.dp), tint = color)
-        if (unread) Spacer(Modifier.size(6.dp).background(ai.antigem.ui.teams.TeamsAccent, CircleShape))
-    }
+    FilterHeading(title, primary, modifier.chatAnchor(anchor).clip(RoundedCornerShape(12.dp))
+        .clickable(role = Role.Button) {
+            feedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+            open = true
+        }, unread)
     ChatDropdownMenu(
         anchor = anchor, expanded = open, kind = ChatMenuKind.History,
         horizontalAlignment = if (primary) Alignment.Start else Alignment.End,
@@ -167,6 +222,23 @@ private fun FilterTitle(
                 action()
             }
         }
+    }
+}
+
+@Composable
+internal fun FilterHeading(title: String, primary: Boolean, modifier: Modifier, unread: Boolean = false) {
+    val color = if (primary) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp).semantics { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (primary) Arrangement.Start else Arrangement.End
+    ) {
+        Text(
+            title, Modifier.weight(1f, fill = false), fontSize = if (primary) 16.sp else 14.sp,
+            fontWeight = FontWeight.Medium, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        Icon(rememberSymbolPainter(MiuixIcons.Symbol.ExpandList), null, Modifier.padding(start = 4.dp).size(16.dp), tint = color)
+        if (unread) Spacer(Modifier.size(6.dp).background(ai.antigem.ui.teams.TeamsAccent, CircleShape))
     }
 }
 

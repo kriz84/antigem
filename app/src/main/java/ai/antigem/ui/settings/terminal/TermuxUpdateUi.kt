@@ -7,7 +7,7 @@ import ai.antigem.data.pc.PcConnect
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.LocalSettingsPresented
-import ai.antigem.ui.settings.LocalSettingsReady
+import ai.antigem.ui.settings.setupForeground
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.SetupPtyDialog
 import ai.antigem.ui.settings.components.SettingsCardRow
@@ -269,16 +269,17 @@ private fun TermuxUpdateBubble(
 }
 
 @Composable
-internal fun TermuxUpdateAction(prefs: AuthPreferences) {
+internal fun TermuxUpdateAction(prefs: AuthPreferences, terminal: TerminalSettingsState, installed: Boolean?) {
     val app = LocalContext.current.applicationContext
     val installer by LocalEnvironmentManager.installerState.collectAsState()
     val path by ChrootManager.activePath.collectAsState()
     val pc by PcConnect.activeId.collectAsState()
-    val ready = LocalSettingsReady.current
-    val available by produceState(false, ready, installer, path, pc) {
-        value = ready && withContext(Dispatchers.IO) { TermuxSystemUpdate.available(app, prefs) }
+    if (!TermuxSystemUpdate.supported(prefs, installer)) return
+    // Keep the last file check through navigation. The manager checks again before upgrading.
+    if (setupForeground(waitForTransition = false)) LaunchedEffect(app, installer, installed, path, pc) {
+        terminal.termuxInstalled = withContext(Dispatchers.IO) { LocalEnvironmentManager.isTermuxInstalled(app) }
     }
-    if (!available || prefs.isChrootModeSync() || AuthPreferences.currentRemoteMode) return
+    if ((terminal.termuxInstalled ?: installed) != true) return
     val state by TermuxSystemUpdate.state.collectAsState()
     var prompt by rememberSaveable { mutableStateOf(false) }
     var view by LocalUpdateView.current

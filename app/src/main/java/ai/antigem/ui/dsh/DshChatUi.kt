@@ -1,6 +1,7 @@
 package ai.antigem.ui.dsh
 
 import ai.antigem.ui.components.AgentControlMenu
+import ai.antigem.ui.components.ChipOrder
 import ai.antigem.ui.components.ContextDropdown
 import ai.antigem.ui.components.ContextMeter
 import ai.antigem.ui.components.ContextTokenRow
@@ -234,7 +235,7 @@ fun DshControlsStrip(backend: DshChatBackend) {
             select = { backend.setApprovalMode(it) }
         )
         if (efforts.isNotEmpty()) Choice(
-            L.dsh.chatUi.reasoning, Icons.Outlined.Psychology, dshEffortLabel(effort), DshAccent,
+            L.dsh.chatUi.reasoning, Icons.Outlined.Psychology, dshEffortLabel(effort), DshAccent, effortChip = true,
             options = listOf("") + efforts, selected = effort, label = ::dshEffortLabel,
             off = { it == "off" }, select = { backend.selectEffort(it) }
         )
@@ -245,7 +246,7 @@ fun DshControlsStrip(backend: DshChatBackend) {
             Action(
                 L.dsh.chatUi.context, Icons.Outlined.DataUsage,
                 if (share >= 0) "$share%" else tokens(used),
-                if (share >= 80) ai.antigem.theme.AppColors.warning else MaterialTheme.colorScheme.onSurfaceVariant
+                if (share >= 80) ai.antigem.theme.AppColors.warning else MaterialTheme.colorScheme.onSurfaceVariant, chip = ChipOrder.Context
             ) { contextOpen = true }
         }
         if (todos.isNotEmpty()) {

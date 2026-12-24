@@ -45,12 +45,18 @@
   ],
   "is_critical": false,
   "beta": {
-    "version_code": 175,
-    "version_name": "3.0.0-beta.4",
+    "version_code": 177,
+    "version_name": "3.0.0-beta.6",
     "changelog": [
-      "Added a customizable bottom navigation bar. Pin and reorder your favorite pages in Settings → Chat & navigation → Bottom navigation",
-      "Fixed a database version mismatch that could prevent Teams from opening after an update. Your existing chats and team data are preserved",
-      "Network Interceptor now checks its engine at startup and automatically repairs it if a terminal package update replaced it"
+      "Added optional quick agent controls above the message box. Turn on Show control chips above the message box in Settings → Chat & navigation → Agent picker",
+      "Fixed flickering in the New Chat agent picker. Under Icon row colors, choose monochrome or full-color agent icons",
+      "In Settings → Chat & navigation → Sidebar, add an agent filter row and choose whether to show agent icons, agent names, project names and time since last activity. The Settings and More icons now match the chat header",
+      "In Settings → Agents → Environment variables, set variables for all local terminals, runs and agents or for one agent. Private is on by default to encrypt saved values and hide them in Settings",
+      "Use saved variable in MCP editors to copy non-private values into Stdio environments, HTTP or SSE headers, and Antigravity’s Raw JSON. Copies are saved as plain text and stay unchanged if you edit or delete the original",
+      "In Settings → Terminal → Startup commands, choose which commands to run when AntiGem starts and set a delay for each. Each command opens in its own interactive tab using your current Termux, Ubuntu chroot or SSH connection",
+      "Fixed new Codex chats losing Jarvis mode and rapid follow-up messages creating duplicate chats",
+      "Fixed automatic Termux package installs failing when a package asked whether to keep a modified configuration file. This includes Codex and DeepSeek Harness setup",
+      "Settings buttons now move to the next line on narrow screens so long translations stay readable"
     ]
   },
   "alpha": {

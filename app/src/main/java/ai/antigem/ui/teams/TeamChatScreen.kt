@@ -1,5 +1,6 @@
 package ai.antigem.ui.teams
 
+import ai.antigem.data.audio.ChatReadAloud
 import ai.antigem.theme.ChatType
 import ai.antigem.theme.LocalChatType
 import ai.antigem.ui.chat.ChatFrame
@@ -7,12 +8,14 @@ import ai.antigem.ui.chat.ChatJumpButton
 import ai.antigem.ui.components.ChatMenuDivider
 import ai.antigem.ui.components.ChatMenuRow
 import ai.antigem.ui.components.ChatPickerSheet
+import ai.antigem.ui.components.ChatReadAloudBar
 import ai.antigem.ui.components.ComposerAction
 import ai.antigem.ui.components.ComposerButton
 import ai.antigem.ui.components.ComposerEditor
 import ai.antigem.ui.components.ComposerPanel
 import ai.antigem.ui.components.embeddedTabHeight
 import ai.antigem.ui.components.LocalChatPage
+import ai.antigem.ui.components.MessageReadAloudControls
 import ai.antigem.ui.components.rememberBouncyLazyScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -519,6 +522,10 @@ internal fun TeamChatContent(
         focus.requestFocus()
     }
 
+    DisposableEffect(Unit) {
+        val detach = ChatReadAloud.attachHost()
+        onDispose(detach)
+    }
     DisposableEffect(chatId, isVisible) {
         if (isVisible) TeamsNav.viewing(chatId)
         onDispose { TeamsNav.notViewing(chatId) }
@@ -662,6 +669,7 @@ private fun TeamChatComposer(
         Column(Modifier.fillMaxWidth().then(if (expanded) Modifier.fillMaxHeight() else Modifier)) {
             Column(Modifier.fillMaxWidth().heightIn(max = accessoryLimit)
                 .verticalScroll(rememberScrollState(), reverseScrolling = true)) {
+                ChatReadAloudBar(visible = !expanded)
                 TeamChatAccessories(
                     chat, members, speaking, queuedMap[chatId].orEmpty(),
                     lastWord, mentionBarForced, mention, reply, cancelReply
@@ -1006,7 +1014,7 @@ private fun speakerName(l: ChatLine) = when (l.speaker) {
     else -> TeamCore.member(l.speaker)?.name ?: L.teams.teamChat.aFormerMember
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun LineRow(l: ChatLine, all: List<ChatLine>, grouped: Boolean, onWork: (WorkTarget) -> Unit, onReply: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
@@ -1142,14 +1150,14 @@ private fun LineRow(l: ChatLine, all: List<ChatLine>, grouped: Boolean, onWork: 
                             modifier = Modifier.padding(start = 6.dp, bottom = 3.dp),
                             style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
                             color = agentColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val body = remember(l.text, m?.name) {
+                            if (m == null) l.text else l.text.removePrefix("[${m.name}]")
+                                .trimStart().removePrefix("${m.name}: ").ifBlank { l.text }
+                        }
                         val shape = RoundedCornerShape(topStart = 4.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 22.dp)
                         Column(Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .combinedClickable(onClick = { showActions = !showActions }, onLongClick = { menu = true })
                             .padding(horizontal = 16.dp, vertical = 10.5.dp)) {
-                            val body = remember(l.text, m?.name) {
-                                if (m == null) l.text else l.text.removePrefix("[${m.name}]")
-                                    .trimStart().removePrefix("${m.name}: ").ifBlank { l.text }
-                            }
                             val block = remember(body) {
                                 '\n' in body || body.startsWith("#") || body.startsWith("> ") ||
                                     body.startsWith("- ") || "```" in body || "![" in body || "<" in body || "://" in body
@@ -1157,12 +1165,22 @@ private fun LineRow(l: ChatLine, all: List<ChatLine>, grouped: Boolean, onWork: 
                             if (block) ai.antigem.ui.components.MarkdownContent(content = body)
                             else ai.antigem.ui.components.FormattedInlineText(text = body, style = ChatType.answer.body)
                         }
-                        Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FlowRow(
+                            modifier = Modifier.padding(start = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (body.isNotBlank()) {
+                                MessageReadAloudControls(
+                                    messageId = "teams:${l.chatId}:${l.seq}",
+                                    content = body
+                                )
+                            }
                             Text(shortLineTime(l.createdAt), style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val session = l.workSession
                             if (session != null || l.digest != null) {
-                                Row(Modifier.weight(1f, fill = false).clip(RoundedCornerShape(10.dp))
+                                Row(Modifier.clip(RoundedCornerShape(10.dp))
                                     .then(if (session == null) Modifier else Modifier.clickable(role = Role.Button) {
                                         onWork(WorkTarget(session, l.seq))
                                     }).padding(horizontal = 8.dp, vertical = 6.dp),

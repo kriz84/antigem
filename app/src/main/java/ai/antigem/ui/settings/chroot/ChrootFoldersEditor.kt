@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings.chroot
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.data.local.StoragePaths
 import ai.antigem.data.local.chroot.ChrootBind
@@ -167,7 +168,7 @@ internal fun ChrootFoldersEditor(user: String, binds: List<ChrootBind>, onChange
                     ?: if (binds.any { it.target.trimEnd('/') == dst }) L.settings.chrootFoldersEditor.somethingIsAlreadySharedAtDst(dst) else null
             }
             if (problem != null) ChrootNote(problem, AppColors.warning)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            SettingsActions(Modifier.padding(top = 6.dp)) {
                 Button(
                     onClick = { onChange(binds + ChrootBind(src, dst, readOnly)); adding = false },
                     enabled = problem == null,

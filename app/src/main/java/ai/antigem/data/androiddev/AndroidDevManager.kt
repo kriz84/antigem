@@ -2,7 +2,6 @@ package ai.antigem.data.androiddev
 
 import android.content.Context
 import kotlinx.coroutines.ensureActive
-import android.os.PowerManager
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
@@ -192,7 +191,7 @@ object AndroidDevManager {
     @Volatile private var taskInstall: ChrootInstall? = null
     @Volatile private var stopJob: Job? = null
     @Volatile private var taskTarget: ToolTarget? = null
-    private var wakeLock: PowerManager.WakeLock? = null
+    private val wakeLock = ai.antigem.data.power.CpuLock("AntiGem:android-dev-setup")
 
     private val http by lazy {
         OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
@@ -798,7 +797,7 @@ object AndroidDevManager {
                 it.copy(task = task, runId = it.runId + 1, outputHidden = false, stopping = false, logTask = task, log = emptyList(), progress = null, message = null, isError = false,
                     installing = null, batch = emptyList(), reviewedPackages = emptyList(), migrating = false, batchIndex = 0)
             }
-            acquireWakeLock()
+            wakeLock.acquire(appContext, 3 * 60 * 60 * 1000L)
             try {
                 UbuntuSetup.checkTarget(target?.path)
                 if (task != "plugin") checkTaskTarget()
@@ -814,7 +813,7 @@ object AndroidDevManager {
                 appendLog("✗ ${e.message ?: e.javaClass.simpleName}")
                 report(e.message ?: L.androiddev.manager.failed, isError = true)
             } finally {
-                releaseWakeLock()
+                wakeLock.release()
                 taskInstall = null
                 taskTarget = null
                 pidFile.delete()
@@ -891,21 +890,6 @@ object AndroidDevManager {
     }
 
     private fun appendLog(line: String) = _state.update { it.copy(log = (it.log + line).takeLast(600)) }
-
-    private fun acquireWakeLock() {
-        runCatching {
-            val pm = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AntiGem:android-dev-setup").apply {
-                setReferenceCounted(false)
-                acquire(3 * 60 * 60 * 1000L)
-            }
-        }.onFailure { Log.w(TAG, "wake lock: ${it.message}") }
-    }
-
-    private fun releaseWakeLock() {
-        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
-        wakeLock = null
-    }
 
     /** SIGTERM to [root] and every process under it (read from /proc; all run as this app's UID), SIGKILL to survivors. */
     private suspend fun killTree(root: Int) {

@@ -165,6 +165,7 @@ fun MarkdownBlockView(
         is MarkdownBlock.AgentTool -> {
             AgentToolCallCard(
                 toolCall = block.toolCall,
+                hasContinuation = block.hasContinuation,
                 onApprove = onApproveTool,
                 onReject = onRejectTool,
                 onTerminate = onTerminateTool,
@@ -1395,6 +1396,19 @@ fun AgentErrorCard(
                 if (detail != null) Text(capErrorText(detail, ERROR_TEXT_MAX_CHARS),
                     fontSize = 12.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace,
                     color = colors.onSurfaceVariant)
+            }
+        }
+        val aborted = remember(error) {
+            listOf(error.title, error.userMessage, error.shortError, error.fullError).any {
+                it.contains("software caused connection abort", ignoreCase = true) ||
+                    it.contains("ECONNABORTED", ignoreCase = true)
+            }
+        }
+        if (aborted && !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode && !rememberBatteryExemption()) {
+            Text(L.settings.power.abortHint, Modifier.padding(horizontal = 14.dp),
+                fontSize = 13.sp, lineHeight = 19.sp, color = colors.onSurfaceVariant)
+            TextButton({ ai.antigem.data.power.BatteryAccess.open(context) }, modifier = Modifier.padding(horizontal = 6.dp)) {
+                Text(L.settings.power.manage)
             }
         }
         if (reconnect || hasDetails) {

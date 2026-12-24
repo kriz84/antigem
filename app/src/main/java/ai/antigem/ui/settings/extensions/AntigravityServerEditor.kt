@@ -1,5 +1,7 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.search.searchableSetting
+import ai.antigem.domain.model.AgentKind
 import ai.antigem.data.remote.McpDeviceId
 import ai.antigem.i18n.L
 import androidx.compose.foundation.*
@@ -350,6 +352,12 @@ internal fun AddEditMcpServerDialog(
                             maxLines = 14,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        McpEnvironmentPicker(AgentKind.AGY, rawJsonText,
+                            Modifier.searchableSetting(SettingsSection.MCP, L.settings.environment.pick,
+                                hint = L.settings.environment.pickHint), raw = true) {
+                            rawJsonText = it
+                            validationError = null
+                        }
                     }
                 } else if (mode == McpEditMode.STDIO) {
                     // Command
@@ -396,6 +404,9 @@ internal fun AddEditMcpServerDialog(
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    McpEnvironmentPicker(AgentKind.AGY, envText,
+                        Modifier.searchableSetting(SettingsSection.MCP, L.settings.environment.pick,
+                            hint = L.settings.environment.pickHint)) { envText = it }
                 } else {
                     // Server URL
                     OutlinedTextField(
@@ -427,6 +438,12 @@ internal fun AddEditMcpServerDialog(
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    McpEnvironmentPicker(AgentKind.AGY, headersText,
+                        Modifier.searchableSetting(SettingsSection.MCP, L.settings.environment.pick,
+                            hint = L.settings.environment.pickHint), endpoint = serverUrl) {
+                        headersText = it
+                        validationError = null
+                    }
                 }
 
                 if (validationError != null) {

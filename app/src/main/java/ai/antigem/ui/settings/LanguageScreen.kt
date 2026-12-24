@@ -365,22 +365,22 @@ internal fun LanguageScreen(
                 val anchor = rememberChatAnchor()
                 var importMenu by remember { mutableStateOf(false) }
                 SettingsCardRow {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    SettingsActions(Modifier.fillMaxWidth().padding(16.dp)) {
                         Button(
                             onClick = { creating = true },
                             modifier = Modifier.searchableSetting(SettingsSection.LANGUAGE_CREATE, L.settings.language.newLanguage,
-                                keywords = "create translation own").weight(1f).heightIn(min = 48.dp),
+                                keywords = "create translation own").heightIn(min = 48.dp),
                             contentPadding = PaddingValues(8.dp)
                         ) {
                             Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(L.settings.language.newLanguage, textAlign = TextAlign.Center)
                         }
-                        Box(Modifier.weight(1f)) {
+                        Box {
                             OutlinedButton(
                                 onClick = { importMenu = true },
                                 modifier = Modifier.searchableSetting(SettingsSection.LANGUAGE_CREATE, L.settings.language.importLanguage,
-                                    keywords = "language file clipboard json").fillMaxWidth().heightIn(min = 48.dp).chatAnchor(anchor, 24.dp),
+                                    keywords = "language file clipboard json").heightIn(min = 48.dp).chatAnchor(anchor, 24.dp),
                                 contentPadding = PaddingValues(8.dp)
                             ) {
                                 Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp))
@@ -1112,7 +1112,7 @@ private fun SendToCommunityDialog(
                 }
                 basedOn?.let { Text(L.settings.language.sendBasedOn(it), fontSize = 12.5.sp, lineHeight = 17.sp, color = muted) }
                 Text(L.settings.language.sendStep1, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsActions {
                     FilledTonalButton(onClick = onSave) { Icon(Icons.Outlined.Save, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(L.settings.language.saveToFile) }
                     OutlinedButton(onClick = onShare) { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(L.settings.language.share) }
                 }

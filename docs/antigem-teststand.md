@@ -1,6 +1,18 @@
 # AntiGem Dev ausprobieren und den Build prüfen
 
-Stand 23.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [Gitea Actions](antigem-gitea.md)
+Stand 24.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [GitHub und Gitea Actions](antigem-gitea.md)
+
+## Beta 6 und ARM64-Builds
+
+Der gemeinsame Stand enthält die 26 Upstream-Commits bis `f7dc4e70`, einschließlich `v3.0.0-beta.6` mit Versionscode 177. Der [Statistik-Workflow](../.github/workflows/downloads.yml) aktualisiert die Downloadgrafik im Original. Der Branch `download-stats` bleibt getrennt.
+
+Die [Build-Anleitung](antigem-gitea.md) erklärt den manuellen Start für beide Server. Die Prüfung dieses Merges umfasst 46 Kotlin-Dateien und 23 Tests zu Terminalstart, Umgebungsvariablen, Energieverwaltung und Speicheranalyse. Der Test der privaten Gastverbindung vergleicht die Speicherkennung mit der Dateiliste und weist eine falsche Kennung ab. Die beiden Gradle-Aufgaben für Debug und Release erzeugten dieselben Netcap-Archivbytes wie der separate ARM64-Download. Die Tests der Veröffentlichung verwenden simulierte Antworten und keine privaten Schlüssel.
+
+Für die Abnahme auf einem Gerät nach dem nächsten vollständigen Build sind folgende Schritte sinnvoll.
+
+1. Je eine Sitzung in Termux, Ubuntu und einem Gast öffnen. Tabtitel und Schnellbefehle prüfen. Einen harmlosen Startbefehl auf dem angezeigten Ziel einrichten, die App neu starten und das einmalige Ausführen kontrollieren.
+2. Im Gast außerhalb geteilter Ordner eine Testdatei anlegen, in den Papierkorb verschieben und wiederherstellen. Nach einem Verbindungswechsel die Dateiliste neu laden. Eine alte Auswahl darf nicht auf die neue Verbindung zugreifen.
+3. Unter Packages and tools das gewählte System vor dem Testbuild kontrollieren. Die mitgelieferten X11-Dateien und den Network Interceptor prüfen. Den aktiven Kernel- oder Codex-Prozess vor einem App-Update beenden.
 
 ## Codex-Plugins und große Kataloge
 

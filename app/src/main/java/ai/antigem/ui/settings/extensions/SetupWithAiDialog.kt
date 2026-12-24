@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.data.clipboard.SafeClipboard
 import android.content.Context
 import androidx.compose.foundation.horizontalScroll
@@ -237,9 +238,8 @@ fun SetupWithAiDialog(source: String, agent: AgentKind, reason: String?, initial
                 }
 
                 Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsActions(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     TextButton(onClick = onDismiss) { Text(L.common.close) }
-                    Spacer(Modifier.weight(1f))
                     Button(
                         onClick = { if (copyText(context, prompt)) copied = true },
                         colors = ButtonDefaults.buttonColors(containerColor = accent)

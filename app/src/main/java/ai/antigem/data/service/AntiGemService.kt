@@ -1,6 +1,6 @@
 package ai.antigem.data.service
 
-import android.annotation.SuppressLint
+import ai.antigem.data.power.WorkPower
 import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -9,14 +9,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.net.wifi.WifiManager
 import android.os.Build
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
-import android.os.PowerManager
-import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -57,8 +51,6 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
     override val viewModelStore: ViewModelStore get() = store
     override val savedStateRegistry: SavedStateRegistry get() = savedStateRegistryController.savedStateRegistry
 
-    private var wakeLock: PowerManager.WakeLock? = null
-    private var wifiLock: WifiManager.WifiLock? = null
     private var currentSessionCount: Int = 0
     /** Run panel / IDE commands still running (they keep this service, and so the app, alive). */
     private var currentRunCount: Int = 0
@@ -150,21 +142,6 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
             val intent = Intent(context, ai.antigem.app.TermuxService::class.java).setAction(ACTION_STOP_SERVICE)
             context.startService(intent)
         }
-
-        fun requestDisableBatteryOptimizations(context: Context) {
-            try {
-                val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-                if (powerManager != null && !powerManager.isIgnoringBatteryOptimizations(context.packageName)) {
-                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(intent)
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed requesting battery optimization ignore: ${e.message}")
-            }
-        }
     }
 
     override fun onCreate() {
@@ -180,6 +157,8 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
 
         // A restart after a Recents swipe can deliver onTaskRemoved without onStartCommand.
         serviceScope.launch { PetFloating.attach(this@AntiGemService) }
+        WorkPower.serviceStarted(true)
+        serviceScope.launch { WorkPower.status.collect { updateNotification() } }
         observeTerminalSessions()
         observeWorkingChats()
         observeTeams()
@@ -245,9 +224,8 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        foreground.compareAndSet(this, null)
         serviceScope.cancel()
-        actionReleaseWakeLock()
+        if (foreground.compareAndSet(this, null)) WorkPower.serviceStarted(false)
 
         if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
@@ -316,12 +294,13 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
     }
 
     private fun buildNotification(): Notification {
-        val wakeLockHeld = wakeLock != null
+        val wakeLockHeld = WorkPower.manualHeld
 
         val sessionText = "$currentSessionCount " + (if (currentSessionCount == 1) "session" else "sessions") +
             (if (currentRunCount > 0) " · $currentRunCount running" else "")
         val baseText = if (wakeLockHeld) L.service.antiGemService.sessiontextWakeLockHeld(sessionText) else sessionText
-        val notificationText = listOfNotNull(workingLine, teamsLine, baseText).joinToString(" · ")
+        val automatic = L.settings.power.automaticActive.takeIf { WorkPower.status.value.automatic }
+        val notificationText = listOfNotNull(workingLine, teamsLine, automatic, baseText).joinToString(" · ")
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -376,77 +355,25 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
             .build()
     }
 
-    @SuppressLint("WakelockTimeout")
     private fun actionAcquireWakeLock() {
-        if (wakeLock != null) {
-            Log.d(TAG, "Ignoring acquiring WakeLocks since they are already held")
-            return
-        }
-
-        try {
-            val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "termux:service-wakelock").apply {
-                setReferenceCounted(false)
-                acquire(60 * 60 * 1000L) // 1-hour maximum timeout
-            }
-            Log.d(TAG, "Acquired partial WakeLock (1-hour timeout)")
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to acquire WakeLock: ${e.message}")
-        }
-
-        try {
-            val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            wifiLock = wifiManager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "termux").apply {
-                setReferenceCounted(false)
-                acquire()
-            }
-            Log.d(TAG, "Acquired high-perf WifiLock")
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to acquire WifiLock: ${e.message}")
-        }
-
-        requestDisableBatteryOptimizations(this)
+        if (WorkPower.manualHeld) return
+        WorkPower.setManual(true)
+        val message = if (WorkPower.manualHeld) L.settings.power.activated(WorkPower.options.value.manualMinutes)
+            else L.settings.power.failed
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         updateNotification()
-        Handler(Looper.getMainLooper()).post {
-            Toast.makeText(this@AntiGemService, L.service.antiGemService.wakeLockActivatedFor1Hour, Toast.LENGTH_SHORT).show()
-        }
     }
 
     private fun actionReleaseWakeLock() {
-        if (wakeLock == null && wifiLock == null) {
-            Log.d(TAG, "Ignoring releasing WakeLocks since none are already held")
-            return
-        }
-
-        try {
-            wakeLock?.let {
-                if (it.isHeld) it.release()
-            }
-            wakeLock = null
-        } catch (e: Exception) {
-            Log.w(TAG, "Error releasing WakeLock: ${e.message}")
-        }
-
-        try {
-            wifiLock?.let {
-                if (it.isHeld) it.release()
-            }
-            wifiLock = null
-        } catch (e: Exception) {
-            Log.w(TAG, "Error releasing WifiLock: ${e.message}")
-        }
-
+        WorkPower.setManual(false)
+        Toast.makeText(this, L.service.antiGemService.wakeLockReleased, Toast.LENGTH_SHORT).show()
         updateNotification()
-        Log.d(TAG, "WakeLocks released successfully")
-        Handler(Looper.getMainLooper()).post {
-            Toast.makeText(this@AntiGemService, L.service.antiGemService.wakeLockReleased, Toast.LENGTH_SHORT).show()
-        }
     }
 
     private fun actionStopService() {
         BackgroundRecovery.onUserExit(this)
         Log.d(TAG, "actionStopService: Force-killing all background processes and stopping service")
-        actionReleaseWakeLock()
+        WorkPower.serviceStarted(false)
         try {
             LocalServerManager.forceKillAll()
         } catch (e: Exception) {

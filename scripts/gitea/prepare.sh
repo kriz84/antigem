@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Only run in the disposable x86_64 Gitea job container.
+# Only run in the disposable x86_64 Actions job.
 set -euo pipefail
 : "${BUILD_ROOT:?}" "${ANDROID_HOME:?}"
 install_as_root=()
@@ -11,7 +11,6 @@ sdkmanager --sdk_root="$ANDROID_HOME" --install \
     'platforms;android-34' 'platforms;android-36' 'platforms;android-37.0' 'platforms;android-37.1' 'platforms;android-37.2' \
     'build-tools;36.0.0' 'ndk;27.1.12297006' 'ndk;29.0.14206865' 'cmake;3.22.1'
 
-git submodule update --init --depth 1 termux-am termux-terminal-emulator
 fetch_pinned() {
     local dir="$BUILD_ROOT/$1"
     git init -q "$dir"

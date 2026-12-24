@@ -845,7 +845,8 @@ class ClaudeTranscript {
             // only a shell command has an exit code; other tools get no badge
             tool.name != "Bash" || tool.status == "REJECTED" -> null
             !isError -> 0
-            else -> BASH_EXIT_CODE.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+            // A tool error without a reported process exit must stay distinguishable from exit 1.
+            else -> BASH_EXIT_CODE.find(text)?.groupValues?.get(1)?.toIntOrNull()
         }
         tool.durationMs = ((at ?: System.currentTimeMillis()) - tool.startedAt).takeIf { it >= 0 }
         tool.turn.lastAt = maxOf(tool.turn.lastAt ?: 0L, at ?: 0L).takeIf { it > 0 }

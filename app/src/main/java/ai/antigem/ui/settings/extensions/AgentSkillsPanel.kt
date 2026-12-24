@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.SettingsActions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -260,7 +261,7 @@ fun AgentSkillsPanel(agent: AgentKind, onEditing: (Boolean, Boolean) -> Unit = {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsActions {
                     Button(
                         onClick = {
                             val paths = res.skills.filter { picked[it.path] == true }.map { it.path }
@@ -298,7 +299,6 @@ fun AgentSkillsPanel(agent: AgentKind, onEditing: (Boolean, Boolean) -> Unit = {
                             Text(L.settings.agentSkills.adding)
                         } else Text(if (count == 1) L.settings.agentSkills.add1Skill else L.settings.agentSkills.addCountSkills(count))
                     }
-                    Spacer(Modifier.width(8.dp))
                     TextButton(onClick = { found = null }, enabled = !installing) { Text(L.common.cancel) }
                 }
             }
