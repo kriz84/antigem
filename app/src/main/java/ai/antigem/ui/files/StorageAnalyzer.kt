@@ -70,7 +70,8 @@ private data class Visit(val report: ScanReport, val mode: ViewMode, val group: 
 @Composable
 internal fun StorageAnalyzer(initialPath: String? = null, startBin: Boolean = false, phone: Boolean = false,
     expectedOwner: StorageEndpoint? = null, expectedInstance: String? = null,
-    clipboard: WorkspaceClipboard, onChanged: () -> Unit = {}, close: () -> Unit) {
+    clipboard: WorkspaceClipboard = ExplorerClipboard,
+    onChanged: () -> Unit = {}, close: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val workspace = ai.antigem.ui.ide.LocalIdeWorkspace.current

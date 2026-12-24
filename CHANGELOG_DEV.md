@@ -11,6 +11,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 - Use the private guest bridge for Storage Analyzer and the Recycle bin in a Droidspaces workspace. Check the listing instance and connection before file actions and keep guest editor tabs and clipboard separate.
 - Build ARM64 debug and release APKs manually from main or main-dev on GitHub and Gitea. Check both pinned Termux submodules, build Droidspaces and the Network Interceptor, and verify X11, the IDE bridges, setup scripts and German pack before publishing.
 - Publish the bundled Network Interceptor as an identical standalone download, the built-in guide for each variant, the release R8 mapping and SHA256SUMS. Check drafts before publishing and leave the upstream release automation to the original project.
+- Keep the Settings entry to Storage Analyzer working with the phone clipboard. Files continues to pass its own clipboard for a Droidspaces workspace.
 
 ## 3.0.0-beta.1
 
