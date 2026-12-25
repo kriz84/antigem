@@ -56,6 +56,7 @@ import androidx.compose.ui.window.PopupProperties
 import ai.antigem.data.local.ExtraKeySpec
 import ai.antigem.data.local.LocalPtySession
 import ai.antigem.data.local.LocalTerminalManager
+import ai.antigem.data.local.LocalTerminalManager.AlternateSession
 import ai.antigem.data.local.TerminalExtraKeys
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.local.LinuxRuntime
@@ -420,6 +421,23 @@ fun LocalTerminalContent(
     }
     // a Boolean, so the drawer's per-frame movement doesn't recompose the whole terminal
     val isDrawerShown by remember(drawerState) { derivedStateOf { drawerState.isShown } }
+    val activeGuest by ai.antigem.data.local.droidspaces.GuestIde.active.collectAsState()
+    val choosingSession = isVisible && isDrawerShown && activeGuest == null
+    var alternate by remember(choosingSession) { mutableStateOf<AlternateSession?>(null) }
+    LaunchedEffect(choosingSession) {
+        if (choosingSession) alternate = LocalTerminalManager.alternateSession(context)
+    }
+    val alternateLabel = when (alternate) {
+        AlternateSession.LOCAL_TERMUX -> L.components.localTerminal.newLocalTermux
+        AlternateSession.BASH -> L.components.terminalSessionsDrawer.newBashSession
+        null -> null
+    }
+    val onAlternate: (() -> Unit)? = alternate?.let { requested ->
+        {
+            LocalTerminalManager.createAlternateSession(context, requested)
+            if (drawerState.isShown) drawerState.close()
+        }
+    }
     LaunchedEffect(isVisible) { if (!isVisible) drawerState.snapClosed() }
     androidx.activity.compose.BackHandler(enabled = isVisible && isDrawerShown) { drawerState.close() }
     // TalkBack: the terminal (a native View) is out of reach while the drawer or a panel covers it, or it's hidden
@@ -1241,10 +1259,9 @@ fun LocalTerminalContent(
                 canCreateSession = !isSyncingTmux,
                 onSelectSession = { LocalTerminalManager.selectSession(it.id) },
                 onNewSession = { LocalTerminalManager.newWorkspaceSession(context) },
-                onNewBashSession = {
-                    LocalTerminalManager.newWorkspaceSession(context, forceShell = "bash")
-                    android.widget.Toast.makeText(context, L.components.localTerminal.createdBashSession, android.widget.Toast.LENGTH_SHORT).show()
-                },
+                alternateLabel = alternateLabel,
+                onAlternate = onAlternate,
+                showTermuxHint = alternate == AlternateSession.LOCAL_TERMUX,
                 onToggleKeyboard = toggleKeyboard,
                 onRenameSession = { sess, name -> LocalTerminalManager.renameSession(sess.id, name) },
                 onCloseSession = { sessionToClose = it },
@@ -1297,7 +1314,7 @@ fun LocalTerminalContent(
                 },
                 text = {
                     Text(
-                        text = L.components.localTerminal.areYouSureYouWantTo(sessTitle),
+                        text = L.components.localTerminal.areYouSureYouWantTo(targetSession.tabLabel(sessTitle)),
                         fontSize = 13.sp,
                         color = ai.antigem.theme.AppColors.editorText,
                         lineHeight = 18.sp

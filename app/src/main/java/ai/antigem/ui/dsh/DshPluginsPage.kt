@@ -1,5 +1,6 @@
 package ai.antigem.ui.dsh
 
+import ai.antigem.ui.components.RefreshIconButton
 import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.data.agent.dsh.DshPluginsAnswer
 import ai.antigem.data.agent.opencode.a
@@ -37,7 +38,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -755,9 +755,7 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
                         L.dsh.plugins.pluginsAddToolsServicesAndPanels,
                         fontSize = 12.sp, color = muted, modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { scope.launch { reload() } }, enabled = !loading) {
-                        Icon(Icons.Outlined.Refresh, L.common.refresh)
-                    }
+                    RefreshIconButton(loading) { scope.launch { reload() } }
                 }
             }
         }

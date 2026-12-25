@@ -121,7 +121,7 @@ object BridgeInfo {
     }
 
     /** Runs the official installer on the bridge's machine and follows its output. */
-    fun installAgy(onFinished: (Boolean) -> Unit = {}) = runAgyJob("install", onFinished = onFinished)
+    fun installAgy(onFinished: (Boolean) -> Unit = {}) { runAgyJob("install", onFinished = onFinished) }
 
     /** Inspects what uninstalling agy will remove (binary size/paths and optional ~/.gemini data size/paths). */
     suspend fun agyUninstallInfo(): Result<AgentUninstallInfo> = withContext(Dispatchers.IO) {
@@ -150,7 +150,7 @@ object BridgeInfo {
     }
 
     private val _agyUpdatedTo = MutableStateFlow<String?>(null)
-    /** The agy version the last Check for updates installed (the server was restarted for it), or null. */
+    /** The agy version the last update installed (the server was restarted for it), or null. */
     val agyUpdatedTo: StateFlow<String?> = _agyUpdatedTo.asStateFlow()
 
     /**
@@ -159,9 +159,9 @@ object BridgeInfo {
      * agy was installed the server restarts right away (chats running a reply are stopped); already up to date:
      * nothing restarts.
      */
-    fun updateAgy(context: Context) {
+    fun updateAgy(context: Context): kotlinx.coroutines.Job {
         val app = context.applicationContext
-        runAgyJob("update") { ok ->
+        return runAgyJob("update") { ok ->
             // the bridge writes "Updated agy <old> -> <new>." only when the version changed
             val to = _job.value?.log?.let { log ->
                 Regex("""^Updated agy (\S+) -> (\S+)\.$""", RegexOption.MULTILINE).findAll(log).lastOrNull()?.groupValues?.get(2)
@@ -176,10 +176,10 @@ object BridgeInfo {
         }
     }
 
-    private fun runAgyJob(action: String, body: String = "{}", onFinished: (Boolean) -> Unit = {}) {
+    private fun runAgyJob(action: String, body: String = "{}", onFinished: (Boolean) -> Unit = {}): kotlinx.coroutines.Job {
         val label = action.replaceFirstChar { it.uppercase() }
         if (action == "update" || action == "uninstall") _agyUpdatedTo.value = null
-        scope.launch {
+        return scope.launch {
             val started = runCatching {
                 val req = Request.Builder()
                     .url("${base()}/api/agy/cli/$action")

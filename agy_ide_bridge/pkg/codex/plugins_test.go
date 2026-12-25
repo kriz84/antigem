@@ -121,7 +121,7 @@ func pluginBridge(t *testing.T, installedError string) (*Manager, *[]string) {
 		m.handleLine(p, []byte(fmt.Sprintf(`{"id":%d,%s}`, req.ID, reply)))
 		return len(b), nil
 	})
-	t.Cleanup(p.plugins.clear)
+	t.Cleanup(p.legacyPlugins.clear)
 	return m, &methods
 }
 
@@ -185,7 +185,7 @@ func TestPluginCacheCancelRetryAndInvalidation(t *testing.T) {
 	var cache pluginCache
 	var attempts atomic.Int32
 	started, release := make(chan struct{}), make(chan struct{})
-	fetch := func(context.Context) (*pluginCatalog, error) {
+	fetch := func(context.Context) (*legacyPluginCatalog, error) {
 		switch attempts.Add(1) {
 		case 1:
 			return nil, errors.New("temporary")
@@ -277,7 +277,7 @@ func TestPluginConcurrentReadersShareCatalog(t *testing.T) {
 	var cache pluginCache
 	defer cache.clear()
 	var loads atomic.Int32
-	fetch := func(context.Context) (*pluginCatalog, error) {
+	fetch := func(context.Context) (*legacyPluginCatalog, error) {
 		loads.Add(1)
 		return decodePlugins([]byte(pluginFixture))
 	}

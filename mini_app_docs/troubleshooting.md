@@ -27,7 +27,7 @@ Then tap the refresh icon in Mini Apps (it also rescans each time you come back 
 
 "<App> is a development app (unsigned, from ~/mini-apps). Development apps only run with Developer mode on (Mini Apps → </>)."
 
-Developer mode is off. Tap `</>` in the Mini Apps top bar. While it is off, development apps are dimmed, their background tasks are skipped and other apps can't send them intents.
+Developer mode is off. Tap `</>` in the Mini Apps top bar and turn on **Developer mode**. To see the developer button, also turn on **Floating developer menu**. While it is off, development apps are dimmed, their background tasks are skipped and other apps can't send them intents.
 
 ## "<App> can't run without …"
 
@@ -60,7 +60,7 @@ Requests blocked inside the page (an `<img>` or `<script>` from a host the app m
 
 ## Blank or broken page
 
-- **Read the console first** (developer bubble → **Console**, or `console.log` in the data folder). Most blank pages are a JavaScript error at load.
+- **Read the console first** (`</>` button → **Console**, or `console.log` in the data folder). Most blank pages are a JavaScript error at load.
 - A script, stylesheet or font from the web without `network` (and that host) is blocked. Bundle it into the app folder.
 - `Not found` with a path: the file doesn't exist. Paths are relative to the app folder; `/x.js` means `<folder>/x.js`. Paths without an extension fall back to the entry page.
 - ES modules: a wrong import path stops the whole module. Check the console for the failing URL.
@@ -78,7 +78,7 @@ Requests blocked inside the page (an `<img>` or `<script>` from a host the app m
 | The `id` changed while the app was open | Close the app and open the new one from Mini Apps. |
 | A service worker or your own cache | Mini apps don't need service workers; AntiGem serves files without caching. Remove your own caching. |
 
-Use developer bubble → **Reload** to force a reload.
+Use `</>` button → **Reload** to force a reload.
 
 ## Reminders come late
 
@@ -150,7 +150,7 @@ An installed app labeled **modified** (dimmed, in red) has files that no longer 
 | Log | Where |
 |---|---|
 | Console of an app (page, workers, background tasks, runtime messages) | `~/.antigem/mini-apps/<id>/console.log`, previous part in `console.log.1` (rotated at 1 MB) |
-| The same, live, last 1000 lines | Developer bubble → **Console**, or `AntiGem.dev.console()` |
+| The same, live, last 1000 lines | `</>` button → **Console**, or `AntiGem.dev.console()` |
 | Background runs and skips | App info → **Background**, and the console log |
 | Why a folder is not listed | The red lines on the Mini Apps screen. Optional, more detail: Android's log, tag `MiniApps` (`logcat -s MiniApps`) |
 | Ignored or suspicious manifest entries | The app's console (`manifest.json: …` warnings), and `miniapp_validate` |

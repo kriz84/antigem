@@ -31,6 +31,8 @@ import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,8 +55,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -127,7 +131,9 @@ private fun MiniAppsScreen(activity: MiniAppsActivity, onBack: () -> Unit) {
     var apps by remember { mutableStateOf<List<MiniApp>?>(null) }
     var info by remember { mutableStateOf<MiniApp?>(null) }
     val prefs = remember { context.getSharedPreferences("mini_apps", android.content.Context.MODE_PRIVATE) }
-    var devMode by remember { mutableStateOf(prefs.getBoolean("dev_mode", true)) }
+    var developerMenu by remember { mutableStateOf(false) }
+    var devMode by remember { mutableStateOf(MiniApps.devMode(context)) }
+    var floatingMenu by remember { mutableStateOf(MiniApps.floatingMenu(context)) }
     var installing by remember { mutableStateOf<InstallSource?>(null) }
     var installMenu by remember { mutableStateOf(false) }
     var askLink by remember { mutableStateOf(false) }
@@ -158,20 +164,42 @@ private fun MiniAppsScreen(activity: MiniAppsActivity, onBack: () -> Unit) {
                     IconButton(onClick = { context.startActivity(android.content.Intent(context, MiniAppStoreActivity::class.java)) }) {
                         Icon(Icons.Outlined.Storefront, L.miniapps.activity.getApps)
                     }
-                    // on / off is only its colour: TalkBack says it
-                    IconButton(modifier = Modifier.semantics { stateDescription = if (devMode) L.common.on else L.common.off }, onClick = {
-                        devMode = !devMode
-                        prefs.edit().putBoolean("dev_mode", devMode).apply()
-                        android.widget.Toast.makeText(context, if (devMode) L.miniapps.activity.developerModeOnDevelopmentAppsRun else L.miniapps.activity.developerModeOffOnlyInstalledSigned, android.widget.Toast.LENGTH_LONG).show()
-                    }) { Icon(Icons.Outlined.Code, L.miniapps.activity.developerMode, tint = if (devMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Box {
+                        IconButton(onClick = { developerMenu = true }) {
+                            Icon(Icons.Outlined.Code, L.miniapps.miniAppActivity.developerMenu,
+                                tint = if (devMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        AppDropdownMenu(expanded = developerMenu, onDismissRequest = { developerMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(L.miniapps.activity.developerMode) },
+                                trailingIcon = { Switch(checked = devMode, onCheckedChange = null) },
+                                modifier = Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(devMode) },
+                                onClick = {
+                                    devMode = !devMode
+                                    prefs.edit().putBoolean("dev_mode", devMode).apply()
+                                    android.widget.Toast.makeText(context, if (devMode) L.miniapps.activity.developerModeOnDevelopmentAppsRun else L.miniapps.activity.developerModeOffOnlyInstalledSigned, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(L.miniapps.activity.floatingDeveloperMenu) },
+                                trailingIcon = { Switch(checked = floatingMenu, onCheckedChange = null, enabled = devMode) },
+                                modifier = Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(floatingMenu) },
+                                enabled = devMode,
+                                onClick = {
+                                    floatingMenu = !floatingMenu
+                                    prefs.edit().putBoolean(MiniApps.FLOATING_MENU, floatingMenu).apply()
+                                }
+                            )
+                        }
+                    }
                     Box {
                         IconButton(onClick = { installMenu = true }) { Icon(Icons.Outlined.InstallMobile, L.miniapps.activity.installOrUpdateAnAppAgapp) }
                         AppDropdownMenu(expanded = installMenu, onDismissRequest = { installMenu = false }) {
-                            androidx.compose.material3.DropdownMenuItem(text = { Text(L.miniapps.activity.installFromAFile) }, onClick = {
+                            DropdownMenuItem(text = { Text(L.miniapps.activity.installFromAFile) }, onClick = {
                                 installMenu = false
                                 activity.pickFile { uri -> if (uri != null) installing = InstallSource.FromUri(uri) }
                             })
-                            androidx.compose.material3.DropdownMenuItem(text = { Text(L.miniapps.activity.installFromALink) }, onClick = { installMenu = false; askLink = true })
+                            DropdownMenuItem(text = { Text(L.miniapps.activity.installFromALink) }, onClick = { installMenu = false; askLink = true })
                         }
                     }
                     IconButton(onClick = { keyDialog = true }) { Icon(Icons.Outlined.Key, L.miniapps.activity.developerKey) }

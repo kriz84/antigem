@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.components.RefreshIconButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import kotlinx.coroutines.Dispatchers
@@ -10,7 +11,6 @@ import ai.antigem.ui.settings.components.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -95,8 +94,7 @@ fun PluginRepositoriesTab(busy: Boolean, runOperation: (suspend () -> String?) -
                             Text(listing?.title ?: repo.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                             if (listing?.title != null && listing.title != repo.label) Text(repo.label, style = MaterialTheme.typography.bodySmall)
                         }
-                        if (repo.label in PluginRepositories.loading) CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = L.common.checking }, strokeWidth = 2.dp)
-                        else IconButton(onClick = { scope.launch { PluginRepositories.refresh(repo) } }) { Icon(Icons.Outlined.Refresh, L.common.checkForUpdates) }
+                        RefreshIconButton(repo.label in PluginRepositories.loading, label = L.common.checkForUpdates) { scope.launch { PluginRepositories.refresh(repo) } }
                         IconButton(enabled = !busy && repo.label !in PluginRepositories.loading, onClick = { editing = repo }) {
                             Icon(Icons.Outlined.Edit, L.settings.extensions.editSource)
                         }

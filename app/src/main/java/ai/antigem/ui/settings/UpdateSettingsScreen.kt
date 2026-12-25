@@ -12,23 +12,25 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import ai.antigem.BuildConfig
 import ai.antigem.data.updater.*
 import ai.antigem.ui.updater.AppUpdateDialog
 
+private enum class BetaOptIn { TEMPORARY, ALWAYS }
+
 @Composable
-internal fun UpdateSettingsScreen() {
+internal fun UpdateSettingsScreen(agentsFirst: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
 
-    // Developer options → Always get beta updates: the switch stays on (it is changed there)
-    val alwaysBeta = !BuildConfig.IS_ALPHA && ai.antigem.data.debug.DeveloperOptions.alwaysBeta(context)
+    var alwaysBeta by remember { mutableStateOf(BetaUpdates.isAlwaysEnabled(context)) }
     var betaUpdates by remember(alwaysBeta) { mutableStateOf(BetaUpdates.isEnabled(context)) }
     // turned off by themselves when this stable version was installed (until the user turns them on or off here)
     var betaTurnedOff by remember { mutableStateOf(BetaUpdates.turnedOffByStable(context)) }
-    var showBetaConfirm by remember { mutableStateOf(false) }
+    var betaConfirm by remember { mutableStateOf<BetaOptIn?>(null) }
 
     val saved = remember { BackgroundUpdateCheck.get(context) }
     var backgroundOn by remember { mutableStateOf(saved.enabled) }
@@ -51,7 +53,7 @@ internal fun UpdateSettingsScreen() {
         result = null
         scope.launch {
             try {
-                AppUpdateManager(context).checkForUpdates(forceCheck = true).fold({ info ->
+                AppUpdateManager(context).checkForUpdates().fold({ info ->
                     error = false
                     updateInfo = info
                     result = if (info == null) L.settings.dialog.antigemIsUpToDateV(BuildConfig.VERSION_NAME)
@@ -69,32 +71,36 @@ internal fun UpdateSettingsScreen() {
         }
     }
 
-    if (showBetaConfirm) {
+    val t = L.settings.updateSettings
+    betaConfirm?.let { choice ->
+        val permanent = choice == BetaOptIn.ALWAYS
         AlertDialog(
-            onDismissRequest = { showBetaConfirm = false },
-            title = { Text(L.settings.updateSettings.getBetaUpdates) },
-            text = {
-                Text(
-                    L.settings.updateSettings.betasAreEarlyVersionsForTesting2
-                )
-            },
+            onDismissRequest = { betaConfirm = null },
+            properties = DialogProperties(dismissOnClickOutside = false),
+            title = { Text(if (permanent) t.alwaysBeta else t.getBetaUpdates) },
+            text = { Text(if (permanent) t.permanentBetaWarning else t.temporaryBetaWarning) },
             confirmButton = {
                 Button(
                     onClick = {
-                        BetaUpdates.setEnabled(context, true)
+                        if (permanent) {
+                            BetaUpdates.setAlwaysEnabled(context, true)
+                            alwaysBeta = true
+                        } else {
+                            BetaUpdates.setEnabled(context, true)
+                        }
                         betaUpdates = true
                         betaTurnedOff = false
-                        showBetaConfirm = false
+                        betaConfirm = null
                         checkUpdates()
                     }
                 ) { Text(L.settings.updateSettings.turnOn) }
             },
-            dismissButton = { TextButton(onClick = { showBetaConfirm = false }) { Text(L.common.cancel) } }
+            dismissButton = { TextButton(onClick = { betaConfirm = null }) { Text(L.common.cancel) } }
         )
     }
 
-    val t = L.settings.updateSettings
     ConnectionColumn {
+        if (agentsFirst) AgentUpdateSettings()
         ConnectionCard {
             val channel = when {
                 BuildConfig.IS_ALPHA -> L.settings.systemPages.alpha
@@ -116,19 +122,30 @@ internal fun UpdateSettingsScreen() {
             SearchableSetting(SettingsSection.UPDATES, L.settings.updateSettings.getBetaUpdates2,
                 hint = L.settings.updateSettings.earlyVersionsWithNewFeaturesBefore, keywords = "preview testing early version") {
                 SettingsSwitch(t.getBetaUpdates2, betaUpdates || alwaysBeta || BuildConfig.IS_BETA, { on ->
-                    if (on) showBetaConfirm = true else {
+                    if (on) betaConfirm = BetaOptIn.TEMPORARY else {
                         BetaUpdates.setEnabled(context, false)
                         betaUpdates = false
                         betaTurnedOff = false
                         result = null
                     }
                 }, enabled = !checking && !BuildConfig.IS_BETA && !alwaysBeta, hint = when {
-                    alwaysBeta -> t.keptOnByDeveloperOptions
+                    alwaysBeta -> t.keptOnByAlwaysBeta
                     BuildConfig.IS_BETA -> t.youreOnABetaVVersionname(BuildConfig.VERSION_NAME)
                     betaUpdates -> t.youGetEachNewBetaUntil
                     betaTurnedOff -> t.betaUpdatesTurnedOffByThemselves(BuildConfig.VERSION_NAME)
                     else -> t.youGetTheStableReleasesOnly
                 })
+            }
+            SettingsRule()
+            SearchableSetting(SettingsSection.UPDATES, L.settings.updateSettings.alwaysBeta,
+                hint = L.settings.updateSettings.alwaysBetaHint, keywords = "permanent beta preview testing stable channel") {
+                SettingsSwitch(t.alwaysBeta, alwaysBeta, { on ->
+                    if (on) betaConfirm = BetaOptIn.ALWAYS else {
+                        BetaUpdates.setAlwaysEnabled(context, false)
+                        alwaysBeta = false
+                        betaTurnedOff = false
+                    }
+                }, enabled = !checking, hint = t.alwaysBetaHint)
             }
         }
         SettingsCardRow {
@@ -158,5 +175,6 @@ internal fun UpdateSettingsScreen() {
                 }
             }
         }
+        if (!agentsFirst) AgentUpdateSettings()
     }
 }

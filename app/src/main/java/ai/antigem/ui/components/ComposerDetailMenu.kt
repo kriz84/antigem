@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DataUsage
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -82,9 +81,7 @@ internal fun PickerHeading(
         Icon(icon, null, Modifier.size(19.dp), tint = colors.primary)
         Text(title, Modifier.weight(1f).padding(horizontal = 10.dp).semantics { heading() },
             style = ChatType.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurface)
-        if (onRefresh != null) IconButton(onClick = onRefresh) {
-            Icon(Icons.Outlined.Refresh, L.common.refresh, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
-        }
+        if (onRefresh != null) RefreshIconButton(iconSize = 20.dp, tint = colors.onSurfaceVariant, onClick = onRefresh)
         IconButton(onClick = onDismiss) {
             Icon(Icons.Outlined.Close, L.common.close, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
         }

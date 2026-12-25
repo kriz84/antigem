@@ -55,7 +55,7 @@ class CodexPluginPageTest {
         assertEquals(1, page.matched)
         assertEquals(0, page.lastPage)
         assertEquals(Json.parseToJsonElement("""{"remoteMarketplaceName":"remote","pluginName":"opaque-id"}"""),
-            page.all.single().installParams())
+            page.rows.single().installParams())
     }
 
     @Test fun expandedMarketplaceIsScopedAndHasAClampedFinalPage() {
@@ -65,6 +65,40 @@ class CodexPluginPageTest {
         val page = parsePluginList(Json.parseToJsonElement(catalog.replace(""""matched":1,"page":0""", """"matched":24128,"page":482""")))
         assertEquals(482, page.page)
         assertEquals(482, page.lastPage)
+    }
+
+    @Test fun previousBridgeKeepsNumberedPagesAndRemoteInstallIds() = runBlocking {
+        val methods = mutableListOf<String>()
+        val client = bridge { path, body ->
+            methods += path
+            if (path.endsWith("/page")) {
+                404 to "{}".toResponseBody()
+            } else {
+                val index = methods.size - 2
+                assertTrue(body.contains("\"page\":$index"))
+                val page = catalog.replace("\"matched\":1,\"page\":0", "\"matched\":51,\"page\":$index")
+                200 to """{"success":true,"result":$page}""".toResponseBody()
+            }
+        }
+        val first = client.loadPluginPage("discover", "", null, PluginPosition(), true, false).getOrThrow()
+        assertEquals("opaque-id", first.rows.single().remotePluginId)
+        val last = client.loadPluginPage("discover", "", null, checkNotNull(first.next), true, false).getOrThrow()
+        assertEquals(1, last.page)
+        assertEquals(null, last.next)
+        assertEquals(listOf("/api/codex/plugins/page", "/api/codex/plugins", "/api/codex/plugins"), methods)
+    }
+
+    @Test fun noRetryOnServerErrorOrInTheMiddleOfACursorSearch() = runBlocking {
+        for ((status, pos) in listOf(500 to PluginPosition(), 404 to PluginPosition(cursor = "next"))) {
+            var requests = 0
+            val client = bridge { path, _ ->
+                requests++
+                assertTrue(path.endsWith("/page"))
+                status to "{}".toResponseBody()
+            }
+            assertTrue(client.loadPluginPage("discover", "sample", null, pos, true, false).isFailure)
+            assertEquals(1, requests)
+        }
     }
 
     @Test fun anOldBridgeCanOnlyFallBackToTheInstalledSubset() = runBlocking {
@@ -80,7 +114,7 @@ class CodexPluginPageTest {
             }
         }
         val installed = client.pluginPage(CxPluginRequest("installed", 0).params()).getOrThrow()
-        assertTrue(parsePluginList(installed).all.isEmpty())
+        assertTrue(parsePluginList(installed).rows.isEmpty())
         val error = client.pluginPage(CxPluginRequest("discover", 0).params()).exceptionOrNull()
         assertTrue(error is CodexUnavailableException && error.outdated)
         assertEquals(listOf("/api/codex/plugins", "/api/codex/rpc", "/api/codex/plugins"), methods)
@@ -89,7 +123,7 @@ class CodexPluginPageTest {
     @Test fun reportedSizeOfTheOriginalAllocationIsRejectedBeforeReading() = runBlocking {
         val client = bridge { _, _ -> 200 to Buffer().asResponseBody(contentLength = 385836200L) }
         assertTrue(client.pluginPage(CxPluginRequest("discover", 0).params()).exceptionOrNull() is MemoryPageTooLarge)
-        assertTrue(client.rpc("plugin/list", buildJsonObject {}).exceptionOrNull() is MemoryPageTooLarge)
+        assertTrue(client.rpc("plugin/list", buildJsonObject {}).exceptionOrNull()?.cause is MemoryPageTooLarge)
     }
 
     @Test fun unknownLengthIsLimitedEvenWhenTheServerOmitsContentLength() = runBlocking {

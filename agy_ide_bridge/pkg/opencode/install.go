@@ -122,31 +122,15 @@ func (m *Manager) install(ctx context.Context, j *installJob, update bool) error
 	}
 	j.logf("Platform: %s", target)
 
-	var latest struct {
-		Version  string `json:"version"`
-		Metadata struct {
-			Package string `json:"package"`
-		} `json:"metadata"`
-		Package string `json:"package"`
+	version, meta, err := latestDownload(ctx, target)
+	if err != nil {
+		return err
 	}
-	if err := getJSON(ctx, latestURL, &latest); err != nil {
-		return fmt.Errorf("could not get the latest version: %w", err)
-	}
-	pkg := latest.Metadata.Package
-	if pkg == "" {
-		pkg = latest.Package
-	}
-	if pkg == "" {
-		pkg = "@opencode/cli"
-	}
-	if latest.Version == "" {
-		return errors.New("the version service gave no version")
-	}
-	j.logf("Latest version: %s", latest.Version)
+	j.logf("Latest version: %s", version)
 
 	if update {
 		if bin, err := m.ResolveBinary(); err == nil {
-			if cur := strings.TrimPrefix(m.Version(bin), "v"); cur == latest.Version {
+			if cur := strings.TrimPrefix(m.Version(bin), "v"); cur == version {
 				j.logf("OpenCode %s is already the latest version.", cur)
 				return nil
 			} else if cur != "" {
@@ -155,20 +139,6 @@ func (m *Manager) install(ctx context.Context, j *installJob, update bool) error
 		}
 	}
 
-	name := strings.TrimSuffix(pkg, "/cli") + "/cli-" + target
-	var meta struct {
-		Dist struct {
-			Tarball   string `json:"tarball"`
-			Integrity string `json:"integrity"`
-		} `json:"dist"`
-	}
-	metaURL := "https://registry.npmjs.org/" + strings.Replace(url.PathEscape(name), "%40", "@", 1) + "/" + latest.Version
-	if err := getJSON(ctx, metaURL, &meta); err != nil {
-		return fmt.Errorf("no OpenCode %s build for %s: %w", latest.Version, target, err)
-	}
-	if meta.Dist.Tarball == "" {
-		return errors.New("the registry gave no download")
-	}
 	j.logf("Downloading %s", meta.Dist.Tarball)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, meta.Dist.Tarball, nil)
@@ -556,4 +526,60 @@ func (m *Manager) uninstall(j *installJob, deleteData bool) error {
 		j.logf("Uninstalled OpenCode (~%s freed). Your chats, settings, and logins were kept.", cliutil.FormatBytes(freed))
 	}
 	return nil
+}
+
+type downloadMeta struct {
+	Dist struct {
+		Tarball   string `json:"tarball"`
+		Integrity string `json:"integrity"`
+	} `json:"dist"`
+}
+
+func latestDownload(ctx context.Context, target string) (string, downloadMeta, error) {
+	var latest struct {
+		Version  string `json:"version"`
+		Metadata struct {
+			Package string `json:"package"`
+		} `json:"metadata"`
+		Package string `json:"package"`
+	}
+	if err := getJSON(ctx, latestURL, &latest); err != nil {
+		return "", downloadMeta{}, fmt.Errorf("could not get the latest version: %w", err)
+	}
+	pkg := latest.Metadata.Package
+	if pkg == "" {
+		pkg = latest.Package
+	}
+	if pkg == "" {
+		pkg = "@opencode/cli"
+	}
+	if latest.Version == "" {
+		return "", downloadMeta{}, errors.New("the version service gave no version")
+	}
+	name := strings.TrimSuffix(pkg, "/cli") + "/cli-" + target
+	var meta downloadMeta
+	metaURL := "https://registry.npmjs.org/" + strings.Replace(url.PathEscape(name), "%40", "@", 1) + "/" + latest.Version
+	if err := getJSON(ctx, metaURL, &meta); err != nil {
+		return "", downloadMeta{}, fmt.Errorf("no OpenCode %s build for %s: %w", latest.Version, target, err)
+	}
+	if meta.Dist.Tarball == "" {
+		return "", downloadMeta{}, errors.New("the registry gave no download")
+	}
+	return latest.Version, meta, nil
+}
+
+func (m *Manager) CheckRelease(ctx context.Context) cliutil.Release {
+	bin, err := m.ResolveBinary()
+	if err != nil {
+		return cliutil.Release{State: "absent"}
+	}
+	target, err := installTarget()
+	if err != nil || !cliutil.SamePath(bin, filepath.Join(m.installDir(), "opencode")) {
+		return cliutil.Release{State: "external"}
+	}
+	version, _, err := latestDownload(ctx, target)
+	if err != nil {
+		return cliutil.Release{State: "failed"}
+	}
+	return cliutil.Versions(m.Version(bin), version)
 }

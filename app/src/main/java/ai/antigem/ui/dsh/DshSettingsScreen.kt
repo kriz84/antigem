@@ -1,5 +1,6 @@
 package ai.antigem.ui.dsh
 
+import ai.antigem.ui.components.RefreshIconButton
 import ai.antigem.ui.settings.components.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,14 +16,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -30,8 +29,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -64,7 +61,6 @@ import ai.antigem.i18n.L
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.search.searchableSetting
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 
 /** The pages of Settings → DeepSeek Harness (each opens from its row list). */
 enum class DshSettingsPage(private val titleText: () -> String, private val subtitleText: () -> String) {
@@ -168,8 +164,7 @@ private fun DshServerPage(backend: DshChatBackend) {
                         fontSize = 12.sp, color = if (state == DshState.READY) DshAccent else MaterialTheme.colorScheme.error
                     )
                 }
-                if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, L.dsh.settings.refresh) }
+                RefreshIconButton(loading, label = L.dsh.settings.refresh) { scope.launch { reload() } }
             }
             st?.custom_bin?.takeIf { it.isNotBlank() }?.let {
                 Spacer(Modifier.height(4.dp))
@@ -201,8 +196,16 @@ private fun DshServerPage(backend: DshChatBackend) {
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                     ) { Text(if (jobRunning) L.dsh.settings.installing else L.dsh.settings.install) }
                 } else if (st?.installed == true) {
-                    if (!customBin) OutlinedButton(onClick = { backend.startCliJob("update") }, enabled = !jobRunning, shape = RoundedCornerShape(12.dp)) {
-                        Text(if (jobRunning && job?.kind == "update") L.dsh.settings.updating else if (st.update_available) L.dsh.settings.update else L.dsh.settings.checkRepair)
+                    if (!customBin) ai.antigem.ui.settings.CliUpdateCheck(
+                        ai.antigem.domain.model.AgentKind.DSH, jobRunning,
+                        Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.checkForUpdates, page = "SERVER"),
+                        Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.update, page = "SERVER")
+                    )
+                    if (!customBin && !st.update_available && ai.antigem.data.preferences.AuthPreferences.pcOverride == null) {
+                        androidx.compose.material3.TextButton(onClick = { backend.startCliJob("update") }, enabled = !jobRunning,
+                            modifier = Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.settings.agentUpdates.repairDsh, page = "SERVER")) {
+                            Text(L.settings.agentUpdates.repairDsh)
+                        }
                     }
                     OutlinedButton(
                         onClick = { busy = true; backend.restartServer(done(L.dsh.settings.deepseekHarnessRestarted)) },

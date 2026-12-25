@@ -1,5 +1,6 @@
 package ai.antigem.ui.dsh
 
+import ai.antigem.ui.components.RefreshIconButton
 import ai.antigem.ui.settings.components.SettingsActions
 import ai.antigem.ui.components.AppModalBottomSheet
 import android.content.Intent
@@ -42,7 +43,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.NetworkCheck
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -316,6 +316,7 @@ fun DshProvidersPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     val loadError by settings.error.collectAsState()
     val restartPending by settings.restartPending.collectAsState()
     val models by backend.models.collectAsState()
+    val refreshingModels by backend.isRefreshingModels.collectAsState()
     var editing by remember { mutableStateOf<DshCustomProvider?>(null) }
     var keyFor by remember { mutableStateOf<DshBuiltinProvider?>(null) }
     var toDelete by remember { mutableStateOf<DshCustomProvider?>(null) }
@@ -341,13 +342,9 @@ fun DshProvidersPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
                         fontSize = 11.5.sp, lineHeight = 15.sp, color = muted
                     )
                 }
-                if (config == null && loadError == null) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = DshAccent)
-                } else {
-                    IconButton(onClick = {
-                        settings.refresh()
-                        scope.launch { backend.refreshModels() }
-                    }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+                RefreshIconButton(refreshingModels || (config == null && loadError == null)) {
+                    settings.refresh()
+                    scope.launch { backend.refreshModels() }
                 }
             }
         }
@@ -387,7 +384,7 @@ fun DshProvidersPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     keyFor?.let { p -> ProvKeyDialog(p, loaded, settings, onDismiss = { keyFor = null }) }
     if (picking) {
         ProvDefaultModelSheet(
-            loaded, models,
+            loaded, models, refreshingModels,
             onRefresh = { scope.launch { backend.refreshModels() } },
             onDismiss = { picking = false }
         ) { provider, model, efforts ->
@@ -579,6 +576,7 @@ private fun ProvDefaultModelCard(cfg: DshConfig, models: List<DshModel>, setting
 private fun ProvDefaultModelSheet(
     cfg: DshConfig,
     models: List<DshModel>,
+    refreshing: Boolean,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
     onPick: (provider: String, model: String, efforts: List<String>) -> Unit
@@ -609,7 +607,7 @@ private fun ProvDefaultModelSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(L.dsh.providers.defaultModel, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                IconButton(onClick = onRefresh) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+                RefreshIconButton(refreshing, onClick = onRefresh)
             }
             if (ids.isEmpty()) Text(L.dsh.providers.addAKeyToAProvider, fontSize = 12.5.sp, color = muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

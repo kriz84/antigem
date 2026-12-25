@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-const pluginPageSize = 50
-
 // Keep only the fields used by Settings. In particular, never send artwork,
 // screenshots, share principals or the full plugin/list result to Android.
 type catalogPlugin struct {
@@ -42,7 +40,7 @@ type catalogMarket struct {
 	Plugins []catalogPlugin `json:"plugins,omitempty"`
 }
 
-type pluginCatalog struct {
+type legacyPluginCatalog struct {
 	Markets []catalogMarket `json:"marketplaces"`
 	Errors  []struct {
 		Message string `json:"message"`
@@ -57,22 +55,22 @@ type pluginQuery struct {
 }
 
 type pluginPage struct {
-	pluginCatalog
+	legacyPluginCatalog
 	Total    int `json:"total"`   // before the text filter
 	Matched  int `json:"matched"` // across all pages
 	Page     int `json:"page"`
 	PageSize int `json:"pageSize"`
 }
 
-func decodePlugins(raw json.RawMessage) (*pluginCatalog, error) {
-	var catalog pluginCatalog
+func decodePlugins(raw json.RawMessage) (*legacyPluginCatalog, error) {
+	var catalog legacyPluginCatalog
 	if err := json.Unmarshal(raw, &catalog); err != nil {
 		return nil, errors.New("invalid plugin catalog")
 	}
 	return catalog.prepare()
 }
 
-func (catalog *pluginCatalog) prepare() (*pluginCatalog, error) {
+func (catalog *legacyPluginCatalog) prepare() (*legacyPluginCatalog, error) {
 	if catalog.Markets == nil {
 		return nil, errors.New("invalid plugin catalog")
 	}
@@ -119,7 +117,7 @@ func (catalog *pluginCatalog) prepare() (*pluginCatalog, error) {
 	return catalog, nil
 }
 
-func (c *pluginCatalog) page(q pluginQuery) pluginPage {
+func (c *legacyPluginCatalog) page(q pluginQuery) pluginPage {
 	page := pluginPage{PageSize: pluginPageSize}
 	page.Errors = c.Errors
 	page.Markets = make([]catalogMarket, len(c.Markets))
@@ -170,7 +168,7 @@ type pluginCache struct {
 
 type pluginLoad struct {
 	done    chan struct{}
-	catalog *pluginCatalog
+	catalog *legacyPluginCatalog
 	err     error
 }
 
@@ -189,7 +187,7 @@ func (c *pluginCache) expire(done chan struct{}) {
 	c.mu.Unlock()
 }
 
-func (c *pluginCache) get(ctx context.Context, fetch func(context.Context) (*pluginCatalog, error)) (*pluginCatalog, error) {
+func (c *pluginCache) get(ctx context.Context, fetch func(context.Context) (*legacyPluginCatalog, error)) (*legacyPluginCatalog, error) {
 	c.mu.Lock()
 	load := c.entry
 	if load == nil {
@@ -217,8 +215,8 @@ func (c *pluginCache) get(ctx context.Context, fetch func(context.Context) (*plu
 	}
 }
 
-func (m *Manager) plugins(ctx context.Context, p *process, installed bool) (*pluginCatalog, error) {
-	request := func(ctx context.Context, method string) (*pluginCatalog, error) {
+func (m *Manager) plugins(ctx context.Context, p *process, installed bool) (*legacyPluginCatalog, error) {
+	request := func(ctx context.Context, method string) (*legacyPluginCatalog, error) {
 		r := m.exchange(ctx, p, method, struct{}{}, true)
 		if r.err != nil {
 			return nil, r.err
@@ -244,11 +242,12 @@ func (m *Manager) plugins(ctx context.Context, p *process, installed bool) (*plu
 			return nil, err
 		}
 	}
-	return p.plugins.get(ctx, func(ctx context.Context) (*pluginCatalog, error) {
+	return p.legacyPlugins.get(ctx, func(ctx context.Context) (*legacyPluginCatalog, error) {
 		return request(ctx, "plugin/list")
 	})
 }
 
+// Compatibility endpoint for previous AntiGem builds using numbered pages.
 func (m *Manager) handlePlugins(w http.ResponseWriter, r *http.Request) {
 	var q pluginQuery
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&q); err != nil ||
@@ -259,7 +258,7 @@ func (m *Manager) handlePlugins(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
 	defer cancel()
 	p, err := m.Ensure(ctx)
-	var catalog *pluginCatalog
+	var catalog *legacyPluginCatalog
 	if err == nil {
 		catalog, err = m.plugins(ctx, p, q.View == "installed")
 	}

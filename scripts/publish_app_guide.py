@@ -28,6 +28,10 @@ def publish():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
 
+    write_index(GUIDE)
+
+
+def write_index(guide):
     # A release updates just one channel. Keep the others listed at their actual built versions.
     lines = [
         "# AntiGem Android app guide",
@@ -37,10 +41,10 @@ def publish():
         "Beta and alpha builds may have different controls and menu paths.",
         "",
     ]
-    if not (GUIDE / "stable/SKILL.md").exists():
+    if not (guide / "stable/SKILL.md").exists():
         lines += ["A stable guide has not been published yet. Check the version before following prerelease instructions.", ""]
     for name in ("stable", "beta", "alpha"):
-        skill = GUIDE / name / "SKILL.md"
+        skill = guide / name / "SKILL.md"
         if not skill.exists():
             continue
         title = re.search(r"^# AntiGem (.+)$", skill.read_text(encoding="utf-8"), re.MULTILINE)
@@ -64,7 +68,7 @@ def publish():
         "Update the [workflow notes](../app/src/main/guide/app.md) or the app’s Settings search tags "
         "to correct the guide. The next release of that channel will refresh its copy.",
     ]
-    (GUIDE / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (guide / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

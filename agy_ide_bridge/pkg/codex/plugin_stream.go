@@ -48,7 +48,7 @@ func streamPluginReply(p *process, line *messageReader) bool {
 	}
 
 	d := json.NewDecoder(line)
-	var catalog pluginCatalog
+	var catalog legacyPluginCatalog
 	err := objectFields(d, func(key string) error {
 		if key != "result" {
 			return skipValue(d)

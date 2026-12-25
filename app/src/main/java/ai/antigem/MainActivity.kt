@@ -507,8 +507,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         )
-                        // a newer app version during the setup: from the welcome page's card, or at once when it is critical
-                        pendingUpdateInfo?.takeIf { setupUpdateOpen || it.isCritical }?.let { updateInfo ->
+                        // Required updates open immediately. Optional ones open from the welcome card.
+                        pendingUpdateInfo?.takeIf { setupUpdateOpen || it.isRequired }?.let { updateInfo ->
                             ai.antigem.ui.updater.AppUpdateDialog(
                                 updateInfo = updateInfo,
                                 onDismiss = {
@@ -1266,6 +1266,7 @@ class MainActivity : ComponentActivity() {
                                 SideEffect {
                                     ai.antigem.ui.onboarding.StartupGate.set(appUpdateCheckDone && dueNotice == null && shownNotice == null && !otherDialogOpen)
                                 }
+                                ai.antigem.ui.settings.AgentUpdateHost(chatViewModel)
                                 when (shownNotice) {
                                     "termux_update" -> if (linuxDue && !linuxUpdate.running && !otherDialogOpen) {
                                         TermuxUpdatePrompt(

@@ -147,7 +147,7 @@ Edit any file and save. Every open page of the app reloads a moment later. Write
 
 ## 9. Console and developer tools
 
-A development app shows a small round **developer bubble** (`⋯`) that you can drag anywhere. Tap it for:
+In **Mini Apps → `</>`**, keep **Developer mode** on and enable **Floating developer menu**. The button is hidden by default. Return to a development app and drag the `</>` button to move it. Tap it for:
 
 | Item | Does |
 |---|---|

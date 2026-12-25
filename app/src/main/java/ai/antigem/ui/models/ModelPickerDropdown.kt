@@ -11,6 +11,7 @@ import ai.antigem.ui.components.ChatMenuKind
 import ai.antigem.ui.components.LocalComposerChoices
 import ai.antigem.ui.components.LocalMenuEntry
 import ai.antigem.ui.components.LocalTalkBackOn
+import ai.antigem.ui.components.RefreshIconButton
 import ai.antigem.ui.components.accent
 import ai.antigem.ui.components.label
 import androidx.compose.foundation.layout.*
@@ -19,8 +20,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -86,10 +85,14 @@ internal fun ModelPickerPanel(
     val title = "${agent.label()} · ${L.common.selectModel}"
     val tools: @Composable RowScope.() -> Unit = {
         if (onRefresh != null) {
-            IconButton(onRefresh, Modifier.size(if (LocalTalkBackOn.current) 48.dp else 38.dp), enabled = !refreshing) {
-                if (refreshing) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = agent.accent())
-                else Icon(Icons.Outlined.Refresh, L.common.refresh, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
-            }
+            RefreshIconButton(
+                refreshing = refreshing,
+                modifier = Modifier.size(if (LocalTalkBackOn.current) 48.dp else 38.dp),
+                iconSize = 19.dp,
+                tint = colors.onSurfaceVariant,
+                progressColor = agent.accent(),
+                onClick = onRefresh
+            )
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().semantics { paneTitle = title }) {

@@ -88,12 +88,12 @@ fun ChrootBuildScreen(onClose: () -> Unit) {
         val client = AppUpdateManager(context.applicationContext)
         download.viewModelScope.launch {
             download.step = ChrootBuildStep.Looking
-            val url = client.findChrootBuild().getOrElse {
+            val apk = client.findChrootBuild().getOrElse {
                 download.step = ChrootBuildStep.Failed(it.message ?: L.settings.chrootBuild.couldNotReachGithub)
                 return@launch
             }
             download.step = ChrootBuildStep.Downloading(0f, 0L, 0L)
-            val file = client.downloadApk(url) { progress, done, total ->
+            val file = client.downloadApk(apk) { progress, done, total ->
                 download.step = ChrootBuildStep.Downloading(progress, done, total)
             }.getOrElse {
                 download.step = ChrootBuildStep.Failed(L.settings.chrootBuild.theDownloadFailedValue(it.message ?: L.settings.chrootBuild.networkError))

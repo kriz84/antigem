@@ -65,7 +65,7 @@ object BackgroundUpdateCheck {
 }
 
 /**
- * Checks version.json in the background (every 12 hours unless changed in Settings > Updates, see
+ * Checks published.json in the background (every 12 hours unless changed in Settings > Updates, see
  * [BackgroundUpdateCheck]) and posts a notification when a newer release is published. Each version is notified only once.
  */
 class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

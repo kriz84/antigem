@@ -124,11 +124,8 @@ internal fun ChatNavigationPage(
                 SettingsRule()
                 SearchableSetting(SettingsSection.AGENT_PICKER, L.settings.modern.pickerColors,
                     keywords = "new chat agent picker icon row logos monochrome color black white grayscale") {
-                    SettingsChoice(
-                        L.settings.modern.pickerColors, ModernUi.monochromePicker,
-                        listOf(true to L.settings.modern.mono, false to L.settings.modern.color),
-                        ModernUi::useMonochromePicker
-                    )
+                    SettingsSwitch(L.settings.modern.pickerColors, !ModernUi.monochromePicker,
+                        { ModernUi.useMonochromePicker(!it) })
                 }
             }
         }
@@ -146,8 +143,8 @@ internal fun ChatNavigationPage(
         if (section == CHAT_SIDEBAR) part("sidebarPreview", "preview") {
             SettingsPreview { EtaSurface(LocalChatScheme.current) { SidebarSample() } }
         }
-        if (section == CHAT_SIDEBAR) part("sidebar", "choices", "settings.modern.filterRow",
-            "settings.modern.chatIcons", "settings.modern.chatNames", "settings.modern.chatProjects", "settings.modern.chatTimes") {
+        if (section == CHAT_SIDEBAR) part("sidebar", "choices", "settings.modern.filterRow", "settings.modern.filterRowColors",
+            "settings.modern.chatIcons", "settings.modern.chatIconColors", "settings.modern.chatNames", "settings.modern.chatProjects", "settings.modern.chatTimes") {
             val details = ModernUi.details
             SettingsCardRow {
                 SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.filterRow,
@@ -155,9 +152,26 @@ internal fun ChatNavigationPage(
                     SettingsSwitch(L.settings.modern.filterRow, ModernUi.filterRow, ModernUi::showFilterRow)
                 }
                 SettingsRule()
+                SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.filterRowColors,
+                    hint = L.settings.modern.filterRowColorsHint,
+                    keywords = "sidebar quick filters agent icons logos color monochrome grayscale black white") {
+                    SettingsSwitch(L.settings.modern.filterRowColors, ModernUi.filterRowColors, ModernUi::useFilterRowColors,
+                        enabled = ModernUi.filterRow,
+                        hint = if (ModernUi.filterRow) null else L.settings.modern.filterRowColorsHint)
+                }
+                SettingsRule()
                 SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.chatIcons,
                     keywords = "sessions history markers logos monochrome black white agent labels") {
                     SettingsSwitch(L.settings.modern.chatIcons, details.icons, { ModernUi.showDetails(details.copy(icons = it)) })
+                }
+                SettingsRule()
+                SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.chatIconColors,
+                    hint = L.settings.modern.chatIconColorsHint,
+                    keywords = "sidebar chat list history agent logos color monochrome grayscale black white") {
+                    SettingsSwitch(L.settings.modern.chatIconColors, details.colorIcons,
+                        { ModernUi.showDetails(details.copy(colorIcons = it)) },
+                        enabled = details.icons,
+                        hint = if (details.icons) null else L.settings.modern.chatIconColorsHint)
                 }
                 SettingsRule()
                 SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.chatNames,

@@ -29,6 +29,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gemini-server/pkg/attention"
@@ -100,7 +101,7 @@ func (e *RPCError) Error() string { return fmt.Sprintf("codex: %s (code %d)", e.
 
 type rpcResult struct {
 	result  json.RawMessage
-	catalog *pluginCatalog
+	catalog *legacyPluginCatalog
 	err     error
 }
 
@@ -143,11 +144,16 @@ type process struct {
 	writeMu sync.Mutex
 	exited  chan struct{}
 
-	mu      sync.Mutex
-	nextID  int64
-	calls   map[int64]rpcCall
-	started time.Time
-	plugins pluginCache
+	mu            sync.Mutex
+	nextID        int64
+	calls         map[int64]rpcCall
+	started       time.Time
+	legacyPlugins pluginCache // /plugins, used by previous fork clients
+
+	pluginPipes      map[string]*io.PipeWriter // protected by mu
+	pluginsMu        sync.Mutex
+	plugins          *pluginIndex
+	pluginIndexStale atomic.Bool
 }
 
 // Manager owns the Codex app-server process and serves /api/codex/.
@@ -512,11 +518,17 @@ func (m *Manager) start() (*process, error) {
 // onExit fails the calls in flight and drops what belonged to the dead process (its pending requests can no longer
 // be answered, and none of its threads are subscribed any more).
 func (m *Manager) onExit(p *process) {
-	p.plugins.clear()
+	p.legacyPlugins.clear()
 	p.mu.Lock()
+	for _, pipe := range p.pluginPipes {
+		pipe.CloseWithError(errors.New("codex app-server exited"))
+	}
 	calls := p.calls
 	p.calls = map[int64]rpcCall{}
 	p.mu.Unlock()
+	p.pluginsMu.Lock()
+	p.clearPlugins()
+	p.pluginsMu.Unlock()
 	for _, call := range calls {
 		call.reply <- rpcResult{err: errors.New("codex app-server exited")}
 	}
@@ -651,7 +663,7 @@ func (m *Manager) Call(ctx context.Context, method string, params json.RawMessag
 		switch method {
 		case "plugin/install", "plugin/uninstall", "plugin/reconcile", "marketplace/add", "marketplace/remove", "marketplace/upgrade",
 			"config/batchWrite", "config/value/write", "account/login/start", "account/logout":
-			p.plugins.clear()
+			p.invalidatePluginPages()
 		}
 	}
 	if err == nil && head.ThreadID != "" {
@@ -671,17 +683,37 @@ func (m *Manager) readLoop(p *process, r io.Reader) {
 	rd := bufio.NewReaderSize(r, 1<<20)
 	for {
 		line, err := rd.ReadSlice('\n')
-		if err == bufio.ErrBufferFull {
-			// A full fragment lets us identify large catalog replies by request ID.
-			// Keep every other message, including raw RPCs, on the ordinary path.
-			fragments := &messageReader{rd: rd, part: line, err: err}
-			if streamPluginReply(p, fragments) {
-				continue
+		if id := pluginReplyID(line); id != "" {
+			// Drain even after cancellation. Never assemble a catalog in ReadBytes.
+			p.mu.Lock()
+			pipe := p.pluginPipes[id]
+			p.mu.Unlock()
+			for {
+				if pipe != nil {
+					_, _ = pipe.Write(line)
+				}
+				if err != bufio.ErrBufferFull {
+					break
+				}
+				line, err = rd.ReadSlice('\n')
 			}
-			line, err = io.ReadAll(fragments)
-		}
-		if len(line) > 0 {
-			m.handleLine(p, line)
+			if pipe != nil {
+				pipe.Close()
+			}
+		} else if len(line) > 0 {
+			// A numeric reply can belong to a client on the previous /plugins API.
+			// Only stream matching calls. Other messages may outlive the reader buffer.
+			var owned []byte
+			if err == bufio.ErrBufferFull {
+				fragments := &messageReader{rd: rd, part: line, err: err}
+				if streamPluginReply(p, fragments) {
+					continue
+				}
+				owned, err = io.ReadAll(fragments)
+			} else {
+				owned = bytes.Clone(line)
+			}
+			m.handleLine(p, owned)
 		}
 		if err != nil {
 			return
@@ -763,9 +795,16 @@ func (m *Manager) onServerRequest(p *process, msg wireMessage, line []byte) {
 	m.evMu.Unlock()
 }
 
+// readLoop also delivers the response awaited by fetchPlugins. Never wait for
+// pluginsMu here. The next reader will discard the stale on-disk snapshot.
+func (p *process) invalidatePluginPages() {
+	p.legacyPlugins.clear()
+	p.pluginIndexStale.Store(true)
+}
+
 func (m *Manager) onNotification(p *process, msg wireMessage, line []byte) {
 	if msg.Method == "account/updated" {
-		p.plugins.clear()
+		p.invalidatePluginPages()
 	}
 	tid := threadIDOf(msg.Params)
 	m.evMu.Lock()

@@ -4136,6 +4136,7 @@ fun ChatScreen(
                 onManage = { showProjectPickerDialog = false; showCloudProjects = true }
             )
         }
+        var refreshingProjects by remember { mutableStateOf(false) }
         ProjectPickerDialog(
             projects = usedProjects,
             activeProject = if (chatCloudId != null) null else activeProj,
@@ -4156,9 +4157,11 @@ fun ChatScreen(
                 showProjectPickerDialog = false
                 showGitCloneDialog = true
             },
+            refreshing = refreshingProjects,
             onRefresh = {
                 scope.launch {
-                    IdeDaemonManager.loadProjects()
+                    refreshingProjects = true
+                    try { IdeDaemonManager.loadProjects() } finally { refreshingProjects = false }
                 }
             },
             onDismiss = { showProjectPickerDialog = false }

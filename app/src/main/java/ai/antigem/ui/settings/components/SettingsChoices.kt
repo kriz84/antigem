@@ -1,6 +1,8 @@
 package ai.antigem.ui.settings.components
 
 import ai.antigem.i18n.L
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -148,8 +150,16 @@ internal fun <T> TargetGrid(value: T, options: List<Pair<T, String>>, onChoose: 
                             .heightIn(min = 48.dp).padding(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
-                            if (selected) Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text(label, style = style, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            val colors = MaterialTheme.colorScheme
+                            val ink by animateColorAsState(
+                                if (selected) colors.primary else colors.onSurface, tween(180), label = "choiceLabel"
+                            )
+                            // Keep the check slot in the measured width so labels stay put.
+                            val check by animateColorAsState(
+                                colors.primary.copy(alpha = if (selected) 1f else 0f), tween(160), label = "choiceCheck"
+                            )
+                            Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = check)
+                            Text(label, style = style, color = ink)
                         }
                     }
                 }

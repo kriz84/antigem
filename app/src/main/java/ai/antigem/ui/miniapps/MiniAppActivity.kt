@@ -28,13 +28,15 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,7 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -146,7 +148,7 @@ open class MiniAppActivity : SafeComponentActivity(), MiniAppHost {
     private var consoleOpen by mutableStateOf(false)
     private var devMenuOpen by mutableStateOf(false)
     private var infoOpen by mutableStateOf(false)
-    private var devMode by mutableStateOf(true)
+    private var showDevMenuButton by mutableStateOf(false)
     /** Required permissions that are missing: the app is not loaded, a screen explains why. */
     private var blocked by mutableStateOf<List<String>?>(null)
     private var cantRun by mutableStateOf<String?>(null)
@@ -173,7 +175,6 @@ open class MiniAppActivity : SafeComponentActivity(), MiniAppHost {
         app = found
         isDark = computeDark()
         backgroundColor = themeColor("background")
-        devMode = getSharedPreferences("mini_apps", MODE_PRIVATE).getBoolean("dev_mode", true)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(backgroundColor))
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         applyTaskDescription()
@@ -415,6 +416,9 @@ open class MiniAppActivity : SafeComponentActivity(), MiniAppHost {
     override fun onResume() {
         super.onResume()
         if (!::page.isInitialized) return
+        // A running mini app can be brought back from Recents after the launcher toggle changes.
+        showDevMenuButton = !app.signed && MiniApps.devMode(this) && MiniApps.floatingMenu(this)
+        if (!showDevMenuButton) devMenuOpen = false
         // a required permission may have been turned off meanwhile (App info, the launcher)
         if (isPushed) { if (MiniAppPermissions.missingRequired(this, app).isNotEmpty()) { finish(); return } }
         else if (pageLoaded || blocked != null) loadIfAllowed()
@@ -517,7 +521,7 @@ open class MiniAppActivity : SafeComponentActivity(), MiniAppHost {
                 // never leave a blank splash up if the page is slow to paint
                 LaunchedEffect(Unit) { delay(4000); splash = false }
 
-                if (devMode && !app.signed) DevBubble()
+                if (showDevMenuButton) DevBubble()
 
                 dialogs.lastOrNull()?.let { d -> NativeDialogHost(d) }
                 // an agent's / Jarvis' / a mini app's question that only the user may answer (UserConfirm)
@@ -601,16 +605,39 @@ open class MiniAppActivity : SafeComponentActivity(), MiniAppHost {
 
     @Composable
     private fun DevBubble() {
-        val density = LocalDensity.current
-        var offset by remember { mutableStateOf(IntOffset(with(density) { (resources.displayMetrics.widthPixels - 52.dp.toPx()).roundToInt() }, with(density) { 120.dp.toPx().roundToInt() })) }
-        Surface(
-            onClick = { devMenuOpen = true },
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.55f),
-            modifier = Modifier.offset { offset }.size(40.dp).shadow(4.dp, CircleShape)
-                .pointerInput(Unit) { detectDragGestures { change, drag -> change.consume(); offset = IntOffset(offset.x + drag.x.roundToInt(), offset.y + drag.y.roundToInt()) } },
-        ) {
-            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreHoriz, L.miniapps.miniAppActivity.developerMenu, tint = MaterialTheme.colorScheme.inverseOnSurface) }
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp),
+            contentAlignment = androidx.compose.ui.AbsoluteAlignment.TopLeft) {
+            val density = LocalDensity.current
+            val size = with(density) { 48.dp.roundToPx() }
+            val maxX = (constraints.maxWidth - size).coerceAtLeast(0).toFloat()
+            val maxY = (constraints.maxHeight - size).coerceAtLeast(0).toFloat()
+            // Clamp the displayed position while the IME is open, keeping the user's placement.
+            var position by remember { mutableStateOf(Offset(maxX, with(density) { 72.dp.toPx() })) }
+            fun bounded(point: Offset) = Offset(point.x.coerceIn(0f, maxX), point.y.coerceIn(0f, maxY))
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                onClick = { devMenuOpen = true },
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceContainerHigh.copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, colors.outlineVariant),
+                shadowElevation = 3.dp,
+                modifier = Modifier
+                    .absoluteOffset {
+                        val point = bounded(position)
+                        IntOffset(point.x.roundToInt(), point.y.roundToInt())
+                    }
+                    .size(48.dp)
+                    .pointerInput(maxX, maxY) {
+                        detectDragGestures { change, drag ->
+                            change.consume()
+                            position = bounded(bounded(position) + drag)
+                        }
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Code, L.miniapps.miniAppActivity.developerMenu, tint = colors.primary)
+                }
+            }
         }
     }
 

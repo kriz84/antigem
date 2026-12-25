@@ -1,12 +1,6 @@
 package ai.antigem.data.agent.codex
 
-import ai.antigem.data.agent.opencode.a
-import ai.antigem.data.agent.opencode.bool
-import ai.antigem.data.agent.opencode.long
-import ai.antigem.data.agent.opencode.o
-import ai.antigem.data.agent.opencode.str
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -41,16 +35,46 @@ internal data class CxMarketplace(
     val name: String, val title: String, val path: String?, val plugins: List<CxPlugin>, val count: Int
 )
 
+internal data class PluginPosition(val offset: Int = 0, val cursor: String = "", val legacyPage: Int? = null)
+
 internal data class CxPluginData(
-    val marketplaces: List<CxMarketplace>,
-    val loadErrors: List<String>,
-    val total: Int,
-    val matched: Int,
-    val page: Int,
-    val pageSize: Int
+    val marketplaces: List<CxMarketplace> = emptyList(),
+    val loadErrors: List<String> = emptyList(),
+    val next: PluginPosition? = null,
+    val total: Int? = null,
+    val matched: Int? = null,
+    val page: Int = 0,
+    val pageSize: Int = 0
 ) {
-    val all: List<CxPlugin> = marketplaces.flatMap { it.plugins }.distinctBy { it.id }
-    val lastPage: Int get() = (matched - 1).coerceAtLeast(0) / pageSize
+    val lastPage: Int get() = if (pageSize > 0) ((matched ?: 0) - 1).coerceAtLeast(0) / pageSize else 0
+    val rows = marketplaces.flatMap { it.plugins }.distinctBy { it.id }
+}
+
+internal fun parsePluginList(result: CodexPluginResponse.Catalog): CxPluginData {
+    val markets = result.marketplaces.orEmpty().mapNotNull { m ->
+        val name = m.name ?: return@mapNotNull null
+        val plugins = m.plugins.orEmpty().mapNotNull plugin@{ p ->
+            val ui = p.`interface`
+            val pName = p.name ?: return@plugin null
+            CxPlugin(
+                id = p.id ?: "$pName@$name",
+                name = pName,
+                title = ui?.displayName ?: pName,
+                description = ui?.shortDescription ?: ui?.longDescription.orEmpty(),
+                category = ui?.category,
+                version = p.localVersion ?: p.version,
+                installed = p.installed == true,
+                enabled = p.enabled != false,
+                marketplace = name,
+                marketplacePath = m.path?.takeIf(String::isNotBlank),
+                remotePluginId = p.remotePluginId?.takeIf(String::isNotBlank)
+            )
+        }.distinctBy { it.id }
+        CxMarketplace(name, m.`interface`?.displayName ?: name, m.path, plugins, m.count ?: m.pluginCount ?: plugins.size)
+    }.distinctBy { it.name } // marketplace and plugin rows are keyed by name / id: a repeat would crash the list
+    val next = PluginPosition(result.nextOffset, result.nextCursor).takeUnless { it == PluginPosition() }
+    return CxPluginData(markets, result.marketplaceLoadErrors.orEmpty().mapNotNull { it.message }, next,
+        result.total, result.matched, result.page, result.pageSize)
 }
 
 internal data class CxPluginRequest(
@@ -66,38 +90,30 @@ internal data class CxPluginRequest(
 
 internal class InvalidPluginList : Exception()
 
+// A previous bridge has no cursor route. Reuse its bounded pages until that bridge restarts.
 internal fun parsePluginList(result: JsonElement): CxPluginData {
-    val o = result as? JsonObject ?: throw InvalidPluginList()
-    val markets = (o.a("marketplaces") ?: throw InvalidPluginList()).mapNotNull { m ->
-        val mo = m as? JsonObject ?: return@mapNotNull null
-        val name = mo.str("name") ?: return@mapNotNull null
-        val path = mo.str("path")?.takeIf(String::isNotBlank)
-        val plugins = mo.a("plugins").orEmpty().mapNotNull { p ->
-            val po = p as? JsonObject ?: return@mapNotNull null
-            val ui = po.o("interface")
-            val pName = po.str("name") ?: return@mapNotNull null
-            CxPlugin(
-                id = po.str("id") ?: "$pName@$name",
-                name = pName,
-                title = ui.str("displayName") ?: pName,
-                description = ui.str("shortDescription") ?: ui.str("longDescription") ?: "",
-                category = ui.str("category"),
-                version = po.str("localVersion") ?: po.str("version"),
-                installed = po.bool("installed") == true,
-                enabled = po.bool("enabled") != false,
-                marketplace = name,
-                marketplacePath = path,
-                remotePluginId = po.str("remotePluginId")?.takeIf(String::isNotBlank)
-            )
-        }.distinctBy { it.id }
-        CxMarketplace(name, mo.o("interface").str("displayName") ?: name, path, plugins,
-            mo.long("pluginCount")?.toInt() ?: plugins.size)
-    }.distinctBy { it.name } // marketplace and plugin rows are keyed by name / id: a repeat would crash the list
-    val errors = o.a("marketplaceLoadErrors").orEmpty().mapNotNull { (it as? JsonObject)?.str("message") }
-    // Older bridges can relay plugin/installed without pagination metadata.
-    val count = markets.sumOf { it.plugins.size }
-    return CxPluginData(
-        markets, errors, o.long("total")?.toInt() ?: count, o.long("matched")?.toInt() ?: count,
-        o.long("page")?.toInt() ?: 0, (o.long("pageSize")?.toInt() ?: count).coerceAtLeast(1)
-    )
+    val catalog = CodexJson.decodeFromJsonElement(CodexPluginResponse.Catalog.serializer(), result)
+    if (catalog.marketplaces == null || catalog.page < 0 || catalog.pageSize < 0) throw InvalidPluginList()
+    val data = parsePluginList(catalog)
+    return if (data.page < data.lastPage) data.copy(next = PluginPosition(legacyPage = data.page + 1)) else data
+}
+
+internal suspend fun CodexBridgeClient.loadPluginPage(
+    view: String, query: String, market: String?, position: PluginPosition, remote: Boolean, refresh: Boolean
+): Result<CxPluginData> {
+    if (position.legacyPage == null) {
+        val page = plugins(view, query, market, position.offset, position.cursor, remote, refresh)
+        val error = page.exceptionOrNull()
+        if (error !is CodexUnavailableException || !error.outdated || position != PluginPosition()) {
+            return page.mapCatching(::parsePluginList)
+        }
+    }
+    val legacyView = if (view == "markets") "marketplaces" else view
+    val request = CxPluginRequest(legacyView, position.legacyPage ?: 0, query, market)
+    return pluginPage(request.params()).mapCatching { result ->
+        val data = parsePluginList(result)
+        // The old route has no local-only switch. Apply it here for browsing.
+        if (remote || view == "installed" || (view == "discover" && query.isNotBlank())) data
+        else data.copy(marketplaces = data.marketplaces.filter { !it.path.isNullOrBlank() })
+    }
 }

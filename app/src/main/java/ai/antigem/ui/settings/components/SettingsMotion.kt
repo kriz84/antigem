@@ -2,7 +2,18 @@
 package ai.antigem.ui.settings.components
 
 import ai.antigem.ui.settings.navigation.SettingsVisit
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
 import kotlin.math.PI
@@ -25,6 +36,22 @@ import kotlin.math.roundToInt
 @Composable
 internal fun settingsMotionEnabled(): Boolean =
     (rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) > 0f
+
+/** Keep the heading fixed while the content below it opens or closes. */
+@Composable
+internal fun SettingsDisclosure(
+    expanded: Boolean,
+    spacing: Dp = 0.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    AnimatedVisibility(
+        visible = expanded,
+        enter = fadeIn(tween(160)) + expandVertically(tween(180), expandFrom = Alignment.Top),
+        exit = fadeOut(tween(100)) + shrinkVertically(tween(150), shrinkTowards = Alignment.Top)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(spacing), content = content)
+    }
+}
 
 // Adapted from miuix-nav 0.9.5-rc06 NavSettleEasing.kt and NavDriver.kt.
 // Copyright 2026 compose-miuix-ui contributors, Apache-2.0. Keep the existing navigation owner.

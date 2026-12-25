@@ -53,7 +53,7 @@ private fun HistorySource.label(): String = when (this) {
     is HistorySource.Agent -> kind.label()
 }
 
-/** The menu keeps its color preference. Direct filters are always monochrome. */
+/** The menu and direct filter row have independent color preferences. */
 @Composable
 internal fun ChatHistoryFilters(
     agents: List<AgentKind>,
@@ -152,6 +152,7 @@ internal fun HistoryFilterIcons(
     onSelect: ((HistorySource) -> Unit)? = null
 ) {
     if (sources.size < 2) return
+    val mono = !ModernUi.filterRowColors
     val feedback = LocalHapticFeedback.current
     val ink = MaterialTheme.colorScheme.onSurface
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -183,9 +184,9 @@ internal fun HistoryFilterIcons(
                         .alpha(if (active) 1f else .74f), contentAlignment = Alignment.Center) {
                         when (source) {
                             HistorySource.All -> Icon(Icons.Outlined.Forum, null, Modifier.size(20.dp), tint = ink)
-                            HistorySource.Jarvis -> JarvisBotIcon(20.dp, ink, jarvisTint(true))
-                            HistorySource.Teams -> TeamsEmblemIcon(20.dp, ink)
-                            is HistorySource.Agent -> AgentLogo(source.kind, Modifier.size(20.dp), monochrome = true)
+                            HistorySource.Jarvis -> JarvisBotIcon(20.dp, if (mono) ink else ai.antigem.ui.jarvis.Cyan, jarvisTint(mono))
+                            HistorySource.Teams -> TeamsEmblemIcon(20.dp, if (mono) ink else ai.antigem.ui.teams.TeamsAccent)
+                            is HistorySource.Agent -> AgentLogo(source.kind, Modifier.size(20.dp), monochrome = mono)
                         }
                     }
                 }

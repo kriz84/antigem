@@ -1,5 +1,6 @@
 package ai.antigem.ui.files
 
+import ai.antigem.ui.components.AdaptiveSegmentedRow
 import ai.antigem.ui.components.AppModalBottomSheet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -642,11 +643,11 @@ internal fun ArchiveSheet(entry: ExplorerEntry, onExtractHere: () -> Unit, onExt
             }
             Spacer(Modifier.height(12.dp))
             if (FileKinds.isExtractable(entry.name)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onExtractHere, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = onExtractHere, modifier = Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(12.dp)) {
                         Icon(Icons.Outlined.Unarchive, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(L.common.extractHere)
                     }
-                    OutlinedButton(onClick = onExtractTo, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text(L.files.explorerDialogs.extractTo) }
+                    OutlinedButton(onClick = onExtractTo, modifier = Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(12.dp)) { Text(L.files.explorerDialogs.extractTo) }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -685,15 +686,17 @@ internal fun ViewOptionsSheet(settings: ExplorerSettings, onChange: ((ExplorerSe
                     FilterChip(selected = settings.sortBy == s, onClick = { onChange { it.copy(sortBy = s) } }, label = { Text(s.label) })
                 }
             }
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                SegmentedButton(selected = !settings.descending, onClick = { onChange { it.copy(descending = false) } }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text(L.files.explorerDialogs.ascending) }
-                SegmentedButton(selected = settings.descending, onClick = { onChange { it.copy(descending = true) } }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text(L.files.explorerDialogs.descending) }
-            }
+            AdaptiveSegmentedRow(
+                labels = listOf(L.files.explorerDialogs.ascending, L.files.explorerDialogs.descending),
+                selectedIndex = if (settings.descending) 1 else 0,
+                modifier = Modifier.padding(top = 4.dp)
+            ) { index -> onChange { it.copy(descending = index == 1) } }
             Text(L.files.explorerDialogs.layout, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(selected = !settings.grid, onClick = { onChange { it.copy(grid = false) } }, shape = SegmentedButtonDefaults.itemShape(0, 2), icon = { Icon(Icons.Outlined.ViewList, null, Modifier.size(18.dp)) }) { Text(L.common.list) }
-                SegmentedButton(selected = settings.grid, onClick = { onChange { it.copy(grid = true) } }, shape = SegmentedButtonDefaults.itemShape(1, 2), icon = { Icon(Icons.Outlined.GridView, null, Modifier.size(18.dp)) }) { Text(L.files.explorerDialogs.grid) }
-            }
+            AdaptiveSegmentedRow(
+                labels = listOf(L.common.list, L.files.explorerDialogs.grid),
+                selectedIndex = if (settings.grid) 1 else 0,
+                icons = listOf(Icons.Outlined.ViewList, Icons.Outlined.GridView)
+            ) { index -> onChange { it.copy(grid = index == 1) } }
             SwitchRow(L.files.explorerDialogs.foldersFirst, settings.foldersFirst) { v -> onChange { it.copy(foldersFirst = v) } }
             SwitchRow(L.files.explorerDialogs.showHiddenFiles, settings.showHidden, L.files.explorerDialogs.namesStartingWithADotLike) { v -> onChange { it.copy(showHidden = v) } }
             SwitchRow(L.files.explorerDialogs.imageThumbnails, settings.thumbnails) { v -> onChange { it.copy(thumbnails = v) } }

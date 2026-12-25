@@ -3,6 +3,7 @@ package ai.antigem.ui.settings
 import ai.antigem.data.egm.EgmManager
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.agents.AgentCard
+import ai.antigem.ui.settings.components.SettingsDisclosure
 import ai.antigem.ui.settings.components.SettingsCardRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -33,7 +34,7 @@ internal fun EgmCommandPreview(state: EgmManager.State) {
             Text(L.settings.agents.commandPreview)
             Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
         }
-        if (expanded) {
+        SettingsDisclosure(expanded, spacing = 8.dp) {
             Text(L.settings.agents.sharedTemplate, style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!jarvis, { jarvis = false }, { Text(L.settings.egm.normalChats) })

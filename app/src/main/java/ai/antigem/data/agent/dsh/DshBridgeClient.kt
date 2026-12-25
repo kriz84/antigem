@@ -1,5 +1,6 @@
 package ai.antigem.data.agent.dsh
 
+import ai.antigem.data.memory.readPluginResponse
 import ai.antigem.data.memory.memoryPage
 import ai.antigem.data.memory.readChatPage
 import ai.antigem.ui.chat.ChatPerf
@@ -699,50 +700,56 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
 
     // ---- plugins (dsh's own plugin manager, in the running dsh)
 
-    private fun pluginsAnswer(text: String, what: String): DshPluginsAnswer {
-        val o = checked(text, what)
+    private suspend fun pluginsAnswer(request: Request, what: String): DshPluginsAnswer {
+        val o = withContext(Dispatchers.IO) {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) checkHttpError(response.code, response.peekBody(4096).string())
+                checkNotNull(response.body).readPluginResponse<JsonObject>(DshJson)
+            }
+        }
+        if (o.bool("success") != true) error(o.str("error")?.take(400) ?: what)
         return DshPluginsAnswer(o["result"] ?: JsonNull, o.bool("restart_pending") == true, o.str("request_id"), o, o.bool("cached") == true)
     }
 
     /** `{result:{bundles[], plugins[]}, managed[], unsupported[]}` (starts dsh when needed). */
-    suspend fun plugins(): Result<DshPluginsAnswer> = runCatching { pluginsAnswer(execute(get("/plugins")), L.agent.dshBridgeClient.couldNotListThePlugins) }
+    suspend fun plugins(): Result<DshPluginsAnswer> = runCatching { pluginsAnswer(get("/plugins"), L.agent.dshBridgeClient.couldNotListThePlugins) }
 
     suspend fun inspectPlugin(spec: String): Result<DshPluginsAnswer> = runCatching {
-        pluginsAnswer(execute(post("/plugins/inspect", buildJsonObject { put("spec", spec) })), L.agent.dshBridgeClient.couldNotReadThePlugin)
+        pluginsAnswer(post("/plugins/inspect", buildJsonObject { put("spec", spec) }), L.agent.dshBridgeClient.couldNotReadThePlugin)
     }
 
     /** Installs [spec] (npm name, GitHub repo, URL); progress comes live as `plugin` items of the event stream under [requestId]. */
     suspend fun installPlugin(spec: String, requestId: String, approvedBuilds: List<String> = emptyList()): Result<DshPluginsAnswer> = runCatching {
-        pluginsAnswer(execute(post("/plugins/install", buildJsonObject {
+        pluginsAnswer(post("/plugins/install", buildJsonObject {
             put("spec", spec); put("request_id", requestId)
             if (approvedBuilds.isNotEmpty()) put("approved_builds", JsonArray(approvedBuilds.map { JsonPrimitive(it) }))
-        })), L.agent.dshBridgeClient.couldNotInstallThePlugin)
+        }), L.agent.dshBridgeClient.couldNotInstallThePlugin)
     }
 
     suspend fun cancelPluginInstall(requestId: String): Result<DshPluginsAnswer> = runCatching {
-        pluginsAnswer(execute(post("/plugins/cancel", buildJsonObject { put("request_id", requestId) })), L.agent.dshBridgeClient.couldNotCancel)
+        pluginsAnswer(post("/plugins/cancel", buildJsonObject { put("request_id", requestId) }), L.agent.dshBridgeClient.couldNotCancel)
     }
 
     suspend fun setBundleEnabled(name: String, enabled: Boolean): Result<DshPluginsAnswer> = runCatching {
-        pluginsAnswer(execute(post("/plugins/bundle", buildJsonObject { put("name", name); put("enabled", enabled) })), L.agent.dshBridgeClient.couldNotSwitchTheBundle)
+        pluginsAnswer(post("/plugins/bundle", buildJsonObject { put("name", name); put("enabled", enabled) }), L.agent.dshBridgeClient.couldNotSwitchTheBundle)
     }
 
     suspend fun setPluginEnabled(id: String, enabled: Boolean): Result<DshPluginsAnswer> = runCatching {
-        pluginsAnswer(execute(post("/plugins/plugin", buildJsonObject { put("id", id); put("enabled", enabled) })), L.agent.dshBridgeClient.couldNotSwitchThePlugin)
+        pluginsAnswer(post("/plugins/plugin", buildJsonObject { put("id", id); put("enabled", enabled) }), L.agent.dshBridgeClient.couldNotSwitchThePlugin)
     }
 
     suspend fun updatePlugin(name: String, version: String, requestId: String): Result<DshPluginsAnswer> = runCatching {
-        pluginsAnswer(execute(post("/plugins/update", buildJsonObject {
+        pluginsAnswer(post("/plugins/update", buildJsonObject {
             put("name", name); put("version", version); put("request_id", requestId)
-        })), L.agent.dshBridgeClient.couldNotUpdateThePlugin)
+        }), L.agent.dshBridgeClient.couldNotUpdateThePlugin)
     }
 
     suspend fun removePlugin(name: String): Result<DshPluginsAnswer> = runCatching {
-        pluginsAnswer(execute(post("/plugins/remove", buildJsonObject { put("name", name) })), L.agent.dshBridgeClient.couldNotRemoveThePlugin)
+        pluginsAnswer(post("/plugins/remove", buildJsonObject { put("name", name) }), L.agent.dshBridgeClient.couldNotRemoveThePlugin)
     }
 
     suspend fun pluginVersions(name: String): Result<DshPluginsAnswer> = runCatching {
-        pluginsAnswer(execute(get("/plugins/versions?name=" + enc(name))), L.agent.dshBridgeClient.couldNotListTheVersions)
+        pluginsAnswer(get("/plugins/versions?name=" + enc(name)), L.agent.dshBridgeClient.couldNotListTheVersions)
     }
 
     // ---- approvals

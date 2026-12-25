@@ -137,11 +137,12 @@ internal fun GlassMotionPage() {
                 }
             }
         }
-        part("motion", "switch", "settings.alpha.motion", "settings.alpha.tryMenu") {
+        part("motion", "switch", "settings.alpha.menuExpansion", "settings.alpha.tryMenu") {
             SettingsCardRow {
-                SearchableSetting(SettingsSection.GLASS_MOTION, L.settings.alpha.motion, keywords = "dropdown popup transitions") {
-                    SettingsSwitch(L.settings.alpha.motion, config.motionSupported && config.menuMotion, ModernUi::animateMenus,
-                        enabled = config.motionSupported, hint = if (config.motionSupported) null else L.settings.alpha.motionUnavailable)
+                SearchableSetting(SettingsSection.GLASS_MOTION, L.settings.alpha.menuExpansion, hint = L.settings.alpha.motionHint,
+                    keywords = "menu animations dropdown popup transitions miuix") {
+                    SettingsSwitch(L.settings.alpha.menuExpansion, config.motionSupported && config.menuMotion, ModernUi::animateMenus,
+                        enabled = config.motionSupported, hint = if (config.motionSupported) L.settings.alpha.motionHint else L.settings.alpha.motionUnavailable)
                 }
                 SettingsRule()
                 var trial by remember { mutableStateOf("SYSTEM") }

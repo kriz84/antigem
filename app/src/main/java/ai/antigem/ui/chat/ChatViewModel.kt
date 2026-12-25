@@ -353,6 +353,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val activeInstances = agyBackend.activeInstances
     /** An Antigravity voice call is on (it keeps the screen on, minimized too). */
     private val voiceCallActive = ai.antigem.data.voice.AgyVoiceCall.state.map { it.active }.distinctUntilChanged()
+    internal val agentUpdates by lazy { AgentUpdateController(application, this, viewModelScope) }
     private val activeWork = observeActiveWork()
         .onEach { WorkPower.running(it.ids) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)

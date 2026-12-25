@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
  *
  * [enabled] is the page's master switch (unlocking turns it on). Off hides the row and the page (and their search
  * results) and makes what is inside inactive, without forgetting it: the Diagnostics switches are parked and switched
- * off, and come back as they were when it is turned on again; "Always get beta updates" only counts while it is on.
+ * off, and come back as they were when it is turned on again.
  *
  * The app loads the saved settings before the first Compose screen.
  */
@@ -36,10 +36,6 @@ object DeveloperOptions {
     var enabled by mutableStateOf(false)
         private set
 
-    /** "Always get beta updates" as saved (it only counts while [enabled]: see [alwaysBeta]). */
-    var alwaysBetaSaved by mutableStateOf(false)
-        private set
-
     private fun prefs(context: Context): SharedPreferences = prefs ?: synchronized(this) {
         prefs ?: run {
             val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -52,7 +48,11 @@ object DeveloperOptions {
                 p.edit().putBoolean(KEY_ENABLED, usesDiagnostics).apply()
             }
             enabled = p.getBoolean(KEY_ENABLED, false)
-            alwaysBetaSaved = p.getBoolean(KEY_ALWAYS_BETA, false)
+            // Preserve only an active opt-in. A parked developer setting was inactive.
+            if (p.contains(KEY_ALWAYS_BETA)) {
+                BetaUpdates.migrateAlways(context, enabled && p.getBoolean(KEY_ALWAYS_BETA, false))
+                p.edit().remove(KEY_ALWAYS_BETA).apply()
+            }
             prefs = p
             p
         }
@@ -68,19 +68,12 @@ object DeveloperOptions {
         return enabled
     }
 
-    /** Beta updates stay on through stable releases (and the "turned off" notice doesn't show). */
-    fun alwaysBeta(context: Context): Boolean {
-        prefs(context)
-        return enabled && alwaysBetaSaved
-    }
-
     /** The 7th tap on the version: the page is on from now (true: the network inspector came back, see [setEnabled]). */
     suspend fun unlock(context: Context): Boolean = setEnabled(context, true)
 
     /**
-     * The master switch. Off: the Diagnostics switches are parked and switched off, beta updates follow the normal rule
-     * again (on until the next stable release). On: what was parked comes back. True when the network inspector came
-     * back: it records again only after a restart.
+     * Turning off the master switch parks the Diagnostics switches. Restoring them returns true
+     * when the network inspector needs a restart to resume recording.
      */
     suspend fun setEnabled(context: Context, on: Boolean): Boolean {
         val p = prefs(context)
@@ -96,7 +89,6 @@ object DeveloperOptions {
             if (PARK_HUD in parked) auth.saveFloatingDiagnosticsEnabled(false)
             if (PARK_INSPECTOR in parked) auth.saveNetworkInspectorEnabled(false)
             if (PARK_BUBBLE in parked) auth.saveFloatingNetworkInspectorEnabled(false)
-            if (alwaysBetaSaved) keepBetaForThisVersion(context)
             enabled = false
             return false
         } else {
@@ -108,17 +100,5 @@ object DeveloperOptions {
             if (PARK_BUBBLE in parked) auth.saveFloatingNetworkInspectorEnabled(true)
             return PARK_INSPECTOR in parked
         }
-    }
-
-    fun setAlwaysBeta(context: Context, on: Boolean) {
-        val p = prefs(context)
-        p.edit().putBoolean(KEY_ALWAYS_BETA, on).apply()
-        alwaysBetaSaved = on
-        if (!on) keepBetaForThisVersion(context)
-    }
-
-    /** Turning "always" off: beta updates stay on until the next stable release, the rule they have anyway. */
-    private fun keepBetaForThisVersion(context: Context) {
-        BetaUpdates.setEnabled(context, true)
     }
 }

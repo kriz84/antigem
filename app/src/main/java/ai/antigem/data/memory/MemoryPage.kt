@@ -56,3 +56,12 @@ internal inline fun <reified T> ResponseBody.readChatPage(json: Json, onRead: (L
     val input = MemoryPageInput(byteStream(), MAX_CHAT_PAGE_BYTES)
     return input.buffered(64 * 1024).use { json.decodeFromStream<T>(it) }.also { onRead(input.consumed) }
 }
+
+/** Share the decompressed byte budget with history, including for older bridges
+ * that ignore the catalog preview flag and send hundreds of MiB of metadata. */
+internal inline fun <reified T> ResponseBody.readPluginResponse(json: Json, onRead: (Long) -> Unit = {}): T =
+    try {
+        readChatPage<T>(json, onRead)
+    } catch (e: MemoryPageTooLarge) {
+        throw IOException(ai.antigem.i18n.L.common.pluginResponseTooLarge, e)
+    }

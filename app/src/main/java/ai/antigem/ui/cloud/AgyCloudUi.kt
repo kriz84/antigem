@@ -30,7 +30,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Refresh
+import ai.antigem.ui.components.RefreshIconButton
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
@@ -309,8 +309,7 @@ fun CloudProjectsDialog(
                             Icon(Icons.Outlined.Add, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(L.cloud.agyCloudUi.newCloudProject)
                         }
                         Spacer(Modifier.weight(1f))
-                        if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else IconButton(onClick = { scope.launch { AgyCloud.refreshProjects() } }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+                        RefreshIconButton(loading) { scope.launch { AgyCloud.refreshProjects() } }
                     }
                     if (error != null) Text(error!!, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 6.dp))
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
@@ -479,7 +478,7 @@ private fun CloudProjectEditor(
         available = null; notConnected = false; loadError = null
         AgyCloud.githubRepos()
             .onSuccess { available = it }
-            .onFailure { if (it is AgyCloud.GitHubNotConnected) notConnected = true else loadError = it.message }
+            .onFailure { if (it is AgyCloud.GitHubNotConnected) notConnected = true else loadError = it.message ?: L.common.failed }
     }
     // repos already in the project stay listed even if the connection no longer shows them
     val all = remember(available, initialRepos) {
@@ -497,7 +496,11 @@ private fun CloudProjectEditor(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(L.cloud.agyCloudUi.githubRepos, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { reload++ }, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(30.dp)) { Icon(Icons.Outlined.Refresh, L.common.reload, modifier = Modifier.size(18.dp)) }
+                    RefreshIconButton(
+                        refreshing = available == null && !notConnected && loadError == null,
+                        label = L.common.reload, iconSize = 18.dp,
+                        modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(30.dp)
+                    ) { reload++ }
                 }
                 when {
                     notConnected -> {
@@ -509,9 +512,7 @@ private fun CloudProjectEditor(
                         OutlinedButton(onClick = { saveError = null; openConnect(connectScope, uri, "github", onError = { saveError = it }) { connecting = true } }) { Text(L.cloud.agyCloudUi.connectGithub) }
                     }
                     loadError != null -> Text(loadError!!, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
-                    available == null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text(L.cloud.agyCloudUi.loadingYourRepos, fontSize = 12.5.sp)
-                    }
+                    available == null -> Text(L.cloud.agyCloudUi.loadingYourRepos, fontSize = 12.5.sp)
                     all.isEmpty() -> Text(L.cloud.agyCloudUi.noReposAreSharedWithAntigravity, fontSize = 12.5.sp, color = subtle())
                 }
                 if (all.isNotEmpty()) {
@@ -582,7 +583,7 @@ private fun ConnectionsTab(modifier: Modifier) {
                 L.cloud.agyCloudUi.connectOpensAntigravitysPageForIt,
                 fontSize = 12.sp, color = subtle(), lineHeight = 16.sp, modifier = Modifier.weight(1f)
             )
-            IconButton(enabled = !loading, onClick = { reload++ }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+            RefreshIconButton(loading) { reload++ }
         }
         if (error != null) Text(error!!, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
         if (loading && plugins == null) CircularProgressIndicator(Modifier.padding(16.dp).size(22.dp), strokeWidth = 2.dp)

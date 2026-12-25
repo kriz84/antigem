@@ -281,7 +281,7 @@ fun Modifier.terminalDrawerEdgeSwipe(
 
 /**
  * Termux's left drawer: the sessions (tap = switch; each row has Rename and Close session icons), and a row of icons
- * at the bottom: keyboard, new session (long press: a Bash one) and close all
+ * at the bottom: keyboard, new session (long press for the alternate session) and close all
  * sessions (asks first). Draw it above the terminal, filling it.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -293,7 +293,9 @@ fun TerminalSessionsDrawer(
     canCreateSession: Boolean,
     onSelectSession: (LocalPtySession) -> Unit,
     onNewSession: () -> Unit,
-    onNewBashSession: () -> Unit,
+    alternateLabel: String?,
+    onAlternate: (() -> Unit)?,
+    showTermuxHint: Boolean,
     onToggleKeyboard: () -> Unit,
     onRenameSession: (LocalPtySession, String) -> Unit,
     onCloseSession: (LocalPtySession) -> Unit,
@@ -360,6 +362,12 @@ fun TerminalSessionsDrawer(
                         Icon(Icons.Outlined.Terminal, null, tint = AppColors.editorText)
                         Text(L.quick.title, Modifier.padding(start = 8.dp), color = AppColors.editorText)
                     }
+                    if (showTermuxHint) Text(
+                        text = L.components.localTerminal.longPressPlusLocalTermux,
+                        color = AppColors.editorText.copy(alpha = 0.75f),
+                        fontSize = 12.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
                     // settings (only where the terminal has a settings screen), keyboard, new session, close all
                     Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
                         DrawerButton(
@@ -380,11 +388,8 @@ fun TerminalSessionsDrawer(
                                 onNewSession()
                                 state.close()
                             },
-                            onLongClickLabel = L.components.terminalSessionsDrawer.newBashSession,
-                            onLongClick = {
-                                onNewBashSession()
-                                state.close()
-                            }
+                            onLongClickLabel = alternateLabel,
+                            onLongClick = onAlternate
                         )
                         DrawerButton(
                             icon = Icons.Outlined.StopCircle,
@@ -498,7 +503,7 @@ private fun DrawerSessionRow(
         IconButton(onClick = onRename, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(36.dp)) {
             Icon(
                 imageVector = Icons.Outlined.Edit,
-                contentDescription = L.components.terminalSessionsDrawer.renameSessionName(title),
+                contentDescription = L.components.terminalSessionsDrawer.renameSessionName(session.tabLabel(title)),
                 tint = AppColors.editorText.copy(alpha = 0.75f),
                 modifier = Modifier.size(18.dp)
             )
@@ -507,7 +512,7 @@ private fun DrawerSessionRow(
         IconButton(onClick = onClose, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(36.dp)) {
             Icon(
                 imageVector = Icons.Outlined.Delete,
-                contentDescription = L.components.terminalSessionsDrawer.closeSessionName(title),
+                contentDescription = L.components.terminalSessionsDrawer.closeSessionName(session.tabLabel(title)),
                 tint = AppColors.danger.copy(alpha = 0.85f),
                 modifier = Modifier.size(18.dp)
             )

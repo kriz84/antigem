@@ -442,8 +442,8 @@ class ClaudeConfigManager(
 
     suspend fun uninstallInfo(): Result<ai.antigem.ui.agents.AgentUninstallInfo> = client.uninstallInfo()
 
-    fun startCliJob(action: String, deleteData: Boolean = false) {
-        scope.launch {
+    fun startCliJob(action: String, deleteData: Boolean = false): kotlinx.coroutines.Job {
+        return scope.launch {
             client.startCliJob(action, deleteData)
                 .onSuccess { resp ->
                     if (!resp.success) {

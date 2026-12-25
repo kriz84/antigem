@@ -146,6 +146,10 @@ object MiniApps {
     /** Developer mode (Mini Apps → </>): development apps run, with the developer tools. On by default in the beta. */
     fun devMode(context: Context) = context.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getBoolean("dev_mode", true)
 
+    const val FLOATING_MENU = "floating_developer_menu"
+    fun floatingMenu(context: Context) =
+        context.getSharedPreferences("mini_apps", Context.MODE_PRIVATE).getBoolean(FLOATING_MENU, false)
+
     fun find(context: Context, id: String): MiniApp? {
         val app = cached.firstOrNull { it.id == id } ?: scan(context).firstOrNull { it.id == id } ?: return null
         // an installed app is checked every time it is looked up (cheap: the hash is cached per size + mtime), so a

@@ -100,7 +100,7 @@ internal object SettingsSearchData {
             val f = lines.getOrNull(i)?.split('\t') ?: continue
             // The index scans source, including the two beta switches hidden on the Alpha channel.
             if (BuildConfig.IS_ALPHA && (f[0] == "UPDATES/settings.updateSettings.getBetaUpdates2" ||
-                    f[0] == "DEVELOPER/settings.developer.alwaysBeta")) continue
+                    f[0] == "UPDATES/settings.updateSettings.alwaysBeta")) continue
             val section = GeneratedSettingsIndex.section(i)
             if (f[0] == "TERMINAL/settings.terminal.updateLinux" && !localTermux) continue
             if (!available(section) || (chroot && section.termuxOnly) ||

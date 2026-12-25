@@ -51,7 +51,7 @@ internal fun SettingsStatus(
             TextButton(onClick = { expanded = !expanded }) {
                 Text(if (expanded) L.settings.shell.hideDetails else L.settings.shell.showDetails)
             }
-            if (expanded) Text(details, style = MaterialTheme.typography.bodySmall)
+            SettingsDisclosure(expanded) { Text(details, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.components.RefreshIconButton
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import ai.antigem.data.remote.McpDeviceId
@@ -319,10 +320,7 @@ private fun AntigravityServer(
                 }
             }
         ) {
-            IconButton({ refresh(server.name) }, enabled = !refreshing && !loading) {
-                if (testing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Outlined.Refresh, L.common.refresh)
-            }
+            RefreshIconButton(testing, enabled = !refreshing && !loading) { refresh(server.name) }
             TextButton(edit, enabled = !loading) { Text(L.common.edit) }
             IconButton(remove, enabled = !loading) {
                 Icon(Icons.Outlined.Delete, L.common.remove, tint = scheme.error)

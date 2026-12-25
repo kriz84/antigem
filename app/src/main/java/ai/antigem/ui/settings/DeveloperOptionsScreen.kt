@@ -1,6 +1,5 @@
 package ai.antigem.ui.settings
 
-import ai.antigem.BuildConfig
 import ai.antigem.data.debug.DeveloperOptions
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.components.*
@@ -55,8 +54,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Settings → Developer options (unlocked in About: the version, 7 taps). The master switch on top; beta updates that
- * stay on; Diagnostics & Performance, the app log and runtime info (pages of their own); a few testing tools.
+ * Settings → Developer options. Tap the version seven times in About to unlock diagnostics and testing tools.
  * [onTurnedOff]: the master switch went off (the page is gone); [onCloseSettings] closes Settings (replaying the setup).
  */
 @Composable
@@ -123,18 +121,9 @@ internal fun DeveloperOptionsScreen(
         }
 
         SettingsCardRow {
-            SearchableSetting(SettingsSection.DEVELOPER, L.settings.systemPages.updatesDisplay) {
-                SettingsGroupLabel(L.settings.systemPages.updatesDisplay)
+            SearchableSetting(SettingsSection.DEVELOPER, L.settings.systemPages.display) {
+                SettingsGroupLabel(L.settings.systemPages.display)
             }
-            if (!BuildConfig.IS_ALPHA) SearchableSetting(
-                SettingsSection.DEVELOPER, L.settings.developer.alwaysBeta, hint = L.settings.developer.alwaysBetaHint,
-                keywords = "beta preview testing stable channel"
-            ) {
-                DevSwitchRow(L.settings.developer.alwaysBeta, L.settings.developer.alwaysBetaHint, DeveloperOptions.alwaysBetaSaved) { on ->
-                    DeveloperOptions.setAlwaysBeta(context, on)
-                }
-            }
-            if (!BuildConfig.IS_ALPHA) SettingsRule()
             SearchableSetting(
                 SettingsSection.DEVELOPER, L.settings.developer.perfMeter, hint = L.settings.developer.perfMeterHint,
                 keywords = "cpu process manager memory ram performance task overlay"
