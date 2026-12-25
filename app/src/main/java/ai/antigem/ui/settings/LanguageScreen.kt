@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.components.RefreshIconButton
 import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.ui.components.ChatDropdownMenu
@@ -15,7 +16,12 @@ import android.content.Intent
 import android.widget.Toast
 import ai.antigem.ui.components.rememberFilePickerLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import ai.antigem.ui.components.AdaptiveSegmentedRow
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -52,7 +58,6 @@ import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -653,7 +658,9 @@ private fun LanguageRow(
                 update != null -> IconButton(onClick = onUpdate) {
                     Icon(Icons.Outlined.Download, L.common.update, tint = primary)
                 }
-                selected -> Icon(Icons.Outlined.CheckCircle, L.settings.language.onScreen, tint = primary)
+                else -> androidx.compose.animation.AnimatedVisibility(selected, enter = fadeIn(tween(160)), exit = fadeOut(tween(100))) {
+                    Icon(Icons.Outlined.CheckCircle, L.settings.language.onScreen, tint = primary)
+                }
             }
         }
         Box {
@@ -705,8 +712,9 @@ private fun LanguageCode(code: String, color: Color = MaterialTheme.colorScheme.
 private fun LanguageName(name: String, native: String, selected: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val label = native.ifBlank { name }
+    val ink by animateColorAsState(if (selected) colors.primary else colors.onSurface, tween(180), label = "languageName")
     Text(label, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium,
-        color = if (selected) colors.primary else colors.onSurface)
+        color = ink)
     if (label != name) Text(name, fontSize = 12.5.sp, lineHeight = 17.sp, color = colors.onSurfaceVariant)
 }
 
@@ -752,8 +760,7 @@ private fun CommunityHeader(
             SectionTitle(Icons.Outlined.Public, L.settings.language.getMore, L.settings.language.getMoreAbout) {
                 // the same size while loading, so the title doesn't move
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    if (loadingList) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    else IconButton(onClick = { scope.launch { LanguageRepo.refresh() } }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+                    RefreshIconButton(loadingList) { scope.launch { LanguageRepo.refresh() } }
                 }
             }
         }
@@ -1143,6 +1150,12 @@ private fun AiReplyCard() {
     val saved = LanguageManager.aiReply
     var choice by rememberSaveable { mutableIntStateOf(when (saved) { "" -> 0; LanguageManager.AI_REPLY_APP -> 1; else -> 2 }) }
     var custom by rememberSaveable { mutableStateOf(if (choice == 2) saved else "") }
+    // The field and chips remain composed during exit. Ignore late edits after switching modes.
+    fun chooseCustom(language: String) {
+        if (choice != 2) return
+        custom = language
+        LanguageManager.chooseAiReply(language)
+    }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         shape = RoundedCornerShape(SettingsCorner), color = settingsCardColor(),
@@ -1158,23 +1171,19 @@ private fun AiReplyCard() {
             Text(L.settings.language.aiRepliesAbout, fontSize = 12.5.sp, lineHeight = 17.sp, color = muted)
             Spacer(Modifier.height(10.dp))
             val options = listOf(L.settings.language.aiOff, L.settings.language.aiApp, L.settings.language.aiOther)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                options.forEachIndexed { i, label ->
-                    SegmentedButton(
-                        selected = choice == i,
-                        onClick = {
-                            choice = i
-                            LanguageManager.chooseAiReply(when (i) { 0 -> ""; 1 -> LanguageManager.AI_REPLY_APP; else -> custom })
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(i, options.size)
-                    ) { Text(label, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center) }
-                }
+            AdaptiveSegmentedRow(
+                labels = options,
+                selectedIndex = choice,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, lineHeight = 17.sp)
+            ) { index ->
+                choice = index
+                LanguageManager.chooseAiReply(when (index) { 0 -> ""; 1 -> LanguageManager.AI_REPLY_APP; else -> custom })
             }
-            if (choice == 2) {
+            SettingsDisclosure(choice == 2) {
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = custom,
-                    onValueChange = { custom = it; LanguageManager.chooseAiReply(it) },
+                    onValueChange = ::chooseCustom,
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     label = { Text(L.settings.language.aiLanguageLabel) },
@@ -1186,7 +1195,7 @@ private fun AiReplyCard() {
                     COMMON_LANGUAGES.forEach { name ->
                         FilterChip(
                             selected = custom.equals(name, true),
-                            onClick = { custom = name; LanguageManager.chooseAiReply(name) },
+                            onClick = { chooseCustom(name) },
                             label = { Text(name, fontSize = 12.sp) }
                         )
                     }
@@ -1194,6 +1203,9 @@ private fun AiReplyCard() {
             }
             Spacer(Modifier.height(10.dp))
             val now = LanguageManager.aiReplyLanguage()
+            val statusColor by animateColorAsState(
+                if (now != null) MaterialTheme.colorScheme.primary else muted, tween(180), label = "replyStatus"
+            )
             Text(
                 when {
                     now != null -> L.settings.language.aiNow(now)
@@ -1201,7 +1213,7 @@ private fun AiReplyCard() {
                     else -> L.settings.language.aiNotSet
                 },
                 fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                color = if (now != null) MaterialTheme.colorScheme.primary else muted
+                color = statusColor
             )
         }
     }

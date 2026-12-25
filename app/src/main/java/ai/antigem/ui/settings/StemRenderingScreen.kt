@@ -271,7 +271,9 @@ private fun AgentInstructions() {
                         Text(if (expanded) L.settings.stemRendering.hideTheText else L.settings.stemRendering.showExactlyWhatIsSent)
                     }
                 }
-                if (expanded) SelectionContainer { Text(prompt, fontFamily = FontFamily.Monospace) }
+                SettingsDisclosure(expanded) {
+                    SelectionContainer { Text(prompt, fontFamily = FontFamily.Monospace) }
+                }
             }
             ai.antigem.ui.settings.search.searchDependency(prompt == null, "settings.stemRendering.tellAgentsAboutTheseBlocks",
                 L.settings.stemRendering.tellAgentsAboutTheseBlocks) { it == "settings.stemRendering.showExactlyWhatIsSent" }

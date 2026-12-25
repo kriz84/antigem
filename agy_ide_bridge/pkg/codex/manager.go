@@ -17,6 +17,7 @@ package codex
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -140,6 +141,10 @@ type process struct {
 	nextID  int64
 	calls   map[int64]chan rpcResult
 	started time.Time
+
+	pluginPipes map[string]*io.PipeWriter // protected by mu
+	pluginsMu   sync.Mutex
+	plugins     *pluginIndex
 }
 
 // Manager owns the Codex app-server process and serves /api/codex/.
@@ -505,9 +510,15 @@ func (m *Manager) start() (*process, error) {
 // be answered, and none of its threads are subscribed any more).
 func (m *Manager) onExit(p *process) {
 	p.mu.Lock()
+	for _, pipe := range p.pluginPipes {
+		pipe.CloseWithError(errors.New("codex app-server exited"))
+	}
 	calls := p.calls
 	p.calls = map[int64]chan rpcResult{}
 	p.mu.Unlock()
+	p.pluginsMu.Lock()
+	p.clearPlugins()
+	p.pluginsMu.Unlock()
 	for _, ch := range calls {
 		ch <- rpcResult{err: errors.New("codex app-server exited")}
 	}
@@ -649,9 +660,33 @@ func (m *Manager) Call(ctx context.Context, method string, params json.RawMessag
 func (m *Manager) readLoop(p *process, r io.Reader) {
 	rd := bufio.NewReaderSize(r, 1<<20)
 	for {
-		line, err := rd.ReadBytes('\n')
-		if len(line) > 0 {
-			m.handleLine(p, line)
+		line, err := rd.ReadSlice('\n')
+		if id := pluginReplyID(line); id != "" {
+			// Drain even after cancellation. Never assemble a catalog in ReadBytes.
+			p.mu.Lock()
+			pipe := p.pluginPipes[id]
+			p.mu.Unlock()
+			for {
+				if pipe != nil {
+					_, _ = pipe.Write(line)
+				}
+				if err != bufio.ErrBufferFull {
+					break
+				}
+				line, err = rd.ReadSlice('\n')
+			}
+			if pipe != nil {
+				pipe.Close()
+			}
+		} else if len(line) > 0 {
+			// Notifications can retain the frame after this buffer is reused.
+			owned := bytes.Clone(line)
+			if err == bufio.ErrBufferFull {
+				var tail []byte
+				tail, err = rd.ReadBytes('\n')
+				owned = append(owned, tail...)
+			}
+			m.handleLine(p, owned)
 		}
 		if err != nil {
 			return
@@ -660,7 +695,7 @@ func (m *Manager) readLoop(p *process, r io.Reader) {
 }
 
 func (m *Manager) handleLine(p *process, line []byte) {
-	line = []byte(strings.TrimSpace(string(line)))
+	line = bytes.TrimSpace(line)
 	if len(line) == 0 {
 		return
 	}

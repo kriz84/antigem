@@ -5,6 +5,12 @@ See [CHANGELOG.md](CHANGELOG.md) for upstream changes.
 
 Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to regenerate this file.
 
+## 3.0.0-beta.7
+
+- Merge five upstream commits through 93f347f2 and the Beta 7 version update at 851de644 (build 178). Keep the upstream terminal shell preferences, Mini Apps controls, agent icons, UI fixes, ACP discussion, agent update settings and published release feed. Document the two-stage sync and conflict preview.
+- Keep explicit Termux, Ubuntu and Droidspaces session targets and Bash quick commands. Resolve the preferred shell inside the selected chroot and fall back to its login shell when unavailable.
+- Stream and page the Codex catalog. Preserve the remote installation ID in both the IDE bridge and Android client. Keep local marketplace installs and plugin removal keyed correctly.
+
 ## 3.0.0-beta.6
 
 - Merge all 26 upstream changes through f7dc4e70, including Beta 5 and Beta 6 (build 177). Keep terminal shortcuts, explicit chroot and Droidspaces destinations, paired X11 setup and the selected package target alongside startup commands, launch variables and the new power controls.

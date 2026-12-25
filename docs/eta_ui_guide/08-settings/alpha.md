@@ -84,25 +84,23 @@ Give this one dedicated page. The preview card shows two overlapping bands of th
 | --- | --- | --- |
 | Material | Glass effects | Keep the global `chat_effects` choice and current migration. Turn off all live capture immediately when disabled. No separate Settings switch. |
 | Material | Blur strength | A short three-stop slider, Light / Standard / Strong, with a clear selected label. Standard matches the current appearance. Update the sample locally during drag, persist on release, keep the last level while off. Hide when off and route search to the switch. |
-| Motion | Menu animations | Independent switch for anchored dropdowns and action menus in Settings and chat, including the agent picker where hosted. A supported phone can show the same opening and closing motion on a solid surface. Do not change page transitions, keyboard, pet motion or haptics. |
+| Motion | Menu expansion | Choose the full Miuix anchor transform for dropdowns and action menus in Settings and chat. Turning it off keeps a lightweight fade and scale. Page transitions, keyboard, pet motion and haptics stay independent. |
 
-**Why the motion looks different today.** [ModernUi.kt](../../../app/src/main/java/ai/antigem/theme/ModernUi.kt) supplies the request and capability check. `SettingsScaffold.kt` and [ChatBackdrop.kt](../../../app/src/main/java/ai/antigem/ui/components/ChatBackdrop.kt) supply `LocalChatLive` and the scene. With glass off, [ChatMenuHost.kt](../../../app/src/main/java/ai/antigem/ui/components/ChatMenuHost.kt) measures the anchor but skips the glass anchor. The popup falls through to `SolidMenu` instead of `GlassDropdownPopup` or `GlassTransformPopup`. Solid already scales from 0.82 and fades over short tweens. The richer handoff disappears. There is no independent preference today. This explains a change in feel. A complete loss of motion on a specific phone still needs reproduction.
-
-**Resolve motion and material separately.** Store strength and menu motion separately from the existing boolean. Proposed defaults are Standard and animation on for capable devices, with a conservative off default on low-RAM devices. Never infer a saved motion preference from a saved glass preference.
+**Resolve motion and material separately.** [ModernUi.kt](../../../app/src/main/java/ai/antigem/theme/ModernUi.kt) keeps the existing `menu_motion` preference and capability check for full expansion. [ChatMenuHost.kt](../../../app/src/main/java/ai/antigem/ui/components/ChatMenuHost.kt) uses the same placement and a single transition for either style. The lightweight style changes only layer alpha and scale (96% to 100%), taking 150 ms to open and 100 ms to close at normal speed. Android’s animation scale applies to both styles.
 
 | Effective conditions | Backing | Opening and closing |
 | --- | --- | --- |
 | Capable, glass on, motion on | Live at chosen strength | Anchored expansion and reversal |
 | Capable, glass off, motion on | Opaque, zero capture | Same anchor, geometry, expansion and reversal |
-| Capable, motion off | Follow glass independently | Immediate final placement and dismissal |
-| Older unsupported device | Solid, glass unavailable with a short reason | Automatic lightweight fallback with motion off |
+| Capable, expansion off | Follow glass independently | Lightweight fade and scale |
+| Older unsupported device | Solid, glass unavailable with a short reason | Lightweight fade and scale without shaders |
 | Temporary window acceleration loss | Solid, retain user choices | Use the capable device’s solid path when safe |
 | Android animation scale zero | Follow glass independently | Immediate regardless of saved motion, keep the saved choice |
 
 - Retain the lazy API 33+, accelerated window, runtime shader and edit-mode gates. Keep API 24 safe. Do not initialize unsupported classes from the example. Preserve low-RAM glass defaults, the solid drawer and native content fallback.
 - Share logical anchor, measured value bounds, placement, transform progress and focus restoration. Keep the same selected row and list position through a change. If the pinned library couples motion and blur, use the existing host’s measured panel with separate backing and transform. Never allocate a dummy backdrop to get motion. Avoid two simultaneous animations. Preserve compact/history placement, IME, RTL, outside tap, Escape, Back, cancellation and exactly one callback even during reversal.
 - Map one strength to the **actual blur** of progressive bands and sampled panels. Start with `ChatBackdrop.kt`, `ChatGlass.kt`, `ComposerEditor.kt`, `SettingsHeader.kt` and the menu/sheet host. Check the pinned library’s exposed radius/material hooks before fixing numeric levels. The Settings title’s `titleBlurRadius = 0.dp` protects foreground text. Leave it sharp. No alpha-only imitation, compounded blur passes or change to the taller editor. Reuse the resolver for onboarding consumers. Record any library-limited surface in the implementation log.
-- Remove the old Appearance switch and `GlassSample` after moving ownership. With glass off, the example must release its own capture too. With animation off, **Try menu** still opens and dismisses.
+- Remove the old Appearance switch and `GlassSample` after moving ownership. With glass off, the example must release its own capture too. With expansion off, **Try menu** previews the lightweight style.
 
 ### Welcome artwork retirement
 

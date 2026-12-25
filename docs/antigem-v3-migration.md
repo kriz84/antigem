@@ -46,3 +46,26 @@ git rev-list --left-right --count origin/main...gitea/main
 ```
 
 Die letzte Zeile ergibt bei gleichem Stand zwei Nullen. Bei künftig auseinanderlaufenden Verläufen in einem eigenen Arbeitsverzeichnis integrieren, testen und erst dann beide Server per Fast-Forward aktualisieren. Die Versionshinweise des Forks gehören in [changelog_dev.json](../scripts/changelog_dev.json).
+
+## Wie prüfe ich ein neues Update vor dem Zusammenführen?
+
+Der Originalentwickler und unser Fork arbeiten beide auf `main`. GitHub vergleicht seit dem letzten gemeinsamen Stand alle Änderungen auf beiden Seiten. Sobald beide Seiten denselben Abschnitt unterschiedlich geändert haben, kann schon ein einzelner Commit eine Entscheidung verlangen. Das gilt auch dann, wenn beide Seiten denselben Fehler behoben haben.
+
+Diese Vorschau aktualisiert nur die abgerufenen Git-Referenzen und lässt die Arbeitsdateien und beide lokalen Branches unverändert.
+
+```bash
+git fetch origin
+git fetch gitea
+git fetch https://github.com/antigem/antigem.git main:refs/remotes/antigem-readonly/main
+git rev-list --left-right --count origin/main...gitea/main
+git log --oneline origin/main..antigem-readonly/main
+git diff --stat origin/main...antigem-readonly/main
+git merge-tree --write-tree origin/main antigem-readonly/main
+```
+
+Bei der ersten Zählung bedeuten zwei Nullen, dass die beiden Server denselben Stand haben. Sonst zuerst die Unterschiede prüfen. Der letzte Befehl simuliert mit einem aktuellen Git den Merge. Bei einem Konflikt nennt er die betroffenen Dateien und endet mit Status 1. Bei Erfolg gibt er eine Baum-ID aus. Ob das Ergebnis zusammen funktioniert, zeigen erst die Tests.
+
+1. Den Originalstand in einer sauberen Arbeitskopie in unseren `main` mergen. Bei Konflikten beide Funktionen prüfen und die Entscheidung im Merge-Commit festhalten. Die Option zum Verwerfen der Fork-Änderungen würde eigene Arbeit entfernen.
+2. Den geprüften `main` in `main-dev` übernehmen. So bleiben die zusätzlichen Entwicklungsarbeiten in ihrem eigenen Zweig.
+3. Auf beiden Ständen die betroffenen Funktionen testen und die Einträge in `scripts/changelog_dev.json` mit `python3 scripts/changelog_dev.py` in `CHANGELOG_DEV.md` übertragen.
+4. Beide Zweige auf GitHub und Gitea ohne Force-Push aktualisieren. Mit `git rev-list --left-right --count origin/main-dev...gitea/main-dev` auch den Entwicklungszweig prüfen.

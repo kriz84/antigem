@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.components.RefreshIconButton
 import ai.antigem.ui.settings.components.SettingsActions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -325,10 +326,7 @@ fun AgentSkillsPanel(agent: AgentKind, onEditing: (Boolean, Boolean) -> Unit = {
                 if (dir.isNotBlank()) Text(dir, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = { scope.launch { reload() } }, enabled = !loading) {
-                if (loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = accent)
-                else Icon(Icons.Outlined.Refresh, L.common.refresh)
-            }
+            RefreshIconButton(loading) { scope.launch { reload() } }
         }
         loadError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
         val list = skills?.filter { filter == 0 || it.enabled == (filter == 1) }

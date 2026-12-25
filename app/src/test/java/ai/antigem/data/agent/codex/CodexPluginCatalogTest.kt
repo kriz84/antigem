@@ -5,12 +5,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CodexPluginCatalogTest {
-    private fun plugin(path: String, remoteId: String) = parsePluginList(Json.parseToJsonElement("""
+    private fun plugin(path: String, remoteId: String) = parsePluginList(CodexJson.decodeFromString<CodexPluginResponse.Catalog>("""
         {"marketplaces":[{"name":"catalog","path":$path,"plugins":[
           {"id":"test-android-apps@catalog","name":"test-android-apps","remotePluginId":$remoteId,
            "interface":{"displayName":"Test Android Apps"},"installed":false,"enabled":true}
         ]}]}
-    """)).all.single()
+    """)).rows.single()
 
     @Test fun remoteInstallUsesOpaqueBackendIdButUninstallKeepsConfigKey() {
         val p = plugin("null", "\"plugins~Plugin_example\"")

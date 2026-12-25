@@ -1,11 +1,5 @@
 package ai.antigem.data.agent.codex
 
-import ai.antigem.data.agent.opencode.a
-import ai.antigem.data.agent.opencode.bool
-import ai.antigem.data.agent.opencode.o
-import ai.antigem.data.agent.opencode.str
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -36,38 +30,42 @@ internal data class CxPlugin(
     }
 }
 
-internal data class CxMarketplace(val name: String, val title: String, val path: String?, val plugins: List<CxPlugin>)
+internal data class CxMarketplace(
+    val name: String, val title: String, val path: String?, val plugins: List<CxPlugin>, val count: Int
+)
 
-internal data class CxPluginData(val marketplaces: List<CxMarketplace>, val loadErrors: List<String>) {
-    val all: List<CxPlugin> = marketplaces.flatMap { it.plugins }.distinctBy { it.id }
+internal data class PluginPosition(val offset: Int = 0, val cursor: String = "")
+
+internal data class CxPluginData(
+    val marketplaces: List<CxMarketplace> = emptyList(),
+    val loadErrors: List<String> = emptyList(),
+    val next: PluginPosition? = null
+) {
+    val rows = marketplaces.flatMap { it.plugins }.distinctBy { it.id }
 }
 
-internal fun parsePluginList(result: JsonElement): CxPluginData {
-    val o = result as? JsonObject ?: return CxPluginData(emptyList(), emptyList())
-    val markets = o.a("marketplaces").orEmpty().mapNotNull { m ->
-        val mo = m as? JsonObject ?: return@mapNotNull null
-        val name = mo.str("name") ?: return@mapNotNull null
-        val path = mo.str("path")?.takeIf(String::isNotBlank)
-        val plugins = mo.a("plugins").orEmpty().mapNotNull { p ->
-            val po = p as? JsonObject ?: return@mapNotNull null
-            val ui = po.o("interface")
-            val pName = po.str("name") ?: return@mapNotNull null
+internal fun parsePluginList(result: CodexPluginResponse.Catalog): CxPluginData {
+    val markets = result.marketplaces.orEmpty().mapNotNull { m ->
+        val name = m.name ?: return@mapNotNull null
+        val plugins = m.plugins.orEmpty().mapNotNull plugin@{ p ->
+            val ui = p.`interface`
+            val pName = p.name ?: return@plugin null
             CxPlugin(
-                id = po.str("id") ?: "$pName@$name",
+                id = p.id ?: "$pName@$name",
                 name = pName,
-                title = ui.str("displayName") ?: pName,
-                description = ui.str("shortDescription") ?: ui.str("longDescription") ?: "",
-                category = ui.str("category"),
-                version = po.str("localVersion") ?: po.str("version"),
-                installed = po.bool("installed") == true,
-                enabled = po.bool("enabled") != false,
+                title = ui?.displayName ?: pName,
+                description = ui?.shortDescription ?: ui?.longDescription.orEmpty(),
+                category = ui?.category,
+                version = p.localVersion ?: p.version,
+                installed = p.installed == true,
+                enabled = p.enabled != false,
                 marketplace = name,
-                marketplacePath = path,
-                remotePluginId = po.str("remotePluginId")?.takeIf(String::isNotBlank)
+                marketplacePath = m.path?.takeIf(String::isNotBlank),
+                remotePluginId = p.remotePluginId?.takeIf(String::isNotBlank)
             )
         }.distinctBy { it.id }
-        CxMarketplace(name, mo.o("interface").str("displayName") ?: name, path, plugins)
+        CxMarketplace(name, m.`interface`?.displayName ?: name, m.path, plugins, m.count)
     }.distinctBy { it.name } // marketplace and plugin rows are keyed by name / id: a repeat would crash the list
-    val errors = o.a("marketplaceLoadErrors").orEmpty().mapNotNull { (it as? JsonObject)?.str("message") }
-    return CxPluginData(markets, errors)
+    val next = PluginPosition(result.nextOffset, result.nextCursor).takeUnless { it == PluginPosition() }
+    return CxPluginData(markets, result.marketplaceLoadErrors.orEmpty().mapNotNull { it.message }, next)
 }

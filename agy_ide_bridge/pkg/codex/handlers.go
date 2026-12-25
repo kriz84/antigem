@@ -40,6 +40,8 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.serveVoiceWS(w, r)
 	case path == "/voice/settings":
 		m.handleVoiceSettings(w, r)
+	case path == "/plugins/page" && r.Method == http.MethodPost:
+		m.handlePluginPage(w, r)
 	case path == "/rpc" && r.Method == http.MethodPost:
 		m.handleRPC(w, r)
 	case path == "/requests" && r.Method == http.MethodGet:
@@ -149,6 +151,16 @@ func (m *Manager) handleRPC(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(res) == 0 {
 		res = json.RawMessage("null")
+	}
+	// Keep the generic RPC intact for callers that need full plugin metadata.
+	if body.Method == "plugin/list" && r.URL.Query().Get("preview") == "1" {
+		catalog, err := previewPlugins(res)
+		if err != nil {
+			writeJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "result": catalog})
+		return
 	}
 	// ?preview=1: big tool outputs of a history page as previews (turns_preview.go)
 	if body.Method == "thread/turns/list" && r.URL.Query().Get("preview") == "1" {

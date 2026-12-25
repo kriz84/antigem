@@ -1,5 +1,6 @@
 package ai.antigem.data.preferences
 
+import ai.antigem.data.local.TerminalShell
 import ai.antigem.data.remote.core.BridgeProtocol
 import android.content.Context
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
@@ -128,6 +129,8 @@ class AuthPreferences(private val context: Context) {
         val PREFERRED_MODEL_NAME = stringPreferencesKey("preferred_model_name")
         val APP_THEME_MODE = stringPreferencesKey("app_theme_mode") // "SYSTEM", "DARK", "LIGHT"
         val TERMINAL_FONT_SIZE = androidx.datastore.preferences.core.intPreferencesKey("terminal_font_size")
+        private val LOCAL_SHELL = stringPreferencesKey("terminal_local_shell")
+        private val REMOTE_SHELL = stringPreferencesKey("terminal_remote_shell")
         val TERMINAL_CURSOR_STYLE = stringPreferencesKey("terminal_cursor_style")
         val TERMINAL_BUFFER_SIZE = androidx.datastore.preferences.core.intPreferencesKey("terminal_buffer_size")
         val TERMINAL_THEME = stringPreferencesKey("terminal_theme")
@@ -442,7 +445,7 @@ class AuthPreferences(private val context: Context) {
             AGY_BINARY_PATH, AGY_BRIDGE_BINARY_PATH, AGY_BRIDGE_HTTP_URL, AGY_HUB_URL, APP_THEME_MODE, CHAT_HEADER_ITEMS,
             CHROOT_USERNAME, CLAUDE_BINARY_PATH, ENVIRONMENT_TYPE, FLOATING_SWITCHER_HANDLE_ICON, FLOATING_SWITCHER_ITEMS,
             FLOATING_SWITCHER_ORIENTATION, PAGE_OVERVIEW_LAYOUT, PAGE_OVERVIEW_MODE, SECURITY_TOKEN, TERMINAL_CURSOR_STYLE,
-            TERMINAL_DRAWER_SWIPE_AREA, TERMINAL_EXTRA_KEYS, TERMINAL_SESSION_SHORTCUTS, TERMINAL_THEME,
+            LOCAL_SHELL, REMOTE_SHELL, TERMINAL_DRAWER_SWIPE_AREA, TERMINAL_EXTRA_KEYS, TERMINAL_SESSION_SHORTCUTS, TERMINAL_THEME,
         )
         private val MIRRORED_BOOLEANS = listOf(
             NAV_HIDE_IME, NAV_HAPTICS,
@@ -610,6 +613,20 @@ class AuthPreferences(private val context: Context) {
         }
         size
     }
+    private fun shellKey(remote: Boolean) = if (remote) REMOTE_SHELL else LOCAL_SHELL
+
+    fun terminalShellSync(remote: Boolean): TerminalShell =
+        TerminalShell.fromSaved(syncPrefs.getString(shellKey(remote).name, null))
+
+    val localTerminalShell = context.dataStore.data.map { TerminalShell.fromSaved(it[LOCAL_SHELL]) }.distinctUntilChanged()
+    val remoteTerminalShell = context.dataStore.data.map { TerminalShell.fromSaved(it[REMOTE_SHELL]) }.distinctUntilChanged()
+
+    suspend fun saveTerminalShell(remote: Boolean, shell: TerminalShell) {
+        val key = shellKey(remote)
+        syncPrefs.edit().putString(key.name, shell.name).apply()
+        context.dataStore.edit { it[key] = shell.name }
+    }
+
     val terminalCursorStyle: Flow<String> = context.dataStore.data.map { prefs ->
         val style = prefs[TERMINAL_CURSOR_STYLE] ?: "BAR"
         if (syncPrefs.getString("terminal_cursor_style", null) != style) {

@@ -103,7 +103,7 @@ private fun SessionHeading(label: String) {
 @Composable
 internal fun DestinationRow(choice: SessionChoice, enabled: Boolean, open: (Boolean) -> Unit) {
     val target = choice.target
-    val termux = target is SessionTarget.Local && target.runtime === LinuxRuntime.Termux
+    val local = target is SessionTarget.Local
     val icon: ImageVector
     val label: String
     val note: String
@@ -136,8 +136,8 @@ internal fun DestinationRow(choice: SessionChoice, enabled: Boolean, open: (Bool
         .then(if (choice.workspace) Modifier.background(ClaudeTerracotta.copy(alpha = .10f)) else Modifier)
         .combinedClickable(
             enabled = canOpen, role = Role.Button, onClickLabel = L.components.localTerminal.newSession,
-            onLongClickLabel = if (termux) L.components.terminalSessionsDrawer.newBashSession else null,
-            onLongClick = if (termux) ({ open(true) }) else null,
+            onLongClickLabel = if (local) L.components.terminalSessionsDrawer.newBashSession else null,
+            onLongClick = if (local) ({ open(true) }) else null,
             onClick = { open(false) }
         ).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically

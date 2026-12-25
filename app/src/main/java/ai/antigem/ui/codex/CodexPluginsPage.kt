@@ -1,6 +1,10 @@
 package ai.antigem.ui.codex
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import ai.antigem.data.agent.codex.CodexChatBackend
 import ai.antigem.data.agent.codex.CxPlugin
 import ai.antigem.data.agent.codex.CxPluginData
+import ai.antigem.data.agent.codex.PluginPosition
 import ai.antigem.data.agent.codex.parsePluginList
 import ai.antigem.data.agent.opencode.a
 import ai.antigem.data.agent.opencode.bool
@@ -52,6 +57,7 @@ import ai.antigem.data.agent.opencode.str
 import ai.antigem.ui.claude.ClaudeCard
 import ai.antigem.ui.components.AppToastHelper
 import ai.antigem.ui.components.ChatToastType
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -81,9 +87,8 @@ private fun friendly(e: Throwable): String {
 @Composable
 fun CodexPluginsPage(backend: CodexChatBackend) {
     val scope = rememberCoroutineScope()
-    var data by remember { mutableStateOf<CxPluginData?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     val target = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target
     var pending by remember { mutableStateOf<ai.antigem.ui.settings.PluginRemoval?>(null) }
     pending?.let { request ->
@@ -94,7 +99,8 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
     }
     var tab by androidx.compose.runtime.saveable.rememberSaveable {
         mutableIntStateOf(when (target?.row) {
-            "codex.plugins.discover" -> 1
+            "codex.plugins.discover", "codex.plugins.includeRemote", "codex.plugins.searchCatalog",
+            "components.sharedChatViewerModal.previousPage", "components.sharedChatViewerModal.nextPage" -> 1
             "codex.plugins.marketplaces", "codex.plugins.addAMarketplace" -> 2
             else -> 0
         })
@@ -112,14 +118,36 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
     var aiSetup by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var lastFailed by remember { mutableStateOf<Pair<String, String?>?>(null) }
 
-    suspend fun reload() {
+    var remote by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val market = expandedMarket.takeIf { tab == 2 }
+    val term = when (tab) {
+        1 -> query.trim()
+        2 -> if (market == null) "" else marketQuery.trim()
+        else -> ""
+    }
+    var data by remember(tab, remote) { mutableStateOf(CxPluginData()) }
+    // Only keep navigation tokens. Previous pages are fetched again on demand.
+    var history by remember(tab, term, market, remote) { mutableStateOf(listOf(PluginPosition())) }
+    val position = history.last()
+    var revision by remember { mutableIntStateOf(0) }
+    var refresh by remember { mutableStateOf(false) }
+    fun reload() {
+        refresh = true
+        history = listOf(PluginPosition())
+        revision++
+    }
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(tab, term, market, remote, position, revision) {
         loading = true
-        backend.client.rpc("plugin/list", buildJsonObject { }, timeoutMs = 90_000)
-            .onSuccess { data = parsePluginList(it); error = null }
+        error = null
+        data = if (tab == 2) CxPluginData(data.marketplaces.map { it.copy(plugins = emptyList()) }) else CxPluginData()
+        if (term.isNotEmpty()) delay(350)
+        val view = when (tab) { 0 -> "installed"; 1 -> "discover"; else -> "markets" }
+        backend.client.plugins(view, term, market, position.offset, position.cursor, remote, refresh)
+            .mapCatching(::parsePluginList)
+            .onSuccess { data = it; refresh = false }
             .onFailure { error = friendly(it) }
         loading = false
     }
-    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { reload() }
 
     fun run(key: String, action: String, method: String, params: JsonObject, done: (JsonElement) -> String) {
         ops[key] = action
@@ -156,49 +184,76 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
     }
     Column(Modifier.fillMaxSize()) {
         val d = data
-        if (d == null) {
-            ai.antigem.ui.settings.agents.AgentColumn {
-                tabs()
-                ai.antigem.ui.settings.components.SettingsCardRow {
-                    Column(Modifier.padding(16.dp)) {
-                        if (error != null) {
-                            Text(error!!, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text(L.common.tryAgain) }
-                        } else Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+        val rows = d.rows
+        val listState = rememberLazyListState()
+        LaunchedEffect(tab, position) {
+            if (tab != 2) listState.scrollToItem(0)
+        }
+        LaunchedEffect(scrollToMarket, d, loading) {
+            if (loading) return@LaunchedEffect
+            val name = scrollToMarket ?: return@LaunchedEffect
+            val i = d.marketplaces.indexOfFirst { it.name == name }
+            // before the marketplaces: the error lines, "about" and "add"; only the opened one has rows under it
+            if (tab == 2 && i >= 0) listState.animateScrollToItem((if (error != null) 1 else 0) + d.loadErrors.size + 4 + i)
+            if (i >= 0) scrollToMarket = null
+        }
+        ai.antigem.ui.settings.search.SearchList(
+            state = listState, spacing = 12.dp,
+            keyFor = { when (it.row) {
+                "codex.plugins.addAMarketplace" -> "add"
+                "codex.plugins.includeRemote" -> "remote"
+                "codex.plugins.searchCatalog" -> "search"
+                "components.sharedChatViewerModal.previousPage", "components.sharedChatViewerModal.nextPage" -> "pager"
+                else -> "tabs"
+            } },
+            complete = !loading
+        ) {
+            item("tabs") { tabs() }
+            if (tab != 0 && (tab == 2 || term.isEmpty())) item("remote") {
+                ai.antigem.ui.settings.agents.AgentCard {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .searchableSetting(SettingsSection.CODEX_PAGE, L.codex.plugins.includeRemote, page = "PLUGINS")
+                            .toggleable(remote, role = Role.Switch) { remote = it; expandedMarket = null; marketQuery = "" },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(L.codex.plugins.includeRemote, modifier = Modifier.weight(1f))
+                        Switch(checked = remote, onCheckedChange = null)
+                    }
+                }
+            }
+            if (loading) item("loading") { Hint(L.codex.plugins.loadingPlugins) }
+            error?.let { message -> item(key = "error") {
+                ai.antigem.ui.settings.agents.AgentCard {
+                    Text(message, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick = { revision++ }) { Text(L.common.tryAgain) }
+                }
+            } }
+            fun ai.antigem.ui.settings.search.SearchItems.pager() {
+                val next = d.next
+                if (history.size == 1 && next == null) return
+                item("pager") {
+                    ai.antigem.ui.settings.agents.AgentCard {
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+                            OutlinedButton(modifier = Modifier.weight(1f).fillMaxHeight().searchableSetting(SettingsSection.CODEX_PAGE, L.components.sharedChatViewerModal.previousPage, page = "PLUGINS"), onClick = {
+                                if (history.size > 1) history = history.dropLast(1)
+                                scrollToMarket = market
+                            }, enabled = !loading && history.size > 1) { Text(L.components.sharedChatViewerModal.previousPage) }
                             Spacer(Modifier.width(8.dp))
-                            Text(L.codex.plugins.loadingPlugins, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                            OutlinedButton(modifier = Modifier.weight(1f).fillMaxHeight().searchableSetting(SettingsSection.CODEX_PAGE, L.components.sharedChatViewerModal.nextPage, page = "PLUGINS"), onClick = {
+                                if (next != null && next != history.last()) history = history + next
+                                scrollToMarket = market
+                            }, enabled = !loading && next != null) { Text(L.components.sharedChatViewerModal.nextPage) }
                         }
                     }
                 }
             }
-            return@Column
-        }
-        val installed = d.all.filter { it.installed }
-        val available = d.all.filter { !it.installed }
-        val q = query.trim().lowercase()
-        val results = if (q.isEmpty()) available else available.filter { "${it.title}\n${it.name}\n${it.description}\n${it.category.orEmpty()}\n${it.marketplace}".lowercase().contains(q) }
-        val listState = rememberLazyListState()
-        LaunchedEffect(scrollToMarket, d) {
-            val name = scrollToMarket ?: return@LaunchedEffect
-            val i = d.marketplaces.indexOfFirst { it.name == name }
-            // before the marketplaces: the error lines, "about" and "add"; only the opened one has rows under it
-            if (tab == 2 && i >= 0) listState.animateScrollToItem((if (error != null) 1 else 0) + d.loadErrors.size + 3 + i)
-            scrollToMarket = null
-        }
-        ai.antigem.ui.settings.search.SearchList(
-            state = listState, spacing = 12.dp,
-            keyFor = { if (it.row == "codex.plugins.addAMarketplace") "add" else "tabs" }
-        ) {
-            item("tabs") { tabs() }
-            if (error != null) item(key = "error") { Text(error!!, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
             d.loadErrors.forEachIndexed { i, e -> item(key = "le$i") { Text(e, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.error) } }
             when (tab) {
                 0 -> {
-                    if (installed.isEmpty()) item(key = "none") { Hint(L.codex.plugins.noPluginsInstalledFindSomeIn) }
-                    items(installed.size, key = { "i_${installed[it].id}_$it" }) { i ->
-                        val p = installed[i]
+                    if (rows.isEmpty() && !loading && error == null) item(key = "none") { Hint(L.codex.plugins.noPluginsInstalledFindSomeIn) }
+                    items(rows.size, key = { "i_${rows[it].id}_$it" }) { i ->
+                        val p = rows[i]
                         PluginCard(p, ops[p.id], onToggle = { on ->
                             // off: Codex keeps it installed but loads it in no chat (`[plugins."<id>"] enabled = false`)
                             ops[p.id] = "toggle"
@@ -221,11 +276,13 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                 }
                 1 -> {
                     item(key = "search") { ai.antigem.ui.settings.agents.AgentCard {
-                        OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text(L.codex.plugins.searchAvailablecountPlugins(available.size)) }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(query, { query = it }, singleLine = true,
+                            placeholder = { Text(L.codex.plugins.searchCatalog) },
+                            modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.CODEX_PAGE, L.codex.plugins.searchCatalog, page = "PLUGINS"))
                     } }
-                    item(key = "count") { Hint(L.settings.targets.plugins(results.size)) }
-                    items(results.size, key = { "a_" + results[it].id }) { i ->
-                        val p = results[i]
+                    if (!loading && error == null) item(key = "count") { Hint(L.settings.targets.plugins(rows.size)) }
+                    items(rows.size, key = { "a_" + rows[it].id }) { i ->
+                        val p = rows[i]
                         PluginCard(p, ops[p.id]) {
                             Button(onClick = { install(p) }, enabled = ops[p.id] == null, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
                                 Text(L.common.install, fontSize = 12.sp)
@@ -285,7 +342,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                         item(key = "m_" + m.name) {
                             val op = ops["m:" + m.name]
                             // Codex' own catalog (cached under .tmp/plugins) can't be removed
-                            val builtIn = m.path?.contains("/.tmp/plugins/") == true
+                            val builtIn = m.path == null || m.path.contains("/.tmp/plugins/")
                             ClaudeCard {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Row(
@@ -294,7 +351,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                                     ) {
                                         Column(Modifier.weight(1f)) {
                                             Text(m.title, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
-                                            Hint(L.settings.targets.plugins(m.plugins.size) + (if (builtIn) L.codex.plugins.builtIntoCodex else "") + (if (m.title != m.name) " · ${m.name}" else ""))
+                                            Hint(L.settings.targets.plugins(m.count) + (if (builtIn) L.codex.plugins.builtIntoCodex else "") + (if (m.title != m.name) " · ${m.name}" else ""))
                                         }
                                         Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (open) L.codex.plugins.hidePlugins else L.codex.plugins.showPlugins)
                                     }
@@ -315,18 +372,18 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                         }
                         if (open) {
                             // its plugins, to install right here (the same as from Discover)
-                            val plugins = m.plugins.sortedBy { it.title.lowercase() }
-                            if (plugins.size > 8) item(key = "mq_" + m.name) {
-                                OutlinedTextField(marketQuery, { marketQuery = it }, singleLine = true, placeholder = { Text(L.codex.plugins.searchPluginscountPluginsInTitle(plugins.size, m.title)) },
-                                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp))
+                            val plugins = m.plugins
+                            if (m.count > 8 || marketQuery.isNotEmpty()) item(key = "mq_" + m.name) {
+                                ai.antigem.ui.settings.agents.AgentCard {
+                                    OutlinedTextField(marketQuery, { marketQuery = it }, singleLine = true,
+                                        placeholder = { Text(L.codex.plugins.searchMarket) }, modifier = Modifier.fillMaxWidth())
+                                }
                             }
-                            val mq = marketQuery.trim().lowercase()
-                            val shown = if (mq.isEmpty()) plugins else plugins.filter { "${it.title}\n${it.name}\n${it.description}\n${it.category.orEmpty()}".lowercase().contains(mq) }
-                            if (plugins.isEmpty()) item(key = "me_" + m.name) {
+                            if (m.count == 0 && !loading) item(key = "me_" + m.name) {
                                 Column(Modifier.padding(start = 12.dp)) { Hint(L.codex.plugins.noPluginsInThisMarketplaceYet) }
                             }
-                            items(shown.size, key = { "mp_" + m.name + "_" + shown[it].id }) { j ->
-                                val p = shown[j]
+                            items(plugins.size, key = { "mp_" + m.name + "_" + plugins[it].id }) { j ->
+                                val p = plugins[j]
                                 Column(Modifier.padding(start = 12.dp)) {
                                     PluginCard(p, ops[p.id]) {
                                         if (!p.installed) Button(onClick = { install(p) }, enabled = ops[p.id] == null, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
@@ -335,10 +392,12 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                                     }
                                 }
                             }
+                            pager()
                         }
                     }
                 }
             }
+            if (tab != 2) pager()
             item(key = "foot") { Hint(L.codex.plugins.pluginsAreLoadedWhenAChat) }
         }
     }

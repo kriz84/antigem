@@ -440,6 +440,7 @@ fun LocalModelPicker(backend: LocalChatBackend, onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val status by backend.status.collectAsState()
     val engine by LocalLlmEngine.state.collectAsState()
+    val refreshing by backend.isRefreshingModels.collectAsState()
     LaunchedEffect(Unit) { backend.refreshModels() }
     val search = rememberTextFieldState()
     val term = search.text.toString().trim()
@@ -447,6 +448,7 @@ fun LocalModelPicker(backend: LocalChatBackend, onDismiss: () -> Unit) {
     ModelPickerPanel(
         agent = AgentKind.LOCAL, search = search,
         detail = L.models.quotaGroupUi.countModels(models.size),
+        refreshing = refreshing,
         onRefresh = { backend.refreshModels() }
     ) {
         ModelResults(shown.indexOfFirst { it.id == selected }, term, "", null) {

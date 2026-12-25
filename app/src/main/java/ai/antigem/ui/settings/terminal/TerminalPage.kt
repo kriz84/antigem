@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings.terminal
 
+import ai.antigem.data.local.TerminalShell
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.*
@@ -15,7 +16,9 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import ai.antigem.ui.settings.connections.runtimeName
 import ai.antigem.ui.settings.search.searchDependency
 import ai.antigem.data.local.chroot.ChrootManager
@@ -59,6 +62,7 @@ internal fun TerminalPage(
                         Button(launch, Modifier.fillMaxWidth()) { Text(L.settings.dialog.launchTerminalNow) }
                     }
                 }
+                DefaultShells(prefs, writes)
                 TermuxUpdateAction(prefs, terminal, installed)
                 DirectoryLinks(
                     TERMINAL_CONNECTION to Icons.Outlined.Dns,
@@ -78,6 +82,41 @@ internal fun TerminalPage(
             TERMINAL_KEYS -> ExtraKeysEditor(editor, prefs, writes)
             TERMINAL_GESTURES -> GesturePreferences(prefs, writes, open)
             else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun DefaultShells(prefs: AuthPreferences, writes: CoroutineScope) {
+    val local by prefs.localTerminalShell.collectAsState(initial = prefs.terminalShellSync(remote = false))
+    val remote by prefs.remoteTerminalShell.collectAsState(initial = prefs.terminalShellSync(remote = true))
+    val options = listOf(
+        TerminalShell.SYSTEM to L.settings.terminal.systemShell,
+        TerminalShell.BASH to "Bash",
+        TerminalShell.ZSH to "Zsh",
+        TerminalShell.FISH to "Fish",
+        TerminalShell.NUSHELL to "Nushell (nu)"
+    )
+    SettingsCardRow {
+        SearchableSetting(SettingsSection.TERMINAL, L.settings.terminal.defaultShell,
+            hint = L.settings.terminal.shellFallback, keywords = "login shell bash zsh fish nushell nu") {
+            SettingsGroupLabel(L.settings.terminal.defaultShell)
+        }
+        SearchableSetting(SettingsSection.TERMINAL, L.settings.terminal.localShell,
+            hint = L.settings.terminal.shellFallback, keywords = "default shell termux ubuntu chroot bash zsh fish nushell nu") {
+            SettingsChoice(L.settings.terminal.localShell, local, options) {
+                writes.launch { prefs.saveTerminalShell(remote = false, shell = it) }
+            }
+        }
+        SettingsRule()
+        SearchableSetting(SettingsSection.TERMINAL, L.settings.terminal.remoteShell,
+            hint = L.settings.terminal.shellFallback, keywords = "default shell ssh server pc tmux bash zsh fish nushell nu") {
+            SettingsChoice(L.settings.terminal.remoteShell, remote, options) {
+                writes.launch { prefs.saveTerminalShell(remote = true, shell = it) }
+            }
+        }
+        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            Hint(L.settings.terminal.shellFallback)
         }
     }
 }

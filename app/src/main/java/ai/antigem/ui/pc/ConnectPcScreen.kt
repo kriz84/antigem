@@ -362,9 +362,9 @@ fun AddPcDialog(onDismiss: () -> Unit, onConnect: (PairedPc) -> Unit) {
                             Text(L.pc.connectPc.pairedWithName(s.pc.name), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         }
                         Hint(L.pc.connectPc.connectNowToUseItsAgents)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = ::close, modifier = Modifier.weight(1f)) { Text(L.common.later) }
-                            Button(onClick = { pairing.steps.remove(id); onConnect(s.pc) }, modifier = Modifier.weight(1f)) { Text(L.pc.connectPc.connectNow) }
+                        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = ::close, modifier = Modifier.weight(1f).fillMaxHeight()) { Text(L.common.later) }
+                            Button(onClick = { pairing.steps.remove(id); onConnect(s.pc) }, modifier = Modifier.weight(1f).fillMaxHeight()) { Text(L.pc.connectPc.connectNow) }
                         }
                     }
                     is AddStep.Failed -> {
@@ -384,9 +384,9 @@ fun AddPcDialog(onDismiss: () -> Unit, onConnect: (PairedPc) -> Unit) {
                             }) { Text(L.settings.connections.pcRetry) }
                             TextButton(onClick = ::close) { Text(L.common.later) }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { step = AddStep.Pick }, modifier = Modifier.weight(1f)) { Text(L.common.back) }
-                            Button(onClick = { step = AddStep.Code(s.name, s.host, s.port) }, modifier = Modifier.weight(1f)) { Text(L.common.tryAgain) }
+                        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { step = AddStep.Pick }, modifier = Modifier.weight(1f).fillMaxHeight()) { Text(L.common.back) }
+                            Button(onClick = { step = AddStep.Code(s.name, s.host, s.port) }, modifier = Modifier.weight(1f).fillMaxHeight()) { Text(L.common.tryAgain) }
                         }
                     }
                 }
@@ -496,9 +496,9 @@ private fun CodeEntry(name: String, host: String, port: Int, onBack: () -> Unit,
         modifier = Modifier.fillMaxWidth()
     )
     Hint(L.pc.connectPc.theCodeIsOnlyValidWhile)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text(L.common.back) }
-        Button(enabled = code.length == 6, onClick = { onPair(code) }, modifier = Modifier.weight(1f)) { Text(L.pc.connectPc.pair) }
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f).fillMaxHeight()) { Text(L.common.back) }
+        Button(enabled = code.length == 6, onClick = { onPair(code) }, modifier = Modifier.weight(1f).fillMaxHeight()) { Text(L.pc.connectPc.pair) }
     }
 }
 
@@ -651,13 +651,13 @@ fun PcQuickSheet(onDismiss: () -> Unit, onManage: () -> Unit) {
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.weight(1f).fillMaxHeight()) {
                     Icon(Icons.Outlined.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(L.pc.connectPc.addPc)
                 }
-                if (active != null) OutlinedButton(onClick = { switchBack = true }, modifier = Modifier.weight(1f)) {
+                if (active != null) OutlinedButton(onClick = { switchBack = true }, modifier = Modifier.weight(1f).fillMaxHeight()) {
                     Icon(Icons.Outlined.PhoneAndroid, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
-                    Text(PcConnect.ownModeLabel(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(PcConnect.ownModeLabel())
                 }
             }
             Row(Modifier.fillMaxWidth().clickable(onClick = onManage).heightIn(min = 52.dp),

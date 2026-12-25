@@ -21,7 +21,6 @@ import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,6 +48,7 @@ fun ProjectPickerDialog(
     onBrowseFolder: () -> Unit,
     onCloneRepo: (() -> Unit)? = null,
     onRefresh: (() -> Unit)? = null,
+    refreshing: Boolean = false,
     cloudSection: (LazyListScope.() -> Unit)? = null,
     cloudSelected: Boolean = false,
     onDismiss: () -> Unit
@@ -73,9 +73,7 @@ fun ProjectPickerDialog(
                     fontSize = 18.sp, fontWeight = FontWeight.SemiBold
                 )
                 if (onRefresh != null) {
-                    IconButton(onClick = onRefresh) {
-                        Icon(Icons.Outlined.Refresh, L.common.refresh, Modifier.size(20.dp))
-                    }
+                    RefreshIconButton(refreshing, iconSize = 20.dp, onClick = onRefresh)
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Outlined.Close, L.common.close, Modifier.size(20.dp))

@@ -155,9 +155,9 @@ On rooted phones, the Ubuntu chroot also uses the shared base directory `/data/l
 
 Before distributing your own build, review these separately.
 
-- **Updates.** [AppUpdateManager.kt](../app/src/main/java/ai/antigem/data/updater/AppUpdateManager.kt) still
-  reads AntiGem’s version feed and downloads its APKs. For your own updates, point both the feed and APK URLs
-  at releases signed with your key and built with your ID.
+- **Updates.** [PublishedUpdates.kt](../app/src/main/java/ai/antigem/data/updater/PublishedUpdates.kt) reads
+  AntiGem’s `published.json`. For your own updates, change the feed, release metadata and APK URLs to your
+  repository. Publish only releases signed with your key and built with your ID.
 - **Links.** The Alpha notice, About page and crash reporter still link to AntiGem’s releases and issue tracker.
 - **Companion apps.** The flags apply to the main app. Termux:X11 and Termux:API are separate projects.
 

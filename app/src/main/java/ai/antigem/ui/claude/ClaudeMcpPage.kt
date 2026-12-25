@@ -1,5 +1,6 @@
 package ai.antigem.ui.claude
 
+import ai.antigem.ui.components.RefreshIconButton
 import ai.antigem.ui.settings.McpEnvironmentPicker
 import ai.antigem.domain.model.AgentKind
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -114,8 +114,7 @@ internal fun ClaudeMcpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOp
                 ai.antigem.ui.settings.ToolTarget(ai.antigem.domain.model.AgentKind.CLAUDE, cwd)
                 if (cwd == null) ToolHint(L.claude.settings.openAProjectToAlsoSee)
             }
-            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            else IconButton(onClick = { session.loadMcp(cwd) }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+            RefreshIconButton(loading) { session.loadMcp(cwd) }
         }
     }
 

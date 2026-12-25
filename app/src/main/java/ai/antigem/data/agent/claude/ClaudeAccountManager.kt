@@ -32,6 +32,8 @@ class ClaudeAccountManager(
     /** Set when the last check failed: BRIDGE_OFFLINE, BRIDGE_OUTDATED or ERROR. */
     private val _failure = MutableStateFlow<ClaudeStatus?>(null)
     private val _checking = MutableStateFlow(false)
+    /** Includes rechecks that keep the last CLI result on screen. */
+    val isCheckingStatus: StateFlow<Boolean> = _checking.asStateFlow()
 
     private val _usage = MutableStateFlow<ClaudeUsageInfo?>(null)
     val usage: StateFlow<ClaudeUsageInfo?> = _usage.asStateFlow()

@@ -164,7 +164,7 @@ Because each storage folder is a separate permission, adding a folder only asks 
 
 ## App info
 
-Long-press an app in Mini Apps (or, for a development app, use the developer bubble → **App info & permissions**). The **Permissions** section has one switch per permission, with the same titles and details as the prompts; required ones are marked **Required**. An app without permissions shows "This app asks for no permissions. It can only use its own storage."
+Long-press an app in Mini Apps (or, for a development app, use the optional floating `</>` button → **App info & permissions**). The **Permissions** section has one switch per permission, with the same titles and details as the prompts; required ones are marked **Required**. An app without permissions shows "This app asks for no permissions. It can only use its own storage."
 
 - Turning on broad file access asks for the typed confirmation.
 - **Folders you picked** lists picked folders with **Remove**.

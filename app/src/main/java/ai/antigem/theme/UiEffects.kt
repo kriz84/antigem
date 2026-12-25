@@ -62,6 +62,8 @@ internal data class UiSurfaceConfig(
     val menuMotion: Boolean = false,
     val motionSupported: Boolean = false,
     val liquid: LiquidGlass? = null,
+    /** Platforms whose menu switch controls only the full transform can opt into a light fallback. */
+    val basicMenuMotion: Boolean = false,
 ) {
     val live: Boolean get() = effects && effectsAvailable
 }

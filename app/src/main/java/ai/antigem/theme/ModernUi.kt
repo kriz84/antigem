@@ -37,6 +37,7 @@ internal object ModernUi {
             .apply()
     }
 
+    /** Enhanced menu expansion only. Basic menu transitions follow the system animation scale. */
     var menuMotion by mutableStateOf(false)
         private set
     val motionSupported get() = shadersAvailable()
@@ -53,6 +54,7 @@ internal object ModernUi {
 
     data class SessionDetails(
         val icons: Boolean = false,
+        val colorIcons: Boolean = false,
         val names: Boolean = false,
         val projects: Boolean = false,
         val times: Boolean = false
@@ -64,6 +66,8 @@ internal object ModernUi {
     var details by mutableStateOf(SessionDetails())
         private set
     var filterRow by mutableStateOf(false)
+        private set
+    var filterRowColors by mutableStateOf(false)
         private set
     var controlChips by mutableStateOf(false)
         private set
@@ -100,11 +104,13 @@ internal object ModernUi {
         // Preserve the chosen identity, never infer a request for project names or timestamps.
         details = SessionDetails(
             icons = prefs.getBoolean("history_icons", savedMarker == "MONO" || savedMarker == "COLOR"),
+            colorIcons = prefs.getBoolean("history_color_icons", savedMarker == "COLOR"),
             names = prefs.getBoolean("history_names", savedMarker == "NAME"),
             projects = prefs.getBoolean("history_projects", false),
             times = prefs.getBoolean("history_times", false)
         )
         filterRow = prefs.getBoolean("history_filter_row", false)
+        filterRowColors = prefs.getBoolean("history_filter_row_colors", false)
         controlChips = prefs.getBoolean("chat_control_chips", false)
         monochromeFilters = prefs.getBoolean("chat_monochrome_filters", false)
         monochromePicker = prefs.getBoolean("chat_monochrome_picker", true)
@@ -133,18 +139,25 @@ internal object ModernUi {
         blurPercent = blurPercent,
         menuMotion = menuMotion,
         motionSupported = motionSupported,
+        basicMenuMotion = true,
         liquid = if (effects && available && liquidEnabled) liquid else null,
     )
 
     fun showDetails(value: SessionDetails) {
         details = value
-        prefs.edit().putBoolean("history_icons", value.icons).putBoolean("history_names", value.names)
+        prefs.edit().putBoolean("history_icons", value.icons).putBoolean("history_color_icons", value.colorIcons)
+            .putBoolean("history_names", value.names)
             .putBoolean("history_projects", value.projects).putBoolean("history_times", value.times).apply()
     }
 
     fun showFilterRow(value: Boolean) {
         filterRow = value
         prefs.edit().putBoolean("history_filter_row", value).apply()
+    }
+
+    fun useFilterRowColors(value: Boolean) {
+        filterRowColors = value
+        prefs.edit().putBoolean("history_filter_row_colors", value).apply()
     }
 
     fun showControlChips(value: Boolean) {

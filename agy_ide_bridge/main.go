@@ -29,6 +29,7 @@ import (
 	"gemini-server/pkg/buildinfo"
 	"gemini-server/pkg/checkpoint"
 	"gemini-server/pkg/claude"
+	"gemini-server/pkg/cliutil"
 	"gemini-server/pkg/codex"
 	"gemini-server/pkg/config"
 	"gemini-server/pkg/devicelink"
@@ -872,6 +873,23 @@ func run(options devicelink.Options, args []string) int {
 	mux.HandleFunc("/api/auth/start-login", h.StartLoginHandler)
 	mux.HandleFunc("/api/auth/forward-callback", h.ForwardLoginCallbackHandler)
 	mux.HandleFunc("/api/server/info", h.ServerInfoHandler)
+	checks := make(map[string]cliutil.ReleaseCheck)
+	if !skipHub {
+		checks["agy"] = h.CheckAgyRelease
+	}
+	if claudeMgr != nil {
+		checks["claude"] = claudeMgr.CheckRelease
+	}
+	if openCodeMgr != nil {
+		checks["opencode"] = openCodeMgr.CheckRelease
+	}
+	if codexMgr != nil {
+		checks["codex"] = codexMgr.CheckRelease
+	}
+	if dshMgr != nil {
+		checks["dsh"] = dshMgr.CheckRelease
+	}
+	mux.HandleFunc("GET /api/agent-updates/", cliutil.ReleaseHandler(checks))
 	mux.HandleFunc("/api/agy/cli", h.AgyCliHandler)
 	mux.HandleFunc("/api/agy/cli/uninstall-info", h.AgyCliUninstallInfoHandler)
 	mux.HandleFunc("/api/agy/cli/install", h.AgyCliInstallHandler)

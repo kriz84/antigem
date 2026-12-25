@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.components.RefreshIconButton
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -401,7 +402,7 @@ private fun InstalledPluginsTabView(
             AgentCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(L.settings.skillsAndPlugins.installedBundlesExtensions, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = onRefresh, enabled = !isLoading) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+                    RefreshIconButton(isLoading, onClick = onRefresh)
                 }
             }
         }
@@ -631,7 +632,7 @@ private fun GooglePluginsStoreTabView(
             AgentCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(L.settings.skillsAndPlugins.officialBuildWithGooglePlugins, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = onRefresh, enabled = !isLoading) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+                    RefreshIconButton(isLoading, onClick = onRefresh)
                 }
             }
         }

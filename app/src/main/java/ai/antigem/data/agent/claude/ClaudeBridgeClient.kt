@@ -1,5 +1,6 @@
 package ai.antigem.data.agent.claude
 
+import ai.antigem.data.memory.readPluginResponse
 import ai.antigem.data.memory.memoryPage
 import ai.antigem.data.memory.readChatPage
 import ai.antigem.data.preferences.AuthPreferences
@@ -53,10 +54,15 @@ class ClaudeBridgeClient(
     /** For calls that run the CLI on the bridge and can outlast the default 30 s read timeout. */
     private val slowClient by lazy { bridge.client.newBuilder().readTimeout(60, TimeUnit.SECONDS).build() }
 
-    private suspend inline fun <reified T> call(request: Request, http: OkHttpClient = bridge.client): Result<T> = withContext(Dispatchers.IO) {
+    private suspend inline fun <reified T> call(
+        request: Request,
+        http: OkHttpClient = bridge.client,
+        plugin: Boolean = false
+    ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
             http.newCall(request).execute().use { resp ->
-                val text = resp.body?.string().orEmpty()
+                if (plugin && resp.isSuccessful) return@use checkNotNull(resp.body).readPluginResponse<T>(ClaudeJson)
+                val text = if (plugin) resp.peekBody(4096).string() else resp.body?.string().orEmpty()
                 val isJson = text.trimStart().startsWith("{")
                 // the bridge's Claude routes always answer JSON; a plain 404 means a bridge without them, and a 503
                 // "disabled" one that was started with --no-claude (Claude was off when the server started)
@@ -65,7 +71,8 @@ class ClaudeBridgeClient(
                     throw ClaudeBridgeOutdatedException("The local server was started with Claude Code turned off. Restart it to use Claude.")
                 }
                 if (!resp.isSuccessful && !isJson) error("HTTP ${resp.code}" + text.trim().take(120).let { if (it.isBlank()) "" else ": $it" })
-                ClaudeJson.decodeFromString<T>(text)
+                if (plugin) checkNotNull(resp.body).readPluginResponse<T>(ClaudeJson)
+                else ClaudeJson.decodeFromString<T>(text)
             }
         }
     }
@@ -344,11 +351,16 @@ class ClaudeBridgeClient(
         return call(Request.Builder().url(url("/mcp")).patch(body.toRequestBody(jsonType)).build(), slowClient)
     }
 
-    suspend fun plugins(): Result<ClaudePluginsResponse> = get("/plugins")
+    suspend fun plugins(): Result<ClaudePluginsResponse> =
+        call(Request.Builder().url(url("/plugins")).get().build(), plugin = true)
 
     /** action: install | uninstall | enable | disable | update | marketplace-add | marketplace-remove | marketplace-update */
     suspend fun pluginAction(action: String, body: ClaudePluginAction): Result<ClaudeCommandOutput> =
-        post("/plugins/$action", ClaudeJson.encodeToString(body))
+        call(
+            Request.Builder().url(url("/plugins/$action"))
+                .post(ClaudeJson.encodeToString(body).toRequestBody(jsonType)).build(),
+            plugin = true
+        )
 
     suspend fun cliJob(): Result<ClaudeCliJobResponse> = get("/cli/job")
 

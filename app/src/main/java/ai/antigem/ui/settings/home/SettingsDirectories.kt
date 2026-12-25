@@ -25,8 +25,8 @@ internal fun SettingsDirectory(
 ) {
     val color = ai.antigem.ui.settings.components.settingsCardColor()
     val accents = homeAccents()
-    fun link(id: SettingsSection, icon: ImageVector) = SettingsRowItem(
-        icon, accents[id.accentIndex], id.title, id = id.name
+    fun link(id: SettingsSection, icon: ImageVector, title: String = id.title) = SettingsRowItem(
+        icon, accents[id.accentIndex], title, id = id.name
     ) { open(SettingsRoute.of(id)) }
     fun agentLinks() = AgentKind.entries.mapNotNull { kind ->
         val id = kind.settingsSection
@@ -75,7 +75,10 @@ internal fun SettingsDirectory(
             )
         )
         AGENTS -> listOf(
-            null to listOf(link(AGENT_SELECTION, Icons.Outlined.Tune)),
+            null to listOf(
+                link(AGENT_SELECTION, Icons.Outlined.Tune),
+                link(UPDATES, Icons.Outlined.SystemUpdateAlt, L.settings.agentUpdates.title)
+            ),
             null to agentLinks(),
             L.settings.home.shared to listOf(
                 link(GLOBAL_CONTEXT, Icons.Outlined.Subject), link(ENVIRONMENT, Icons.Outlined.DataObject),

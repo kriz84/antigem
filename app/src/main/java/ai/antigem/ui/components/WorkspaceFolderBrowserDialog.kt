@@ -12,7 +12,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -129,15 +128,8 @@ fun WorkspaceFolderBrowserDialog(
                         )
                     }
 
-                    IconButton(
-                        onClick = { loadDir(currentPath) },
-                        enabled = !isLoading
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = L.common.refresh,
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        )
+                    RefreshIconButton(isLoading, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)) {
+                        loadDir(currentPath)
                     }
 
                     IconButton(

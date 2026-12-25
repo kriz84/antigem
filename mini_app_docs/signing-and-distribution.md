@@ -10,7 +10,7 @@ A finished mini app is shipped as a signed package, an `.agapp` file, and instal
 | Code lives in | `~/mini-apps/<folder>/` (editable) | AntiGem's private storage (read-only, outside the home folder) |
 | Signed | No | Yes, by the developer's key |
 | Label in Mini Apps | `DEV · <version>` | `<version>` (or `modified`) |
-| Hot reload, developer bubble | Yes | No |
+| Hot reload, floating developer menu | Hot reload on, menu optional | No |
 | Runs | Only with Developer mode on | Always (unless modified) |
 | App info | **Export signed package** | **Uninstall**, **Share app** |
 | Removed by | Deleting its folder | **Uninstall** |
@@ -180,7 +180,7 @@ App info of an installed app → **Share app** sends the exact package it was in
 
 ## Developer mode
 
-Mini Apps → `</>` (**Developer mode**). It is on by default in the beta.
+Mini Apps → `</>` → **Developer mode**. It is on by default in the beta. **Floating developer menu** is a separate switch, off by default.
 
 - **On:** "Developer mode on: development apps run, with developer tools".
 - **Off:** "Developer mode off: only installed (signed) apps run". Development apps are dimmed in the grid and open to a screen saying "<App> is a development app (unsigned, from ~/mini-apps). Development apps only run with Developer mode on (Mini Apps → </>)." Their background tasks are skipped and they are not offered as intent targets.

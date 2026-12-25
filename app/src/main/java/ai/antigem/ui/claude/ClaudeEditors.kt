@@ -1,5 +1,6 @@
 package ai.antigem.ui.claude
 
+import ai.antigem.ui.components.RefreshIconButton
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.LocalSettingsReady
 import ai.antigem.ui.settings.SettingsSection
@@ -120,11 +121,11 @@ internal fun MemoryPage(deps: ClaudeSettingsDeps) {
                 SectionTitle(L.claude.settings.claudesMemoryProjectname(projectName))
                 Hint(L.claude.settings.notesClaudeSavedByItselfWhile)
             }
-            IconButton(onClick = { editor.loadAutoMemory(cwd) }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+            RefreshIconButton(auto == null) { editor.loadAutoMemory(cwd) }
         }
         val a = auto
         when {
-            a == null -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+            a == null -> Unit
             a.error != null -> Text(a.error, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
             a.files.isEmpty() -> Hint(L.claude.settings.noNotesYetAskClaudeTo)
             else -> {

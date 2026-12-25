@@ -326,9 +326,18 @@ fun CodexModelPicker(backend: CodexChatBackend, apiModelsOnly: Boolean, onDismis
     val query = search.text.toString()
     // the provider chip last picked ("" = All); a provider that is gone shows All
     var filter by remember { mutableStateOf(backend.prefs.pickerProvider()) }
-    LaunchedEffect(Unit) {
-        backend.refreshModels()
-        backend.refreshRateLimits()
+    var refreshingLimits by remember(backend) { mutableStateOf(false) }
+    suspend fun refreshPicker() {
+        refreshingLimits = true
+        try {
+            backend.refreshModels()
+            backend.refreshRateLimits()
+        } finally {
+            refreshingLimits = false
+        }
+    }
+    LaunchedEffect(backend) {
+        refreshPicker()
     }
     // the plan's limits count every Codex model together: one group, its meters above the list
     val windows = remember(limits) { codexQuotaWindows(limits) }
@@ -336,12 +345,8 @@ fun CodexModelPicker(backend: CodexChatBackend, apiModelsOnly: Boolean, onDismis
     ModelPickerPanel(
         agent = AgentKind.CODEX, search = search,
         detail = if (models.isNotEmpty()) L.models.quotaGroupUi.countModels(models.size) else null,
-        refreshing = refreshing,
-        onRefresh = {
-            // the models and the plan limits shown above them
-            backend.refreshModels()
-            scope.launch { backend.refreshRateLimits() }
-        }
+        refreshing = refreshing || refreshingLimits,
+        onRefresh = { scope.launch { refreshPicker() } }
     ) {
         // Codex's own models (under the plan's limits) and one group per custom provider ("@provider/model")
         val own = remember(models) { models.filter { ai.antigem.data.agent.codex.codexProviderOf(it.id).isEmpty() } }

@@ -1,5 +1,6 @@
 package ai.antigem.data.local.chroot
 
+import ai.antigem.data.local.TerminalShell
 import ai.antigem.data.local.waitForCompat
 import ai.antigem.data.preferences.AuthPreferences
 import android.content.Context
@@ -763,7 +764,8 @@ object ChrootManager {
      */
     fun terminalArgs(context: Context, cwd: String?, command: String?, execShellAfterCommand: Boolean,
                      term: String = "xterm-256color", interactiveLogin: String? = null,
-                     target: ChrootInstall? = null, useGlobals: Boolean = false): Array<String> {
+                     target: ChrootInstall? = null, useGlobals: Boolean = false,
+                     preferredShell: TerminalShell = TerminalShell.SYSTEM): Array<String> {
         val install = target ?: activeInstall(context) ?: error("No Ubuntu chroot is installed")
         if (target != null) check(install in installs.value)
         val args = mutableListOf("exec", "--root", install.path, "--user", install.user, "--term", term)
@@ -772,16 +774,19 @@ object ChrootManager {
         val full = if (!command.isNullOrBlank()) {
             val login = interactiveLogin ?: "exec \"\${SHELL:-/bin/bash}\" -l"
             if (execShellAfterCommand) "$command\n$login" else command
-        } else interactiveLogin
+        } else interactiveLogin?.let(preferredShell::withLogin)
         if (full != null) {
             val launch = if (useGlobals) {
                 val quoted = full.replace("'", "'\\''")
                 "exec $BRIDGE_IN_CHROOT env-shell /bin/bash bash -c '$quoted'"
             } else full
             args += listOf("--cmd", b64(launch))
-        } else if (useGlobals) {
-            val shell = "\"\${SHELL:-/bin/bash}\""
-            args += listOf("--cmd", b64("exec $BRIDGE_IN_CHROOT env-shell $shell $shell -l"))
+        } else if (useGlobals || preferredShell != TerminalShell.SYSTEM) {
+            // Resolve after entering Ubuntu, as the selected user, with its own PATH.
+            val launch = preferredShell.resolveArgs.ifEmpty { "set --; " } +
+                "if [ \"\$#\" -eq 0 ]; then set -- \"\${SHELL:-/bin/bash}\" -l; fi; " +
+                if (useGlobals) "exec $BRIDGE_IN_CHROOT env-shell \"\$1\" \"\$@\"" else "exec \"\$@\""
+            args += listOf("--cmd", b64(launch))
         }
         return arrayOf("sh", "-c", "exec su -c '${ctlLine(context, args)}'")
     }

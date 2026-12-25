@@ -408,8 +408,8 @@ class DshChatBackend(
     suspend fun uninstallInfo(): Result<ai.antigem.ui.agents.AgentUninstallInfo> = client.uninstallInfo()
 
     /** Installs ([action] "install"), updates ("update") or removes ("remove" / "uninstall") dsh on the server and follows the log. */
-    fun startCliJob(action: String, deleteData: Boolean = false) {
-        backendScope.launch {
+    fun startCliJob(action: String, deleteData: Boolean = false): kotlinx.coroutines.Job {
+        return backendScope.launch {
             client.startCliJob(action, deleteData)
                 .onSuccess { job ->
                     _cliJob.value = job
