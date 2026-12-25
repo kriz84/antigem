@@ -9,7 +9,7 @@ from pathlib import Path
 
 def release_counts(pages):
     total = 0
-    versions = []
+    channels = {"stable": [], "preview": []}
     for page in pages:
         for release in page:
             if release["draft"]:
@@ -19,34 +19,40 @@ def release_counts(pages):
             apks = [a for a in assets if a["name"].lower().endswith(".apk")]
             if apks:
                 count = sum(a["download_count"] for a in apks)
-                versions.append((release["published_at"], release["tag_name"], count))
-    if not versions:
+                channel = "preview" if release["prerelease"] else "stable"
+                channels[channel].append((release["published_at"], release["tag_name"], count))
+    if not any(channels.values()):
         raise ValueError("No published APK releases found")
-    return total, sorted(versions, reverse=True)[:8]
+    return total, {
+        channel: sorted(versions, reverse=True)[:5]
+        for channel, versions in channels.items() if versions
+    }
 
 
-def chart(history, versions):
+def chart(history, channels):
     days = sorted(date.fromisoformat(key) for key in history)
     days = [day for day in days if (days[-1] - day).days < 90]
     totals = [history[day.isoformat()] for day in days]
     bar_top = 280 if len(days) > 1 else 108
-    height = bar_top + 50 + 39 * len(versions)
+    height = bar_top + sum(50 + 39 * len(versions) for versions in channels.values())
     svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="{height}" viewBox="0 0 900 {height}">',
-           '<title>GitHub release downloads and recent APK downloads</title>',
+           '<title>GitHub release downloads and APK downloads by release channel</title>',
            """<style>
             text { font: 17px system-ui, sans-serif; fill: #24292f }
             .heading { font-size: 21px; font-weight: 600 }
             .muted { fill: #59636e; font-size: 15px }
             .bg { fill: #f6f8fa }
             .track { fill: #e1e7ee }
-            .bar { fill: #0969da }
+            .stable { fill: #1a7f37 }
+            .preview { fill: #b46a00 }
             .trend { stroke: #008572 }
             @media (prefers-color-scheme: dark) {
               text { fill: #f0f6fc }
               .muted { fill: #adb8c4 }
               .bg { fill: #161b22 }
               .track { fill: #303946 }
-              .bar { fill: #58a6ff }
+              .stable { fill: #3fb950 }
+              .preview { fill: #e3b341 }
               .trend { stroke: #39d4b5 }
             }
            </style>""",
@@ -80,22 +86,24 @@ def chart(history, versions):
     else:
         label(30, 69, "The trend line starts with the second daily count.", "muted")
 
-    label(30, bar_top, "APK downloads by version", "heading")
-    label(870, bar_top, "Newest first", "muted", "end")
-    peak = max(1, max(count for _, _, count in versions))
-    for index, (_, tag, count) in enumerate(versions):
-        y = bar_top + 28 + 39 * index
-        label(30, y + 16, tag)
-        svg.append(f'<rect class="track" x="210" y="{y}" width="550" height="20" rx="5"/>')
-        svg.append(f'<rect class="bar" x="210" y="{y}" width="{550 * count / peak:.2f}" height="20" rx="5"/>')
-        label(870, y + 16, f"{count:,}", anchor="end")
+    for channel, versions in channels.items():
+        peak = max(1, max(count for _, _, count in versions))
+        label(30, bar_top, f"{channel.capitalize()} releases", "heading")
+        label(870, bar_top, f"Scale 0–{peak:,} APK downloads", "muted", "end")
+        for index, (_, tag, count) in enumerate(versions):
+            y = bar_top + 28 + 39 * index
+            label(30, y + 16, tag)
+            svg.append(f'<rect class="track" x="210" y="{y}" width="550" height="20" rx="5"/>')
+            svg.append(f'<rect class="{channel}" x="210" y="{y}" width="{550 * count / peak:.2f}" height="20" rx="5"/>')
+            label(870, y + 16, f"{count:,}", anchor="end")
+        bar_top += 50 + 39 * len(versions)
     return "\n".join(svg + ["</svg>", ""])
 
 
 if __name__ == "__main__":
-    total, versions = release_counts(json.load(sys.stdin))
+    total, channels = release_counts(json.load(sys.stdin))
     path = Path("history.json")
     history = json.loads(path.read_text()) if path.exists() else {}
     history[datetime.now(timezone.utc).date().isoformat()] = total
     path.write_text(json.dumps(history, indent=2, sort_keys=True) + "\n")
-    Path("downloads.svg").write_text(chart(history, versions))
+    Path("downloads.svg").write_text(chart(history, channels))

@@ -4,7 +4,7 @@ These are the Markdown files bundled with AntiGem’s `/antigem` command. Choose
 
 A stable guide has not been published yet. Check the version before following prerelease instructions.
 
-## Beta · 3.0.0-beta.6 (beta, build 177)
+## Beta · 3.0.0-beta.7 (beta, build 178)
 
 - [Settings and exact menu paths](beta/references/settings.md) — search for a label or keyword and read the heading above it for the full path.
 - [How to use AntiGem](beta/references/app.md) — chat controls, agents, shortcuts, slash commands and troubleshooting.

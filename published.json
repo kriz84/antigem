@@ -60,32 +60,31 @@
     }
   },
   "beta": {
-    "version_code": 177,
-    "version_name": "3.0.0-beta.6",
+    "version_code": 178,
+    "version_name": "3.0.0-beta.7",
     "changelog": [
-      "Added optional quick agent controls above the message box. Turn on Show control chips above the message box in Settings → Chat & navigation → Agent picker",
-      "Fixed flickering in the New Chat agent picker. Under Icon row colors, choose monochrome or full-color agent icons",
-      "In Settings → Chat & navigation → Sidebar, add an agent filter row and choose whether to show agent icons, agent names, project names and time since last activity. The Settings and More icons now match the chat header",
-      "In Settings → Agents → Environment variables, set variables for all local terminals, runs and agents or for one agent. Private is on by default to encrypt saved values and hide them in Settings",
-      "Use saved variable in MCP editors to copy non-private values into Stdio environments, HTTP or SSE headers, and Antigravity’s Raw JSON. Copies are saved as plain text and stay unchanged if you edit or delete the original",
-      "In Settings → Terminal → Startup commands, choose which commands to run when AntiGem starts and set a delay for each. Each command opens in its own interactive tab using your current Termux, Ubuntu chroot or SSH connection",
-      "Fixed new Codex chats losing Jarvis mode and rapid follow-up messages creating duplicate chats",
-      "Fixed automatic Termux package installs failing when a package asked whether to keep a modified configuration file. This includes Codex and DeepSeek Harness setup",
-      "Settings buttons now move to the next line on narrow screens so long translations stay readable"
+      "AntiGem now checks for agent updates every 30 days by default. In Settings → Agents → Agent updates, choose which agents to check and how often. You decide which updates to install",
+      "If Codex in Termux reports a missing OpenSSL library, use Refresh and update Codex and OpenSSL in Settings → Agents → Codex → Account & CLI",
+      "Choose separate default shells for local and remote terminals in Settings → Terminal → Default shell. New tabs fall back to the system shell if your choice is unavailable",
+      "Long-press the new terminal tab button to open a local Termux session alongside remote terminals",
+      "Choose full-color or monochrome agent icons independently for the sidebar and the New Chat icon row",
+      "Redesigned the floating Mini Apps developer button and hid it by default",
+      "Fixed a crash when browsing large Codex plugin catalogs. Plugins now load one page at a time",
+      "Restored refresh feedback, aligned button heights and smoothed dropdown animations"
     ],
-    "published_at": "2026-12-24T11:51:02Z",
+    "published_at": "2026-12-25T13:52:19Z",
     "assets": {
-      "AntiGem-v3.0.0-beta.6.apk": {
-        "size": 26262651,
-        "sha256": "5236fd675fbf20e545d47547ea8f43a13b5e4fb5474376ff82948f6b2d8cb0ae"
+      "AntiGem-v3.0.0-beta.7.apk": {
+        "size": 26341475,
+        "sha256": "6db7c1fb479570d3137ad74496b4bcd0a31d234fc3715a0fca02d25b21a37608"
       },
-      "AntiGem-v3.0.0-beta.6-chroot.apk": {
-        "size": 32453911,
-        "sha256": "d177112d678b7d24e3fa99b8078edb63a402980a7cd94724e54072eaca2d6615"
+      "AntiGem-v3.0.0-beta.7-chroot.apk": {
+        "size": 32549371,
+        "sha256": "9e54aeb322bdf7e5f71ebbe089926c765b30ddaded0e88d22eb320a1824d4c34"
       },
-      "AntiGem-v3.0.0-beta.6-x86_64.apk": {
-        "size": 34444871,
-        "sha256": "377a4b8f80ee596e56872384954f89d0624b53b038b62ce6b258bc40a001de6d"
+      "AntiGem-v3.0.0-beta.7-x86_64.apk": {
+        "size": 34550175,
+        "sha256": "180de254cee4276e4a9a9bb89d05a07d16517e158717ce3822a2feef76f3fcb5"
       }
     }
   },
