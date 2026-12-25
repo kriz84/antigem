@@ -1172,3 +1172,141 @@ index 643d1f8..1ddcd4a 100644
  }
 
  int set_selinux_context(const char *path, const char *context) {
+diff --git a/src/android/android.c b/src/android/android.c
+index cc290ca6..1c55f960 100644
+--- a/src/android/android.c
++++ b/src/android/android.c
+@@ -12,44 +12,6 @@
+
+ #include "internal.h"
+
+-/* Android optimizations */
+-
+-void android_optimizations(int enable) {
+-  if (!is_android())
+-    return;
+-
+-  if (enable) {
+-    ds_log("Applying Android system optimizations...");
+-    char *args1[] = {"cmd",
+-                     "device_config",
+-                     "put",
+-                     "activity_manager",
+-                     "max_phantom_processes",
+-                     "2147483647",
+-                     NULL};
+-    run_command_quiet(args1);
+-    char *args2[] = {"cmd", "device_config", "set_sync_disabled_for_tests",
+-                     "persistent", NULL};
+-    run_command_quiet(args2);
+-    char *args3[] = {"dumpsys", "deviceidle", "disable", NULL};
+-    run_command_quiet(args3);
+-  } else {
+-    char *args1[] = {"cmd",
+-                     "device_config",
+-                     "put",
+-                     "activity_manager",
+-                     "max_phantom_processes",
+-                     "32",
+-                     NULL};
+-    run_command_quiet(args1);
+-    char *args2[] = {"cmd", "device_config", "set_sync_disabled_for_tests",
+-                     "none", NULL};
+-    run_command_quiet(args2);
+-    char *args3[] = {"dumpsys", "deviceidle", "enable", NULL};
+-    run_command_quiet(args3);
+-  }
+-}
+-
+ /* Data partition remount (for suid support) */
+
+ void android_remount_data_suid(void) {
+diff --git a/src/container/cleanup.c b/src/container/cleanup.c
+index 719262d1..93b379fa 100644
+--- a/src/container/cleanup.c
++++ b/src/container/cleanup.c
+@@ -19,9 +19,6 @@ void cleanup_container_resources(struct ds_config *cfg, pid_t pid,
+     ds_virgl_daemon_stop(cfg);
+     ds_pulse_daemon_stop(cfg);
+     ds_anland_daemon_stop(cfg);
+-    if (count_running_containers(NULL, 0) == 0) {
+-      android_optimizations(0);
+-    }
+   }
+
+   /* Back to enforcing once no running container needs permissive. A restart
+diff --git a/src/container/start.c b/src/container/start.c
+index 7e8e6bb1..d0717ba7 100644
+--- a/src/container/start.c
++++ b/src/container/start.c
+@@ -104,7 +104,7 @@ int start_rootfs_locked(struct ds_config *cfg, int *lock_fd, int reuse_mount) {
+
+   int has_side_effects = 0;
+   int sync_pipe[2] = {-1, -1}; /* read by cleanup: set before any goto */
+-  pid_t tweaks_pid = -1;       /* the android_optimizations(1) helper */
++
+
+   /* Console fds, filled in once init sends its pty up. Every caller hands us
+    * a zeroed cfg, and 0 is stdin, which cleanup must never close. */
+@@ -415,26 +415,7 @@ int start_rootfs_locked(struct ds_config *cfg, int *lock_fd, int reuse_mount) {
+   resolve_pidfile_from_name(cfg->container_name, cfg->pidfile,
+                             sizeof(cfg->pidfile));
+
+-  /* Three binder round trips into system_server. They used to run after the
+-   * host-side network setup, in series, with the whole start waiting on them.
+-   * Nothing between here and init's exec needs them, so a helper applies them
+-   * while the container boots and is reaped after wait_for_boot(), so they
+-   * are still in place by the time start returns. The guest may fork its
+-   * first services before the phantom process cap is lifted; the cap is
+-   * applied by a periodic trim of the app's cgroup, which the container's
+-   * processes have left by then, not at fork. Forked before the sync pipe
+-   * exists: holding its write end would hold back the EOF that marks init's
+-   * exec. */
+-  if (is_android()) {
+-    tweaks_pid = fork();
+-    if (tweaks_pid == 0) {
+-      android_optimizations(1);
+-      _exit(0);
+-    }
+-    if (tweaks_pid < 0)
+-      android_optimizations(1);
+-  }
+-
++  /* AntiGem leaves Android device idle, config sync and process limits alone. */
+   /* 6. Pipe for synchronization */
+   if (pipe(sync_pipe) < 0) {
+     ds_error("pipe failed: %s", strerror(errno));
+@@ -527,10 +508,6 @@ int start_rootfs_locked(struct ds_config *cfg, int *lock_fd, int reuse_mount) {
+   int booted = wait_for_boot(sync_pipe[0], cfg->container_pid);
+   close(sync_pipe[0]);
+   sync_pipe[0] = -1;
+-  while (tweaks_pid > 0 && waitpid(tweaks_pid, NULL, 0) < 0 && errno == EINTR)
+-    ;
+-  tweaks_pid = -1;
+-
+   if (cfg->foreground) {
+     /* We stay attached for the container's whole life, so let go of the lock
+      * here, but not before the container is visible as running: a start that
+@@ -570,11 +547,6 @@ int start_rootfs_locked(struct ds_config *cfg, int *lock_fd, int reuse_mount) {
+   return 0;
+
+ cleanup:
+-  /* The helper must be done before cleanup's android_optimizations(0), or its
+-   * last command would land after the reset. */
+-  while (tweaks_pid > 0 && waitpid(tweaks_pid, NULL, 0) < 0 && errno == EINTR)
+-    ;
+-
+   /* Centralized host-side cleanup IF we are returning error.
+    * This ensures image mounts and tracking files are reverted on fatal boot
+    * errors. Only execute if we successfully crossed the point of creating
+diff --git a/src/include/android/android.h b/src/include/android/android.h
+index 482d86d1..f9e9d8c9 100644
+--- a/src/include/android/android.h
++++ b/src/include/android/android.h
+@@ -42,6 +42,5 @@
+ #define TX11_PULSE_DEFAULT_SINK "AAudio_sink"
+
+ /* android.c */
+-void android_optimizations(int enable);
+ void android_remount_data_suid(void);
+ int android_setup_storage(const char *rootfs_path);

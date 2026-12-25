@@ -233,6 +233,11 @@
     "Include the published Beta 7 update feed, upstream changelog and app guide through 0486fd46. The download chart now lists stable and preview releases separately.",
     "Keep explicit Termux, Ubuntu and Droidspaces session targets and Bash quick commands. Resolve the preferred shell inside the selected chroot and fall back to its login shell when unavailable.",
     "Stream and page the Codex catalog. Preserve the remote installation ID in both the IDE bridge and Android client. Keep local marketplace installs and plugin removal keyed correctly.",
-    "Keep numbered plugin pages available for the previous main-dev app and bridge. Use the cursor endpoint first, retain response limits, invalidate snapshots on account changes and avoid retrying failed or partial searches as a full catalog."
+    "Keep numbered plugin pages available for the previous main-dev app and bridge. Use the cursor endpoint first, retain response limits, invalidate snapshots on account changes and avoid retrying failed or partial searches as a full catalog.",
+    "Build the ARM64 Droidspaces engine from dev at e7ccc295 with BusyBox ce8fe28e. Include the long mount line, systemd socket and IPv4 forwarding fixes. Keep Android device idle, configuration sync and process limits unchanged when guests start or stop.",
+    "Offer the phone time zone to fresh Ubuntu and Debian guests on UTC when matching zone data exists. Preserve custom time zones, previously installed guests and OpenWrt settings.",
+    "Show active, bundled, pending and previous package identifiers even when both engines report 7.6.0. Check for stopped guests, lock the container directory and recheck the reviewed mode before switching. Keep verified guests accessible during an update.",
+    "Switch directly or prepare an explicitly confirmed change for the next manual Android reboot. Allow cancellation and rollback. Upgrade the optional AntiGem module to 2.0, verify the daemon and show its last startup result. Leave disabled and modified modules alone and keep guest startup on demand.",
+    "Add English and German engine controls, refresh the language pin for both build servers and check cached engine revisions on the phone. Document the isolated Android update, cancellation, rollback, damaged package and time zone tests."
   ]
 }

@@ -1,6 +1,24 @@
 # AntiGem Dev ausprobieren und den Build prüfen
 
-Stand 24.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [GitHub und Gitea Actions](antigem-gitea.md)
+Stand 25.12.2026 · [Übersicht](antigem-integration.md) · [Sicherung und Wiederherstellung](antigem-sichern.md) · [GitHub und Gitea Actions](antigem-gitea.md)
+
+## Engine-Wechsel auf dem S24 Ultra
+
+**25.12.2026 · Beta 7 auf `main-dev`** · [Bedienung](antigem-droidspaces.md#engine-aktualisieren-und-zurückwechseln) · [Plan](antigem-droidspaces-plan.md#engine-stand-und-aktualisierung)
+
+Zwei statische ARM64-Builds von `e7ccc295` lieferten jeweils identische Engine- und BusyBox-Dateien. Die Build-Eingaben auf dem Handy enthalten jetzt die neue Engine und die geprüften bisherigen X11-Dateien. Das vorherige Verzeichnis bleibt verfügbar. In den installierten Dateien war weiterhin das bisherige Paket `658e50b66443` aktiv. Die Abfrage aus der neuen App-Logik erkannte Dienst, Modul 1.0 und Projektordner.
+
+| Prüfung | Beobachtung |
+|---|---|
+| Getrennte Android-Instanz | Zwei zusätzliche Builds für `863eed3c` und `e7ccc295` mit privatem Verzeichnis und eigenem Socket. Das Testmodul lag außerhalb des Root-Managers. Kein Gast wurde gestartet. |
+| Wechsel | Im Direktmodus sofort gewechselt und zurückgekehrt. Bei aktivem Testdienst Modul 1.0 aktualisiert, vorgemerkt, widerrufen und erneut vorgemerkt. Nur den überprüften Testprozess beendet. Das separat aufgerufene Boot-Skript startete die gewählte Version und meldete `ready`. Rückkehr zur vorherigen Engine auf demselben Weg geprüft. |
+| Abbruch | Eine belegte Verzeichnissperre und ein seit der Bestätigung geänderter Betriebsmodus blockierten den Wechsel. Nach absichtlicher Beschädigung der vorgemerkten Testversion blieb die bisherige aktiv. Der Dienst meldete `deferred`. |
+| Android-Shell | Bei `mksh` erreichte der mit `exec` geöffnete Dateideskriptor den externen Befehl zunächst nicht. Die Übergabe über `flock -n 0 <&8` hält die Sperre im aufrufenden Prozess. Ein zweiter Zugriff wird abgewiesen. |
+| Zeitzone | Mit der gebündelten BusyBox in eigenen Verzeichnissen geprüft. Frische Installation und UTC übernehmen `Europe/Vienna`. `Asia/Tokyo`, OpenWrt und eine Installation ohne passende Zonendatei bleiben unverändert. |
+| Tests | 127 Kotlin-Tests aus 22 Droidspaces-Testsuiten und 55 Python-Tests unter `scripts/tests` bestanden. Die fünf geänderten Kotlin-Dateien wurden mit dem Compose-Compiler gegen die lokalen App-Klassen übersetzt. Ein Test prüft die Fortsetzung nach einem unterbrochenen Austausch der beiden Moduldateien. |
+| Android-Assets | `:app:mergeDebugAssets` führte die Dateien zusammen. Der Paketprüfer bestätigte die ARM64-Dateien, den Quellstand und die Prüfsummen in einem Archiv dieser Assets. Das Archiv ist keine installierbare APK. |
+
+Die Testprozesse wurden beendet und die temporäre Android-Instanz entfernt. Der vorhandene Dienst lief unverändert weiter. Seine zwei Moduldateien behielten ihre Prüfsummen. **Offen** bleiben der echte Start über den Root-Manager nach einem abgesprochenen Neustart, der Vergleich der Netzwerkeinstellungen vor und nach einem Routertest und die Bedienprobe in der neuen APK.
 
 ## Beta 6 und ARM64-Builds
 

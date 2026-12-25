@@ -110,7 +110,14 @@ jail() {
 jail tar "$extract" - --numeric-owner --exclude=container.config --exclude=./container.config \
     --exclude=container.env --exclude=./container.env < "$copy" || exit 52
 "$bb" rm "$copy"
-jail ash -c "$("$bb" cat "$bin/post_extract_fixes.sh")" fixes / "$("$bb" cat /proc/sys/kernel/random/uuid)" \
+# Only fresh Linux installations inherit the phone's zone. The bundled
+# script checks zoneinfo and keeps an existing non-UTC configuration.
+zone=
+if [ "$system" != openwrt-24.10 ]; then
+    zone=$(getprop persist.sys.timezone 2>/dev/null || :)
+    case "$zone" in ''|/*|*//*|*/|*[!A-Za-z0-9_+/-]*) zone= ;; esac
+fi
+jail ash -c "$("$bb" cat "$bin/post_extract_fixes.sh")" fixes / "$("$bb" cat /proc/sys/kernel/random/uuid)" "$zone" \
     >/dev/null || exit 52
 if [ "$system" = openwrt-24.10 ]; then
     # Run only trusted, bundled utilities inside the jail. Access later uses

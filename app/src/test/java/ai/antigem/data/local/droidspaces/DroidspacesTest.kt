@@ -70,7 +70,10 @@ class DroidspacesTest {
         val ds = Droidspaces { command, _ -> commands += command; "" }
         ds.start(Container(guest.name))
         assertTrue(runCatching { ds.start(guest) }.isFailure)
-        assertEquals(listOf("exec ${Droidspaces.BINARY} --name='My Ubuntu' start >/dev/null"), commands)
+        val cmd = commands.single()
+        assertTrue(cmd.startsWith("{ /system/bin/flock -n 8 || exit 48; "))
+        assertTrue(cmd.contains("${Droidspaces.BINARY} --name='My Ubuntu' start >/dev/null 8<&-"))
+        assertTrue(cmd.endsWith("} 8<'${Droidspaces.BASE}/Containers'"))
     }
 
     @Test fun refusalToStartPreservesSpecificPermissionErrors() = runBlocking {

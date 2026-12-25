@@ -1,6 +1,6 @@
 # Droidspaces als weitere Linux-Umgebung für AntiGem
 
-Stand 17.12.2026 · [Container erstellen und Pakete verwalten](antigem-container-und-pakete.md) · [Übersicht](antigem-integration.md) · [Teststand](antigem-teststand.md) · [Schnellbefehle](antigem-befehle-und-ssh.md)
+Stand 25.12.2026 · [Container erstellen und Pakete verwalten](antigem-container-und-pakete.md) · [Übersicht](antigem-integration.md) · [Teststand](antigem-teststand.md) · [Schnellbefehle](antigem-befehle-und-ssh.md)
 
 Die ARM64-Builds von `main` und `main-dev` enthalten bei aktivierter Engine eine **eigene Droidspaces-Engine**. Die separate Droidspaces-App kann deinstalliert bleiben. AntiGem verwaltet eigene Container und ein eigenes optionales Boot-Modul. Es kann Ubuntu und Debian aus den Katalogen einrichten. Einen vorhandenen Gast kannst du weiterverwenden und [mit der IDE verbinden](antigem-container-und-pakete.md#die-ide-mit-einem-gast-verbinden). Auf `main-dev` folgen auch Dateien, Run, der Agentenstart aus der IDE und neue Terminalfenster der [Arbeitsumgebung](antigem-container-und-pakete.md#die-gemeinsame-arbeitsumgebung-testen). Bestehende Chats behalten ihre bisherige Umgebung. Der [Neun-Schritte-Plan](antigem-droidspaces-plan.md) beschreibt den Weg zur gemeinsamen Auswahl.
 
@@ -31,7 +31,7 @@ Die Auswahl gilt nur für die Diagnose. Die Codex-Einstellungen zeigen an, wo ei
 ## Engine auf dem Gerät testen
 
 1. In **Where agents run** die **Droidspaces-Engine** öffnen. Für Einrichtung und Verwaltung der Engine benötigt AntiGem Android-Root. Der Aufruf prüft zunächst den Installationsstand.
-2. **Engine einrichten und prüfen** wählen. Die Dateien kommen aus der APK. Android-Root kopiert sie nach `/data/local/antigem/droidspaces/releases/<Prüfsumme>`. AntiGem prüft alle acht Dateien anhand des Manifests aus der APK. Erst nach erfolgreicher Prüfung ersetzt es den Verweis `bin`. Unerwartete Verzeichnisse oder Prüfsummen führen zum Abbruch. Ein Update setzt voraus, dass der eigene Dienst und die Container gestoppt sind.
+2. **Engine einrichten und prüfen** wählen. Die Dateien kommen aus der APK. Android-Root kopiert sie nach `/data/local/antigem/droidspaces/releases/<Prüfsumme>`. AntiGem prüft alle acht Dateien anhand des Manifests aus der APK. Erst nach erfolgreicher Prüfung ersetzt es den Verweis `bin`. Unerwartete Verzeichnisse oder Prüfsummen führen zum Abbruch. Bei einer vorhandenen Installation folge der [Anleitung zum Wechsel](#engine-aktualisieren-und-zurückwechseln).
 3. **Droidspaces 7.6.0 · ARM64**, **Direktmodus** und den Pfad zum bisherigen Ubuntu kontrollieren. Auf dem Testgerät ist das `/data/local/antigem/ubuntu-26.04/home/ubuntu/projects`. Ein vorhandener Ordner und die passende UID belegen noch keinen Schreibzugriff im Gast.
 4. Die Prüfungen für Namespaces, systemd, NAT, Terminal, Loop und ext4 sowie Besitzerzuordnung ablesen. Ein fehlender Netzwerk-Bridge-Treiber allein verhindert NAT mit veth nicht. Die Engine verwendet für die Diagnose kurzlebige Testgeräte und speichert Netzwerkmerkmale pro Boot. Die Prüfung startet keinen Gast. Beim erneuten Öffnen führt **Geräteunterstützung prüfen** die Tests noch einmal aus.
 5. Die zunächst leere Containerliste ist erwartet. Dialog schließen und prüfen, dass das bisherige Ubuntu weiterhin funktioniert.
@@ -119,6 +119,20 @@ Spätere Passwortänderungen sind direkt im Gast mit `passwd` möglich. Die Einr
 
 Für den ersten Test reicht der Direktmodus. Erst ein erfolgreicher Basistest zeigt die Schaltfläche **Boot-Modul installieren**. Nach separater Bestätigung legt AntiGem `module.prop` und `service.sh` unter `/data/adb/modules/antigem_droidspaces` an. Beim nächsten manuellen Neustart soll der Root-Manager den AntiGem-Dienst starten. Die Einstellungen erlauben keinen automatischen Gaststart. Über die Root-Verwaltung lässt sich das Modul deaktivieren oder entfernen. Danach manuell neu starten. Die Deinstallation der APK entfernt die Dateien außerhalb des App-Speichers nicht.
 
+### Engine aktualisieren und zurückwechseln
+
+Auf `main-dev` zeigt **Where agents run → Droidspaces-Engine → Engine und Einrichtung** die ersten zwölf Zeichen der Paketprüfsumme an. Die bisherige und die neue Engine melden beide 7.6.0. Der Paketvergleich berücksichtigt auch BusyBox, Installationsskripte und Moduldateien. Ein APK-Update allein wechselt die aktive Engine noch nicht.
+
+1. Beende die Arbeit im Gast und stoppe alle AntiGem-Container. Sichere offene Änderungen vor einem Neustart auch im Chroot. AntiGem beendet keinen Dienst für dich.
+2. Vergleiche **Aktives Paket** und **In dieser APK enthalten**. Tippe auf **Engine aktualisieren** und lies die Bestätigung. Im Direktmodus wechselt AntiGem den Verweis sofort. Bei laufendem AntiGem-Dienst aktualisiert es bei Bedarf sein eigenes Boot-Modul 1.0 auf 2.0 und merkt den Paketwechsel für den nächsten manuellen Neustart von Android vor. Ein deaktiviertes, fremdes oder verändertes Modul bleibt unangetastet.
+3. Vor dem Neustart kannst du **Vormerkung aufheben** wählen. Das installierte Modul 2.0 bleibt erhalten. Es kann auch die vorherige Engine starten. Zum Anwenden starte Android selbst neu, sobald alle laufenden Aufgaben abgeschlossen sind.
+4. Öffne die Verwaltung erneut. Prüfe **Aktives Paket**, **Letzte Dienstprüfung** und **Dienststart bestätigt**. Die Container sollen gestoppt sein. Eine beschädigte vorgemerkte Version wird übersprungen. In diesem Fall bleibt die geprüfte aktive Version ausgewählt. Hebe die Vormerkung auf und prüfe das Paket.
+5. Mit **Vorherige Engine wiederherstellen** kehrst du nach erneuter Bestätigung zum letzten geprüften Paket zurück. Bei laufendem Dienst greift die Rückkehr wieder beim nächsten manuellen Neustart. Das betrifft die Engine. Es setzt weder Gastdateien noch Einstellungen, Projektordner oder Backups zurück.
+
+Vorhandene Gäste bleiben bei einer abweichenden, geprüften 7.6.0 erreichbar. Für neue Gäste und Archivimporte müssen die aktive Version und die APK übereinstimmen und es darf kein Wechsel vorgemerkt sein. Bei frischen Ubuntu- und Debian-Installationen übernimmt das Installationsskript die Android-Zeitzone, sofern die passende Zonendatei vorhanden und die Zeitzone bisher UTC oder leer ist. OpenWrt verwendet seine eigene Konfiguration.
+
+Das [Boot-Modul 2.0](../scripts/droidspaces/service.sh) prüft den Paketinhalt, die PID, die ausgeführte Datei und die Antwort des eigenen Dienstes. Es speichert den letzten Prüfstatus mit Startkennung, Paket und Zeit in `/data/local/antigem/droidspaces/.boot-status`. Die Anzeige gilt nur für den aktuellen Android-Start und das aktive Paket. [Test auf dem S24 Ultra](antigem-teststand.md#engine-wechsel-auf-dem-s24-ultra).
+
 #### Vergleich der beiden installierten Module am 17.12.2026
 
 Beide Dienste liefen gleichzeitig aus verschiedenen ausführbaren Dateien. Die Prüfsummen von AntiGems beiden Moduldateien stimmten mit denen im Canary-Repository überein. Die drei Skripte und die Regeldatei des Originals entsprachen dem [Droidspaces-Stand 863eed3c](https://github.com/ravindu644/Droidspaces-OSS/tree/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/Android/app/src/main/assets/boot-module) einschließlich des [Autostartskripts](https://github.com/ravindu644/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/init/android-service/vendor/bin/droidspaces_autoboot.sh).
@@ -130,7 +144,7 @@ Beide Dienste liefen gleichzeitig aus verschiedenen ausführbaren Dateien. Die P
 | Diagnose | Startprotokoll, temporärer Kernel-Logmitschnitt und aktualisierte Modulbeschreibung | Feste Modulbeschreibung, Statusabfrage in der App, keine eigene Boot-Fehlerhistorie |
 | SELinux | Eigene Domäne `droidspacesd` mit Regeln in `sepolicy.rule` | Im Test unter `ksu`, ohne eigene Regeldatei und ohne Wechsel in die Originaldomäne |
 
-**Empfehlung für eine spätere Modulversion.** Den eigenen Dienst anhand von PID-Datei, tatsächlicher Binärdatei und erfolgreicher Engine-Abfrage identifizieren. Die generische Prozesssuche des Originals kann bei parallelen Diensten den ersten Treffer beider Installationen liefern. In der App den letzten Start, Ergebnis und gegebenenfalls einen kurzen Fehlergrund anzeigen. Eine kleine, begrenzte Statusdatei außerhalb des geprüften Moduls genügt. Die aktuelle Prüfung in `control.sh` vergleicht auch `module.prop` byteweise. Eine dynamisch überschriebene Beschreibung würde als Konflikt erscheinen.
+**Nachtrag vom 25.12.2026.** Die Dienstprüfung und die separate Statusdatei sind in Modul 2.0 umgesetzt. Die Modulbeschreibung bleibt unverändert, damit AntiGem die beiden Dateien mit der ausgelieferten Version vergleichen kann.
 
 Boot-Prioritäten erst mit einer ausdrücklichen Autostart-Option je Gast ergänzen. Das Grundverhalten bleibt Start bei Bedarf. Den [frühen Boot-Schritt](https://topjohnwu.github.io/Magisk/guides.html#boot-scripts), das Mitschneiden des Kernelprotokolls und die weitreichenden Regeln der Originaldomäne nur bei einem konkret nachgewiesenen Bedarf neu bewerten. [Android unterscheidet globale und domänenbezogene SELinux-Modi](https://source.android.com/docs/security/features/selinux). Bei der Messung war Android global im Modus `Enforcing`. Mit geladenen Regeln beider Module ist die Funktionsfähigkeit ohne Originalmodul noch offen. Ein solcher Test benötigt eine eigene Freigabe und einen Neustart. Bei der Bestandsaufnahme wurden beide Module unverändert gelassen.
 
@@ -149,7 +163,7 @@ python3 scripts/tests/test_ubuntu_guest.py
 python3 scripts/tests/check_droidspaces_apk.py app/build/outputs/apk/debug/*.apk "$work/engine"
 ```
 
-Die Gradle-Option lässt sich zu den vorhandenen Optionen für den Sprachstand, die Build-Werkzeuge und X11 hinzufügen. Ohne das Paket meldet der Dialog die fehlende Engine. Das reine ARM64-Paket enthält die beiden ausführbaren Programme, Installationshelfer, Versionsangaben und Lizenztexte. Die [Quellen von Droidspaces](https://github.com/kriz84/Droidspaces-OSS/tree/863eed3ccdefc265566d8d11c3dcd48bad86b9d0) und [BusyBox](https://github.com/Droidspaces/busybox-droidspaces/tree/ce8fe28eb4dd696dff8f94410a62b1ca269199ca) sind getrennt versioniert.
+Die Gradle-Option lässt sich zu den vorhandenen Optionen für den Sprachstand, die Build-Werkzeuge und X11 hinzufügen. Ohne das Paket meldet der Dialog die fehlende Engine. Das reine ARM64-Paket enthält die beiden ausführbaren Programme, Installationshelfer, Versionsangaben und Lizenztexte. Die [Quellen von Droidspaces](https://github.com/kriz84/Droidspaces-OSS/tree/e7ccc295ac921849a316d877aafc070b511988ff) und [BusyBox](https://github.com/Droidspaces/busybox-droidspaces/tree/ce8fe28eb4dd696dff8f94410a62b1ca269199ca) sind getrennt versioniert.
 
 In [Gitea Actions](antigem-gitea.md) stehen `main` und `main-dev` zur Auswahl. `check` prüft Skripte und Tests. `verify` baut beide Varianten mit temporären Schlüsseln. `debug`, `release` und `both` verwenden die hinterlegten Schlüssel und stellen die geprüften Dateien als Gitea-Vorabrelease bereit. Der Runner benötigt Zugriff auf die festgelegten Git-Commits einschließlich des Sprachpakets.
 

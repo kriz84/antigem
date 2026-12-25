@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C TZ=UTC
 here=$(cd "$(dirname "$0")" && pwd)
-revision=863eed3ccdefc265566d8d11c3dcd48bad86b9d0
+revision=e7ccc295ac921849a316d877aafc070b511988ff
 busybox=ce8fe28eb4dd696dff8f94410a62b1ca269199ca
 out=$(realpath -m "${1:?Provide a new output directory}")
 [[ ! -e $out && ! -L $out ]] || { echo "Output already exists: $out" >&2; exit 1; }

@@ -66,6 +66,11 @@ for dir in "$engine" "$x11"; do (cd "$dir" && sha256sum --check --quiet SHA256SU
 patch=$(sha256sum scripts/droidspaces/antigem.patch)
 grep -Fq "scripts/droidspaces/antigem.patch (${patch%% *})" "$engine/sources.txt" ||
     fail 'Rebuild the Droidspaces assets for the current integration patch.'
+for pin in revision busybox; do
+    commit=$(sed -n "s/^$pin=//p" scripts/droidspaces/build.sh)
+    [[ $commit =~ ^[0-9a-f]{40}$ ]] && grep -Fq "/tree/$commit" "$engine/sources.txt" ||
+        fail "Rebuild the Droidspaces assets for the current $pin."
+done
 for file in module.prop service.sh; do
     cmp -s "scripts/droidspaces/$file" "$engine/$file" ||
         fail "Rebuild the Droidspaces assets for the current $file."

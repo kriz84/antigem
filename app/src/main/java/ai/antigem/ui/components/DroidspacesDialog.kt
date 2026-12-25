@@ -8,6 +8,7 @@ import ai.antigem.data.local.droidspaces.Droidspaces
 import ai.antigem.data.local.droidspaces.DroidspacesTab
 import ai.antigem.i18n.L
 import ai.antigem.data.local.droidspaces.Engine
+import ai.antigem.data.local.droidspaces.EngineChange
 import ai.antigem.data.local.droidspaces.EngineStatus
 import ai.antigem.data.local.droidspaces.SetupTarget
 import ai.antigem.data.local.droidspaces.GuestShortcut
@@ -84,6 +85,7 @@ internal fun DroidspacesDialog(
     var sudoTarget by remember { mutableStateOf<Droidspaces.Details?>(null) }
     var routerTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
     var sudoTerminal by remember { mutableStateOf<LocalPtySession?>(null) }
+    var change by remember { mutableStateOf<EngineChange?>(null) }
     var confirmModule by remember { mutableStateOf(false) }
     var setup by remember { mutableStateOf<SetupTarget?>(null) }
     var importing by remember { mutableStateOf<SetupTarget?>(null) }
@@ -166,6 +168,7 @@ internal fun DroidspacesDialog(
         perform(t.checking) {
             refresh(null, engine::check)
             val current = requireNotNull(status)
+            if (current.releases?.allowsSetup != true) return@perform
             if (method == GuestCreation.ARCHIVE) importing = engine.setupTarget(current)
             else if (current.checks?.routerReady == true || current.projects != null && current.checks?.ubuntuBase == true &&
                 (current.checks.ubuntuReady || current.projects.owner in 10000..65533)) setup = engine.setupTarget(current)
@@ -242,6 +245,36 @@ internal fun DroidspacesDialog(
             }
         }
     }
+    change?.let { action ->
+        val snapshot = status ?: return@let
+        val releases = snapshot.releases ?: return@let
+        AlertDialog(
+            onDismissRequest = { change = null },
+            title = { Text(action.label()) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(when {
+                        action == EngineChange.CANCEL -> t.engineCancelHint
+                        snapshot.daemon -> t.engineLater
+                        else -> t.engineNow
+                    })
+                    if (action != EngineChange.CANCEL) {
+                        Text("${releases.active.take(12)} → ${releases.destination(action).take(12)}")
+                    }
+                }
+            },
+            dismissButton = { TextButton(onClick = { change = null }) { Text(L.common.cancel) } },
+            confirmButton = {
+                Button(onClick = {
+                    change = null
+                    perform(t.installing) {
+                        GuestShortcut.terminal.forget()
+                        refresh(null) { engine.change(action, snapshot) }
+                    }
+                }) { Text(action.label()) }
+            }
+        )
+    }
     if (confirmModule) {
         AlertDialog(
             onDismissRequest = { confirmModule = false },
@@ -252,7 +285,7 @@ internal fun DroidspacesDialog(
                 Button(onClick = {
                     confirmModule = false
                     perform(t.installing) { refresh(null, engine::installConfirmedModule) }
-                }) { Text(t.installModule) }
+                }) { Text(if (status?.module == EngineStatus.Module.LEGACY) t.engineModuleUpdate else t.installModule) }
             }
         )
     }
@@ -333,7 +366,7 @@ internal fun DroidspacesDialog(
                             }, color = MaterialTheme.colorScheme.error)
                         } else if (guest == null) {
                             val current = status
-                            if (ready && current != null) {
+                            if (ready && current?.releases?.allowsSetup == true) {
                                 Button(onClick = { openCreation(GuestCreation.CATALOG) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                                     Icon(Icons.Outlined.Add, null)
                                     Text(t.createGuest, Modifier.padding(start = 8.dp))
@@ -366,9 +399,9 @@ internal fun DroidspacesDialog(
                                 }
                             }
                             status?.let { current ->
-                                EnginePanel(current, ready,
+                                EnginePanel(current, ready, containers.any { it.pid != null },
                                     onProbe = { perform(t.checking) { refresh(null, engine::check) } },
-                                    onModule = { confirmModule = true })
+                                    onModule = { confirmModule = true }, onChange = { change = it })
                             }
                             if (ready) Text(if (containers.isEmpty()) t.empty else t.hint)
                         } else if (guest.pid == null) {

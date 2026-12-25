@@ -86,7 +86,9 @@ internal class Droidspaces(
         try {
             val start = "${named(container)} start >/dev/null"
             if (container.system == null) {
-                execute("exec $start", 60_000)
+                // Older guests have no AntiGem profile. Their launches still
+                // need to exclude an engine switch until the monitor is ready.
+                execute("{ /system/bin/flock -n 8 || exit 48; $start 8<&-; } 8<'$BASE/Containers'", 60_000)
                 return
             }
             val guard = workspaceGuard(container, share)

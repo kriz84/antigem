@@ -60,22 +60,58 @@ internal data class EngineChecks(val passed: Set<String>) {
     }
 }
 
+internal enum class EngineChange(val action: String) { UPDATE("update"), ROLLBACK("rollback"), CANCEL("cancel") }
+
+internal data class EngineReleases(
+    val bundled: String,
+    val active: String,
+    val previous: String?,
+    val pending: String?,
+    val boot: Boot,
+    val bootTime: Long
+) {
+    enum class Boot { NONE, STARTING, READY, FAILED, DEFERRED, CONFLICT }
+    val current get() = active == bundled
+    val allowsSetup get() = current && pending == null
+    fun destination(change: EngineChange) = when (change) {
+        EngineChange.UPDATE -> bundled.takeUnless { current || pending != null }
+        EngineChange.ROLLBACK -> previous.takeIf { current && pending == null }
+        EngineChange.CANCEL -> pending
+    } ?: throw Failure(Problem.CHANGED)
+
+    companion object {
+        private val id = Regex("[a-f0-9]{64}")
+        fun parse(row: String, bundled: String): EngineReleases {
+            val cols = row.split(' ')
+            require(cols.size == 6 && cols[0] == "release" && bundled.matches(id))
+            val active = cols[1].also { require(it.matches(id)) }
+            fun ref(value: String) = value.takeUnless { it == "-" }?.also { require(it.matches(id) && it != active) }
+            val boot = Boot.valueOf(cols[4].uppercase())
+            val timestamp = cols[5].toLong()
+            require(timestamp in 0..253402300799L && (timestamp == 0L) == (boot == Boot.NONE))
+            return EngineReleases(bundled, active, ref(cols[2]), ref(cols[3]), boot, timestamp)
+        }
+    }
+}
+
 internal data class EngineStatus(
     val daemon: Boolean,
     val module: Module,
     val projects: ProjectsShare?,
-    val checks: EngineChecks?
+    val checks: EngineChecks?,
+    val releases: EngineReleases? = null
 ) {
-    enum class Module { ABSENT, INSTALLED, DISABLED, UNAVAILABLE, CONFLICT }
+    enum class Module { ABSENT, LEGACY, INSTALLED, DISABLED, UNAVAILABLE, CONFLICT }
 
     companion object {
-        fun parse(output: String, projects: ProjectsShare?, probe: Boolean): EngineStatus {
+        fun parse(output: String, projects: ProjectsShare?, probe: Boolean, bundled: String? = null): EngineStatus {
             val rows = output.trimEnd().lines()
-            require(rows.size == if (probe) 5 else 4)
+            require(rows.size == 4 + (if (probe) 1 else 0) + (if (bundled != null) 1 else 0))
             require(rows[0] == "v${Engine.VERSION}" && rows[1] in listOf("daemon", "direct"))
             require(rows[3] in listOf("projects", "unavailable"))
             return EngineStatus(rows[1] == "daemon", Module.valueOf(rows[2].uppercase()),
-                projects?.takeIf { rows[3] == "projects" }, if (probe) EngineChecks.parse(rows[4]) else null)
+                projects?.takeIf { rows[3] == "projects" }, if (probe) EngineChecks.parse(rows[4]) else null,
+                bundled?.let { EngineReleases.parse(rows.last(), it) })
         }
     }
 }
@@ -84,12 +120,20 @@ internal data class EngineStatus(
 internal class Engine(context: Context) {
     private val app = context.applicationContext
 
-    suspend fun status() = execute("status")
+    // Keep an installed, verified 7.6.0 usable during a staged update or after rollback.
+    // The guest installer below still requires an exact match to the signed APK.
+    suspend fun status() = execute("inspect")
+    suspend fun change(change: EngineChange, reviewed: EngineStatus): EngineStatus {
+        val releases = reviewed.releases ?: throw Failure(Problem.CHANGED)
+        return execute(change.action, expected = releases.active, destination = releases.destination(change),
+            reviewedMode = if (reviewed.daemon) "daemon" else "direct")
+    }
     suspend fun deploy() = execute("deploy")
     suspend fun check() = execute("probe")
     suspend fun installConfirmedModule() = execute("module")
 
     suspend fun setupTarget(status: EngineStatus): SetupTarget = withGuestTool(app) { setup ->
+        if (status.releases?.allowsSetup != true) throw Failure(Problem.OUTDATED)
         val storage = rootCommand(setup + "\"\$tool\" setup-info", 15_000)
         SetupTarget(status.projects, requireNotNull(status.checks), Json.decodeFromString(storage))
     }
@@ -114,7 +158,10 @@ internal class Engine(context: Context) {
         }
     }
 
-    private suspend fun execute(action: String, install: UbuntuGuest.Install? = null): EngineStatus = mutex.withLock {
+    private suspend fun execute(
+        action: String, install: UbuntuGuest.Install? = null, expected: String = "", destination: String = "",
+        reviewedMode: String = ""
+    ): EngineStatus = mutex.withLock {
         withContext(Dispatchers.IO) {
             val manifest = try {
                 app.assets.open("droidspaces/SHA256SUMS").use { it.readBytes() }
@@ -125,7 +172,7 @@ internal class Engine(context: Context) {
             val share = ChrootManager.activeInstall(app)?.let {
                 runCatching { ProjectsShare(it.path.trimEnd('/'), it.user, it.uid) }.getOrNull()
             }
-            val staging = if (action == "deploy") File(app.cacheDir, "engine-${UUID.randomUUID()}") else null
+            val staging = if (action == "deploy" || action == "update") File(app.cacheDir, "engine-${UUID.randomUUID()}") else null
             try {
                 if (staging != null) {
                     check(staging.mkdir())
@@ -135,16 +182,23 @@ internal class Engine(context: Context) {
                         }
                     }
                 }
+                val hashes = manifest.toString(Charsets.UTF_8).trimEnd().lines().associate {
+                    it.substringAfter("  ") to it.substringBefore("  ")
+                }
                 val args = listOf(action, digest, staging?.absolutePath.orEmpty(), share?.source.orEmpty(),
-                    share?.owner?.toString().orEmpty()).joinToString(" ") { RunCommand.quote(it) }
+                    share?.owner?.toString().orEmpty(), expected, destination,
+                    hashes.getValue("service.sh"), hashes.getValue("module.prop"), reviewedMode)
+                    .joinToString(" ") { RunCommand.quote(it) }
+                val library = app.assets.open("droidspaces/service.sh").bufferedReader().use { it.readText() }
                 val control = app.assets.open("droidspaces/control.sh").bufferedReader().use { it.readText() }
-                val prefix = "set -- $args\n$control\n"
+                val prefix = "set -- --library\n$library\nset -- $args\n$control\n"
                 val result = if (install == null) rootCommand(prefix, 45_000) else {
                     if (!install.setup.router && install.share != share) throw Failure(Problem.CHANGED)
                     val script = app.assets.open("droidspaces/ubuntu.sh").bufferedReader().use { it.readText() }
                     withGuestTool(app) { setup -> rootCommand(prefix + setup + install.command(script), 900_000) }
                 }
-                EngineStatus.parse(result, share, action == "deploy" || action == "probe")
+                EngineStatus.parse(result, share, action == "deploy" || action == "probe",
+                    digest.takeUnless { action == "status" })
             } finally {
                 staging?.deleteRecursively()
             }

@@ -8,11 +8,11 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 
 ## Was ist fertig und was kommt als Nächstes?
 
-**Stand 23.12.2026 mit [Speicherwechsel](antigem-container-und-pakete.md#gastspeicher-ändern) und [OpenWrt als Gateway](antigem-container-und-pakete.md#openwrt-als-gateway).** Ubuntu und Debian sind Entwicklungsumgebungen. OpenWrt ist ein eigener Router für ausgewählte Gäste. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
+**Stand 25.12.2026 mit [Engine-Wechsel](#engine-stand-und-aktualisierung), [Speicherwechsel](antigem-container-und-pakete.md#gastspeicher-ändern) und [OpenWrt als Gateway](antigem-container-und-pakete.md#openwrt-als-gateway).** Ubuntu und Debian sind Entwicklungsumgebungen. OpenWrt ist ein eigener Router für ausgewählte Gäste. Die neun Schritte sind teilweise parallel umgesetzt. Die vollständige Abnahme und einige Funktionen der Droidspaces-App stehen noch aus.
 
 | Schritt | In AntiGem verfügbar | Noch offen |
 |---|---|---|
-| 1 · Engine | Eigene Binary, BusyBox und optionaler Boot-Dienst | Start nach einem Neustart isoliert testen. Den neueren Stand der Engine getrennt vom laufenden Dienst erproben. |
+| 1 · Engine | Eigene Binary, BusyBox, Boot-Modul 2.0 und geprüfter Paketwechsel mit Rückkehr | Modul nach einem echten Android-Neustart und Netzwerk mit neuem Stand prüfen. |
 | 2 · Umgebung | Chroot, Termux, Gast-Workspace und getrennte Terminalfenster | Eigenständige Gast-Chats mit Anmeldung, Verlauf und Dienstzugriff. |
 | 3 · Installation | Ubuntu 22.04, 24.04 und 26.04, Debian 12 und 13 mit schreibbarem `~/projects`, OpenWrt 24.10.7 ohne Freigaben, gemeinsamer Assistent, zwei Standardquellen und eigene Kataloge | Weitere Profile und neue Routerabbilder einzeln prüfen. |
 | 4 · Betrieb | Start, Stopp, Neustart, interaktive Shells, sudo, Prüfung der Projektfreigabe und [Prüfung vor dem Stopp](antigem-container-und-pakete.md#vor-dem-stopp-oder-neustart) | Den Ablauf über die App mit laufendem Gast nach einem Neustart von AntiGem prüfen. |
@@ -23,6 +23,8 @@ Die App verwaltet die Engine selbst. Terminal, IDE, Dateiansicht, Agenten und Bu
 | 9 · Diagnose | Engine- und Kernelprüfung, Zugriffstest und einzelne Gerätetests | Verständliche Diagnose pro Funktion, vollständiger Ablauf von der Installation bis zum Build und erneute Tests mit Termux und Chroot. |
 
 ### Empfohlene nächste Schritte
+
+**Engine am 25.12. isoliert geprüft.** Die [Anleitung](antigem-droidspaces.md#engine-aktualisieren-und-zurückwechseln) beschreibt die Abnahme mit der nächsten Dev-APK. Bisher läuft auf dem Gerät das unveränderte Modul 1.0. Einen echten Neustart erst nach Absprache durchführen.
 
 **Storage-APK am 23.12. installiert.** Die Rückmeldung vom S24 Ultra bestätigt die Datenanzeige im neuen Menü und eine lokale Sicherung. [Prüfsumme und bisherige Tests](antigem-teststand.md#speicherwechsel-und-dev-apk). Der lokale Sicherungsplatz und der Archivexport sind getrennte Funktionen. Als Nächstes mit einem Testgast den Android-Dateidialog, Import unter neuem Namen und Start der Kopie prüfen. Auch der Gaststart nach einem tatsächlichen Speicherwechsel ist noch offen.
 
@@ -42,7 +44,8 @@ Danach die offenen Arbeiten unten schrittweise abschließen. Für [Wine](antigem
 - [x] **1b · Hintergrundprozesse wiederfinden.** Der [Helfer](../agy_ide_bridge/cmd/guestctl/processes.go) prüft den PID-Namensraum des ausgewählten Gasts bei jeder Abfrage neu. Die [Prozesssuche](antigem-container-und-pakete.md#programme-im-gast-finden) braucht keine gespeicherte Sitzung. [Isolierter Test auf dem S24 Ultra](antigem-teststand.md#prozesssuche-im-gast).
 - [ ] **1c · Abnahme im Android-Menü.** Zwei getrennte Testgäste verwenden. Die Suche nach einem App-Neustart prüfen, eine veraltete Bestätigung verwerfen und den anderen Gast weiterlaufen lassen. Mit Schritt 6 später grafische Sitzungen zuordnen.
 - [ ] **2 · Diagnose, Reparatur und Entfernen.** Startfehler mit gastbezogenem Protokoll und Handlungsmöglichkeit anzeigen. Prüfen und Reparieren trennen. Bei einem beschädigten Abbild zuerst eine geeignete Kopie prüfen. Vor dem Entfernen Gastname, Pfad, Arbeitskopie, lokale Sicherung und abhängige Router-Clients anzeigen. Gastzustand, Identität, Sperren, Mounts und Loop-Geräte erneut prüfen. Bei unbekannten Dateien abbrechen. Nur bestätigte eigene Daten entfernen. Geteilte Projekte, externe Ordner und exportierte Archive erhalten.
-- [ ] **3 · Engine und Boot-Dienst.** Den [Versionsvergleich](#engine-stand-und-aktualisierung) abarbeiten. Aktualisierung und Rückkehr in einer separaten Testumgebung erproben. Den optionalen Engine-Dienst nach einem geplanten Neustart prüfen. Gäste starten weiterhin standardmäßig bei Bedarf.
+- [x] **3a · Engine und Boot-Dienst.** [Versionsvergleich](#engine-stand-und-aktualisierung), Update, Abbruch, Rückkehr und Fehlerfälle auf dem S24 Ultra mit eigenem Testdienst geprüft.
+- [ ] **3b · Abnahme mit dem Root-Manager.** Nach einem geplanten manuellen Neustart mit der neuen APK Dienststatus, Paket und gestoppte Gäste prüfen. Danach den Netzwerktest mit einem eigenen Testgast wiederholen.
 - [ ] **4 · Agenten und Werkzeuge.** Neue GUI-Chats an Gast, Konto und Projekt binden. Anmeldung und Berechtigungen pro Ziel klären. Bestehende Chats und Shells behalten ihr Ziel. In der Gast-IDE eine kleine APK mit ausgewähltem SDK, JDK und Projekt-Wrapper bauen. Ausgabe, Konto und Werkzeugpfade nach neuer Anmeldung prüfen. Danach NDK/CMake, Flutter und React Native einzeln testen. Keine stillen Installationen im Chroot.
 - [ ] **5 · Dateien und Android-Dienste.** Ordner auf Wechseldatenträgern, schreibgeschützte und beschreibbare Einzelordner prüfen. Dokumentanbieter, DeviceAccess und REA an das gewählte Ziel binden. Bei fehlendem Direktzugriff einen gezielten Kopiervorgang anbieten. Als Voraussetzung für Wine einen Gast ohne die standardmäßige schreibbare Projektfreigabe konzipieren.
 - [ ] **6 · Gast-Desktop.** Eigene Anzeigeverbindung für den gewählten Gast, XKB, Eingabe, Wiederverbinden, XFCE, LXQt und Ton prüfen. Erst ein einfaches Fenster als normaler Benutzer. Danach Grafikbeschleunigung je Gerät bewerten. [Warum der vorhandene X11-Schalter allein nicht reicht](antigem-wine-plan.md#anzeige-und-ton).
@@ -57,11 +60,21 @@ Danach die offenen Arbeiten unten schrittweise abschließen. Für [Wine](antigem
 
 ### Engine-Stand und Aktualisierung
 
-Der [Build](../scripts/droidspaces/build.sh) verwendet `863eed3c` aus `dev` mit dem [AntiGem-Patch](../scripts/droidspaces/antigem.patch). Der [verglichene Stand](https://github.com/kriz84/Droidspaces-OSS/compare/863eed3ccdefc265566d8d11c3dcd48bad86b9d0...e7ccc295ac921849a316d877aafc070b511988ff) liegt sieben Commits weiter. Am 23.12.2026 bestand `git apply --check` auf `e7ccc295`. BusyBox ist weiterhin auf `ce8fe28e` festgelegt. Die Storage-APK enthält nach wie vor `863eed3c`.
+**Schritt 3 hat auf Wunsch Vorrang.** Die Schritte 1c und 2 bleiben offen. Der [Vergleich](https://github.com/kriz84/Droidspaces-OSS/compare/863eed3ccdefc265566d8d11c3dcd48bad86b9d0...e7ccc295ac921849a316d877aafc070b511988ff) umfasst sieben Commits auf dem Zweig `dev` des Forks. Beide Engine-Stände melden 7.6.0. Deshalb identifiziert die Prüfsumme des gesamten Pakets die Installation.
 
-- Die Änderungen am Mount-Befehl bei langen `/proc/mounts`-Zeilen, am systemd-Netzwerksocket und an der Wiederherstellung der IPv4-Weiterleitung betreffen unsere mitgelieferten Komponenten. Den neuen statischen Build auf ARM64 und die AntiGem-Schnittstellen `ag-…` prüfen. Während eines Routertests auch die vorherige und nachherige Android-Netzkonfiguration vergleichen.
-- Die neue Zeitzonenlogik erwartet zusätzlich den Zonennamen des Geräts. [Unser Installer](../app/src/main/assets/droidspaces/ubuntu.sh) übergibt bisher Gastwurzel und Maschinenkennung. Beim Wechsel die erkannte Zeitzone für Neuinstallationen übergeben und eine eigene Gastzeitzone sowie OpenWrt unangetastet lassen.
-- Der Terminalfont und die Bilder der separaten Android-App gelangen über den Engine-Build nicht in unsere Oberfläche. Vor einem Update außerdem die [Android-Einstellungen beim Start und Stopp](https://github.com/kriz84/Droidspaces-OSS/blob/863eed3ccdefc265566d8d11c3dcd48bad86b9d0/src/android/android.c) untersuchen. Die Funktion `android_optimizations` schreibt feste Werte für Prozessgrenzen, Konfigurationssynchronisierung und Energiesparen. Auswirkungen auf andere laufende Sitzungen und die Wiederherstellung der tatsächlichen Ausgangswerte prüfen.
+1. Den statischen ARM64-Build auf `e7ccc295` umstellen. BusyBox bleibt bei `ce8fe28e`. Die neue Behandlung langer Mount-Zeilen, des systemd-Netzwerksockets und der IPv4-Weiterleitung prüfen. Bei einer Neuinstallation die Android-Zeitzone an das mitgelieferte Skript übergeben, vorhandene Gastzeitzonen und OpenWrt erhalten.
+2. Beim Starten und Beenden eines Gasts die globalen Einstellungen für Energiesparen, Gerätekonfiguration und Prozessgrenzen unverändert lassen. Chroot, Termux, fremde Dienste und das Modul der separaten Droidspaces-App bleiben unabhängig.
+3. Im gemeinsamen Verzeichnis der Container den Wechsel gegen Starts und Änderungen sperren. Nur vollständig geprüfte Pakete zulassen. Einen laufenden Gast zuerst im normalen Dialog beenden lassen. Im Direktmodus den Link atomar wechseln. Bei aktivem AntiGem-Dienst nach ausdrücklicher Bestätigung den Wechsel für den manuellen Neustart vormerken. Fremde, veränderte oder deaktivierte Module nicht überschreiben.
+4. Eine vorgemerkte Änderung widerrufbar halten und das letzte Paket für eine Rückkehr aufbewahren. Boot-Dienst über Prozess, tatsächlich gestartete Datei und Engine-Antwort identifizieren. Das Startprotokoll vom Modul getrennt halten. Keine Gäste beim Booten starten.
+5. Update, Abbruch, Rückkehr und Fehlerfälle in getrennten Testverzeichnissen prüfen. Die Abnahme nach einem echten Neustart erfolgt erst nach Absprache. Beim nächsten Routertest die Android-Netzkonfiguration vor und nach dem Test vergleichen.
+
+**Ergebnis vom 25.12.2026.** Der [Gerätetest](antigem-teststand.md#engine-wechsel-auf-dem-s24-ultra) verwendet zwei separate Builds mit eigenem Socket und Testverzeichnis. Die Moduldateien des Telefons bleiben unverändert. Die Netzkorrektur kann bei unterbrochener Weiterleitung den globalen IPv4-Schalter kurz umschalten. Das gehört in einen geplanten Routertest.
+
+### Was Punkt 5 bei Android-Dateien bedeutet
+
+Du wählst auf Android eine ZIP-Datei auf einem USB-Stick aus und möchtest sie im DS-Ubuntu entpacken. Zuerst muss AntiGem prüfen, ob der angemeldete Benutzer im ausgewählten Gast die Datei lesen und am gewählten Ziel schreiben kann. Bei einer schreibgeschützten Freigabe kannst du die ZIP direkt lesen und beispielsweise ins Home des Gasts entpacken. Wenn nur Android die Datei über den Dateiauswahldialog öffnen kann, soll AntiGem anbieten, genau diese Datei in den Gast zu kopieren.
+
+Die gleiche Zielprüfung ist für Android-Dienste und den Dateizugriff der IDE vorgesehen. Bei einem künftigen Wine-Gast sollen sich einzelne Dateien freigeben lassen, während der übrige Projektordner privat bleibt. Die bestehende Freigabe von `~/projects` bleibt unverändert. Diese Funktionen gehören zu Arbeitspaket 5 und sind noch offen.
 
 ### Speicherwechsel in Schritt 8
 
@@ -250,7 +263,7 @@ Auf dem Telefon sind die beiden Build-Umgebungen jetzt getrennt sichtbar. Der Ga
 
 ## 1. Engine und Boot-Dienst
 
-**Eigene Engine und laufender Dienst auf Android geprüft. Ein isolierter Boot-Test steht aus.** [Build](../scripts/droidspaces/build.sh), [Änderungen an Droidspaces](../scripts/droidspaces/antigem.patch), [Android-Controller](../app/src/main/assets/droidspaces/control.sh), [Statusauswertung](../app/src/main/java/ai/antigem/data/local/droidspaces/Engine.kt) und [Terminaldialog](../app/src/main/java/ai/antigem/ui/components/DroidspacesDialog.kt) gehören zusammen. Canary enthält die statische Engine aus `Droidspaces-OSS/dev`, die passende BusyBox und Installationsskripte. Die App prüft die Dateien vor der Freigabe und bei jeder Statusabfrage. Das optionale Root-Modul `antigem_droidspaces` startet nach Bestätigung und manuellem Neustart ausschließlich den eigenen Dienst. Ein direkter Aufruf ist ohne Modul möglich.
+**Engine und Boot-Skript auf Android isoliert geprüft. Der echte Neustart mit dem Root-Manager steht aus.** [Build](../scripts/droidspaces/build.sh), [Änderungen an Droidspaces](../scripts/droidspaces/antigem.patch), [Android-Controller](../app/src/main/assets/droidspaces/control.sh), [Statusauswertung](../app/src/main/java/ai/antigem/data/local/droidspaces/Engine.kt) und [Terminaldialog](../app/src/main/java/ai/antigem/ui/components/DroidspacesDialog.kt) gehören zusammen. Canary enthält die statische Engine aus `Droidspaces-OSS/dev`, die passende BusyBox und Installationsskripte. Die App prüft die Dateien vor der Freigabe und bei jeder Statusabfrage. Das optionale Root-Modul `antigem_droidspaces` startet nach Bestätigung und manuellem Neustart ausschließlich den eigenen Dienst. Ein direkter Aufruf ist ohne Modul möglich.
 
 **Prüfung.** Mit deinstallierter Droidspaces-App im Terminal den Status öffnen und die Engine einrichten. Versionsanzeige, Kernelmerkmale und den erkannten Quellpfad kontrollieren. Die Liste darf leer sein. Ubuntu-Chroot, laufende Tabs und Root-Module müssen unverändert bleiben.
 
@@ -401,7 +414,7 @@ Im Ubuntu-Gast kann APT die Desktop-Pakete installieren. Für ein Bild auf dem H
 1. In Schritt 8 die Netzwerkdaten im vorhandenen Root-Helfer lesen. Die Android-App zeigt die gespeicherte IPv4-Adresse des Gasts an. Ein leeres Feld überlässt die Vergabe beim nächsten Start der Engine. Ohne ausdrückliche Auswahl gibt es keine Weiterleitung.
 2. Unter den Containeroptionen eine Seite für einzelne TCP- und UDP-Ports mit Telefonport und Gastport anlegen. Im laufenden Gast bleibt diese Seite lesbar. Vor einer Freigabe den Netzwerkeffekt erklären und den Gastnamen bestätigen lassen. Die bisherigen Wege für Chroot und Termux bleiben getrennt.
 3. Die Engine verwendet in AntiGem 172.29.x.y mit x und y von 1 bis 254. Beim Speichern und Starten unter einer gemeinsamen Sperre die anderen Gastkonfigurationen sowie belegte lokale Ports prüfen. Regeln bleiben beim Typwechsel erhalten. Beim Rückweg die frühere Konfiguration berücksichtigen. Keine fremden Regeln überschreiben.
-4. Die bisherige Engine 7.6.0 bei `863eed3c` und die lokal nachgezogene `dev` bei `e7ccc295` haben dieselbe Syntax. Der Austausch der laufenden Engine bleibt ein separater Schritt, da er den inaktiven Dienst und gestoppte Gäste voraussetzt.
+4. Die bisherige Engine 7.6.0 bei `863eed3c` und die lokal nachgezogene `dev` bei `e7ccc295` haben dieselbe Syntax. Der [Paketwechsel](#engine-stand-und-aktualisierung) bei laufendem Dienst ist seit dem 25.12. für den nächsten manuellen Neustart möglich.
 5. In einem separaten Gast mit eigener Projektfreigabe feste Adresse, Konflikte, Weiterleitungen, Stopp und Rückkehr zur automatischen Vergabe prüfen. Die Engine kann geräteweit `route_localnet` aktiv lassen. Bei einem Gerätetest den Ausgangszustand erfassen und nach dem Aufräumen wiederherstellen, sofern keine weitere Weiterleitung aktiv ist.
 
 ### Portbereiche und IPv6 in Schritt 8

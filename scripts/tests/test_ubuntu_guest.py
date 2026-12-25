@@ -36,6 +36,7 @@ class GuestInstallerTest(unittest.TestCase):
         (self.bin / "rootfs_jail.sh").write_text("""set -eu
 [ -d "$1" ] || exit 1
 echo "jail $2" >> "$LOG"
+if [ "${5-}" = fixes ]; then printf '%s' "$8" > "$BASE/zone"; fi
 [ "${FAIL:-}" != "$2" ] || exit 1
 """)
         bb = self.bin / "busybox"
@@ -103,6 +104,14 @@ mv -T "$stage" "$BASE/Containers/$name"
                          [str(self.projects), str(os.getuid()), "1"])
         self.run_setup(code=46)
 
+    def test_only_a_valid_phone_timezone_reaches_the_linux_jail(self):
+        source = self.script
+        for i, value in enumerate(("Europe/Vienna", "Etc/GMT+1", "/etc/passwd", "../etc", "a//b", "two words", "")):
+            with self.subTest(zone=value):
+                self.script = source.replace("getprop persist.sys.timezone", f"printf '%s' '{value}'")
+                self.run_setup(name=f"tz-test-{i}")
+                self.assertEqual(value if i < 2 else "", (self.target / "zone").read_text())
+
     def test_bad_digest_cannot_reach_jail(self):
         self.archive.write_bytes(b"wrong data")
         self.run_setup(code=50)
@@ -141,7 +150,9 @@ mv -T "$stage" "$BASE/Containers/$name"
         self.run_setup(**router, code=49)
         self.run_setup(**router, share=False, mode="privileged", code=49)
         self.assertFalse(self.trace.exists())
+        self.script = self.script.replace("getprop persist.sys.timezone", "printf '%s' Europe/Vienna")
         self.run_setup(**router, share=False)
+        self.assertEqual("", (self.target / "zone").read_text())
         guest = self.target / "Containers/router-test"
         self.assertEqual((guest / ".antigem-projects").read_text(), "router\n")
         self.assertEqual((guest / ".antigem-system").read_text(), "openwrt-24.10\n")

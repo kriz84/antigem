@@ -8,6 +8,35 @@ class EngineTest {
     private val full = """{"version":"7.6.0","requirements_met":1,"root":1,"kernel_version":1,"pid_ns":1,"mnt_ns":1,"uts_ns":1,"ipc_ns":1,"pivot_root":1,"procfs":1,"sysfs":1,"seccomp":1,"user_ns":1,"cgroup2":1,"cgroup_ns":1,"net_ns":1,"veth":1,"bridge":0,"pty":1,"devpts":1,"ext4":1,"loop":1,"idmapped_binds":1}"""
     private val header = "v7.6.0\ndirect\nabsent\nprojects\n"
 
+    @Test fun engineRevisionIsIndependentFromTheUpstreamVersion() {
+        val current = "a".repeat(64)
+        val older = "b".repeat(64)
+        val info = EngineStatus.parse(header + "release $current $older - ready 1798204351", share, false, current)
+        val revision = requireNotNull(info.releases)
+        assertTrue(revision.current)
+        assertTrue(revision.allowsSetup)
+        assertFalse(revision.copy(pending = older).allowsSetup)
+        assertEquals(EngineReleases.Boot.READY, revision.boot)
+        assertEquals(older, revision.destination(EngineChange.ROLLBACK))
+        assertThrows(Droidspaces.Failure::class.java) { revision.destination(EngineChange.UPDATE) }
+        val pending = EngineStatus.parse(header + full + "\nrelease $older - $current none 0", share, true, current)
+        val staged = requireNotNull(pending.releases)
+        assertFalse(staged.current)
+        assertFalse(staged.allowsSetup)
+        assertEquals(current, staged.destination(EngineChange.CANCEL))
+        assertThrows(Droidspaces.Failure::class.java) { staged.destination(EngineChange.UPDATE) }
+        assertTrue(pending.checks!!.supported)
+    }
+
+    @Test fun malformedEngineHistoryCannotSelectAnArbitraryTarget() {
+        val id = "a".repeat(64)
+        for (row in listOf("release $id $id - none 0", "release $id - ../bad none 0",
+            "release $id - - ready 0", "release $id - - fail -1", "release $id - - none 0 extra",
+            "release $id - - unknown 100", "")) {
+            assertTrue(runCatching { EngineStatus.parse(header + row, share, false, id) }.isFailure)
+        }
+    }
+
     @Test fun noExternalAppStorageOrPartialAndroidSubfolder() {
         assertEquals("/data/local/antigem/droidspaces/bin/droidspaces", Droidspaces.BINARY)
         val user = Droidspaces.Account("dev", 1000, "/bin/bash")

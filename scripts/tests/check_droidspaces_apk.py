@@ -35,6 +35,11 @@ def verify(apk, assets):
                       b"ag-br0", b"172.29.0.1", b"/mnt/antigem-droidspaces"):
             assert value in engine, value
         assert b"idshift" in jar.read(prefix + "busybox")
+        for value in (b"max_phantom_processes", b"set_sync_disabled_for_tests", b"android_optimizations"):
+            assert value not in engine, value
+        assert b"versionCode=2\n" in jar.read(prefix + "module.prop")
+        assert b"persist.sys.timezone" in jar.read(prefix + "ubuntu.sh")
+        assert b"zoneinfo" in jar.read(prefix + "post_extract_fixes.sh")
         for name in files:
             assert b"/data/local/Droidspaces" not in jar.read(prefix + name)
         for name in ("module.prop", "service.sh"):

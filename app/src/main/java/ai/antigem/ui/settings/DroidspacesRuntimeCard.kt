@@ -4,6 +4,7 @@ import ai.antigem.data.local.chroot.ChrootManager
 import ai.antigem.data.local.WorkspaceSelection
 import ai.antigem.data.local.droidspaces.Droidspaces
 import ai.antigem.data.local.droidspaces.Engine
+import ai.antigem.data.local.droidspaces.EngineReleases
 import ai.antigem.data.local.droidspaces.GuestIde
 import ai.antigem.i18n.L
 import ai.antigem.ui.components.GuestCreation
@@ -43,11 +44,12 @@ internal fun DroidspacesRuntimeCard(refresh: Int,
     // A phone with no Ubuntu installation should not receive a root prompt just for reading settings.
     val inspect = installs.isNotEmpty() || retry > 0 || refresh > 0
     var items by remember(refresh, retry, inspect) { mutableStateOf<List<Droidspaces.Container>?>(null) }
+    var releases by remember(refresh, retry, inspect) { mutableStateOf<EngineReleases?>(null) }
     var problem by remember(refresh, retry, inspect) { mutableStateOf<Droidspaces.Problem?>(null) }
     LaunchedEffect(refresh, retry, inspect) {
         if (!inspect) return@LaunchedEffect
         try {
-            Engine(context).status()
+            releases = Engine(context).status().releases
             items = Droidspaces().containers()
         } catch (e: CancellationException) {
             throw e
@@ -67,10 +69,12 @@ internal fun DroidspacesRuntimeCard(refresh: Int,
                 problem == Droidspaces.Problem.DENIED -> ChrootNote(t.denied, AppColors.warning)
                 problem != null -> ChrootNote(t.failed, AppColors.warning)
                 items == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                releases?.pending != null -> ChrootNote(t.enginePending)
+                releases?.current == false -> ChrootNote(t.engineDifferent)
                 items.isNullOrEmpty() -> ChrootNote(t.empty)
             }
             GuestRows(items.orEmpty(), active?.target, manage)
-            if (items != null) {
+            if (items != null && releases?.allowsSetup == true) {
                 OutlinedButton(onClick = { create(GuestCreation.CATALOG) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 50.dp)
                     .searchableSetting(SettingsSection.SERVERS, L.droidspaces.createGuest, keywords = "rootfs repository ubuntu debian linux containers")) {
                     Text("+  ${t.createGuest}")
