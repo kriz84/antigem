@@ -8,6 +8,7 @@ Edit `scripts/changelog_dev.json` and run `python3 scripts/changelog_dev.py` to 
 ## 3.0.0-beta.7
 
 - Merge five upstream commits through 93f347f2 and the Beta 7 version update at 851de644 (build 178). Keep the upstream terminal shell preferences, Mini Apps controls, agent icons, UI fixes, ACP discussion, agent update settings and published release feed. Document the two-stage sync and conflict preview.
+- Include the published Beta 7 update feed, upstream changelog and app guide through 0486fd46. The download chart now lists stable and preview releases separately.
 - Keep explicit Termux, Ubuntu and Droidspaces session targets and Bash quick commands. Resolve the preferred shell inside the selected chroot and fall back to its login shell when unavailable.
 - Stream and page the Codex catalog. Preserve the remote installation ID in both the IDE bridge and Android client. Keep local marketplace installs and plugin removal keyed correctly.
 - Keep numbered plugin pages available for the previous main-dev app and bridge. Use the cursor endpoint first, retain response limits, invalidate snapshots on account changes and avoid retrying failed or partial searches as a full catalog.

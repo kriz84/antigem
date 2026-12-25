@@ -269,9 +269,9 @@ If AntiGem has saved you some time, rescued you from a laptop-less emergency, or
 
 ### GitHub downloads
 
-[![Total GitHub release downloads over time and APK downloads by version](https://raw.githubusercontent.com/antigem/antigem/download-stats/downloads.svg)](https://github.com/antigem/antigem/releases)
+[![Total GitHub release downloads over time and APK downloads for recent stable and preview releases](https://raw.githubusercontent.com/antigem/antigem/download-stats/downloads.svg)](https://github.com/antigem/antigem/releases)
 
-The total includes all release files. The bars count APK downloads across all builds of each version, including updates and repeat downloads.
+The total includes all release files. The bars show the five newest stable releases and the five newest previews (alpha and beta), newest first. Each section has its own scale. APK counts include all builds, updates and repeat downloads.
 
 ## Disclaimer
 

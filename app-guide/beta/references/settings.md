@@ -1,4 +1,4 @@
-# AntiGem 3.0.0-beta.6 (beta, build 177) · Settings
+# AntiGem 3.0.0-beta.7 (beta, build 178) · Settings
 English labels follow Settings search. Some controls depend on the device, provider, enabled agents or connection.
 Choose a language or pet before opening its editor. With Ubuntu chroot active, X11 Desktop is directly under Linux integrations.
 
@@ -39,8 +39,20 @@ Check the bridge, agents, ports and logs; share a report
 
 ## Settings → About & help → Updates
 Beta updates, and how often AntiGem checks for a new version
+- Antigravity
+- Claude Code
+- Codex
+- DeepSeek Harness
+- Automatically check for agent updates — Checks installed agents while AntiGem is open, starting two minutes after launch. Only version information is requested. You choose what to install.
+- Check agents now
+- Check every (days)
+- Agents to check
+- Last checked
+- OpenCode
+- Agent updates (search terms: CLI versions)
 - Check for Updates — Checks GitHub releases for new versions and downloads the matching APK directly. (search terms: software updates manual version upgrade)
 - Time unit
+- Always get beta updates — Keep getting betas after each stable release. Turning this off keeps beta updates on until the next stable release. (search terms: permanent beta preview testing stable channel)
 - Check in the background — Notifies you when a new version is out, even when AntiGem is closed. (search terms: automatic schedule interval notify)
 - Every
 - Get beta updates — Early versions with new features before everyone else. They can have bugs. (search terms: preview testing early version)
@@ -76,6 +88,8 @@ Account & CLI, MCP servers, skills & plugins, commands & permissions
 Google sign-in, agy version and install, on this device or the server
 - Antigravity CLI (agy) (search terms: install update version)
 - Uninstall Antigravity CLI (search terms: uninstall remove delete free storage)
+- Check for updates
+- Update
 
 ## Settings → Agents → Antigravity → Cascade MCP Catalog
 Browse MCP Catalog / Marketplace (1-Click)
@@ -173,6 +187,8 @@ Sign-in, plan usage, install and update Claude Code
 - Plan usage (search terms: limits quota weekly rate)
 - Uninstall Claude Code (search terms: uninstall remove delete free storage)
 - Account — Sign in with your Claude subscription or an Anthropic Console account. (search terms: sign in login logout email subscription)
+- Check for updates
+- Update
 
 ## Settings → Agents → Claude Code → Advanced
 Edit ~/.claude/settings.json directly
@@ -247,6 +263,9 @@ Sign in with ChatGPT, install, update and restart Codex
 - Sign in with ChatGPT (search terms: login subscription account)
 - Switch to ChatGPT (search terms: login subscription switch account api key)
 - Uninstall Codex (search terms: uninstall remove delete free storage)
+- Check for updates
+- Update
+- Refresh and update Codex and OpenSSL
 
 ## Settings → Agents → Codex → MCP servers
 Tools Codex can call: presets and your own servers
@@ -278,8 +297,12 @@ What Codex asks before acting in new chats
 Install plugins from Codex' catalog or any GitHub marketplace
 - Add a marketplace — GitHub owner/repo, owner/repo@branch, or a git URL (search terms: plugin catalog repository)
 - Discover (search terms: catalog store search)
+- Include remote catalog when browsing
 - Marketplaces
+- Search local and remote plugins
 - Installed
+- Next page
+- Previous page
 
 ## Settings → Agents → Codex → Providers
 Other OpenAI-compatible APIs (Sail, OpenRouter, local servers) for Codex chats
@@ -304,9 +327,12 @@ dsh's web page for the same chats
 
 ## Settings → Agents → DeepSeek Harness → Install & server
 Install, update or remove dsh; start, stop, logs
+- Check for updates
+- Update
 - DeepSeek Harness — Restarting or stopping ends replies that are running. (search terms: install update restart stop version)
 - Remove DeepSeek Harness (search terms: uninstall remove delete free storage)
 - Stop when idle — DeepSeek Harness uses about 300 MB while it runs. It starts on its own when a chat needs it (10–15 s). (search terms: idle memory ram minutes)
+- Repair DeepSeek Harness
 
 ## Settings → Agents → DeepSeek Harness → MCP servers
 Tools every DeepSeek Harness chat can call
@@ -479,7 +505,8 @@ Tools OpenCode can call: presets and your own servers
 
 ## Settings → Agents → OpenCode → OpenCode CLI
 Install, update and restart OpenCode
-- Check for updates (search terms: upgrade version cli)
+- Check for updates
+- Update
 - Restart OpenCode — Running replies stop when OpenCode restarts. (search terms: server start reload)
 - Uninstall OpenCode (search terms: uninstall remove delete free storage)
 
@@ -545,7 +572,7 @@ App, chat, terminal and code editor
 
 ## Settings → Appearance → Glass & motion
 Blur strength and menu animations
-- Menu animations (search terms: dropdown popup transitions)
+- Menu expansion — Expand menus from the button. Turn off for a lighter fade and zoom. (search terms: menu animations dropdown popup transitions miuix)
 - Preview (search terms: glass compare)
 - Blur strength (search terms: glass blur radius percent)
 - Try menu
@@ -670,7 +697,7 @@ Messages and floating controls
 New chat layout, icon colors and controls above the message box
 - Show control chips above the message box (search terms: composer quick actions reasoning thinking level effort context permissions sliders)
 - Agent picker (search terms: compact switch agents icon row)
-- Icon row colors (search terms: new chat agent picker icon row logos monochrome color black white grayscale)
+- Use color in the icon row (search terms: new chat agent picker icon row logos monochrome color black white grayscale)
 
 ## Settings → Chat & navigation → Agent steps
 Group consecutive actions and choose when they fold
@@ -837,12 +864,14 @@ Voice, language and text-to-speech services for replies and selected text
 
 ## Settings → Chat & navigation → Sidebar
 Agent filters, chat icons, names, projects and times
+- Use color for chat icons — Turn on Show agent icons on chats first. (search terms: sidebar chat list history agent logos color monochrome grayscale black white)
 - Show agent icons on chats (search terms: sessions history markers logos monochrome black white agent labels)
 - Show agent names (search terms: sessions history markers short names agent labels)
 - Show project names (search terms: sessions history folders workspace subtitle)
 - Show time since last activity (search terms: sessions history dates timestamps last message updated)
 - Icons in the All chats menu (search terms: sidebar agent filters dropdown color monochrome black white grayscale logos)
 - Show agent filter row (search terms: quick filters switch agents monochrome icons row all chats)
+- Use color in the agent filter row — Turn on Show agent filter row first. (search terms: sidebar quick filters agent icons logos color monochrome grayscale black white)
 
 ## Settings → Connections
 Agent runtime, PCs and GitHub
@@ -1127,8 +1156,7 @@ Factory reset and local data removal
 - Delete all app data (factory reset)… (search terms: wipe erase clear everything)
 
 ## Settings → Developer options
-Beta updates, diagnostics, the app log and testing tools
-- Always get beta updates — Beta updates stay on through stable releases, and the "Beta updates turned off" notice doesn't show. (search terms: beta preview testing stable channel)
+Diagnostics, the app log and testing tools
 - Use developer options — Off hides this page and its row, and pauses everything on it. Turn it on again and it is all as it was. (search terms: developer mode debug hide)
 - CPU & processes — A small pill over the app with the CPU AntiGem uses: the app itself plus its bridge, agents and tools. Tap it for every process with its CPU, memory and command. Off again after a restart. (search terms: cpu process manager memory ram performance task overlay)
 - Pseudo-language — Shows every text accented, in brackets and longer. A text still in plain English can't be translated yet; a cut-off bracket is a layout too tight for longer languages. Off again after a restart. (search terms: translation language untranslated layout i18n)
@@ -1136,7 +1164,7 @@ Beta updates, diagnostics, the app log and testing tools
 - Show one-time notices again — The menu tip, the security review and the Terminal icon question show again, one at a time. (search terms: tips dialogs once reset)
 - Restart app — Closes AntiGem and opens it again. (search terms: reload relaunch kill)
 - App actions
-- Updates & display
+- Display
 
 ## Settings → Developer options → App log
 This app's live log (logcat), with a filter
@@ -1624,6 +1652,9 @@ AI members and teams: notifications, quiet hours, budget, growth, fresh chats
 ## Settings → Terminal
 Font, cursor and colors, and SSH for terminal tabs
 - Open terminal (search terms: open terminal now shell)
+- Default shell — Applies to new tabs. If the shell is missing, the tab uses the system default and your choice stays saved. (search terms: login shell bash zsh fish nushell nu)
+- Local shell — Applies to new tabs. If the shell is missing, the tab uses the system default and your choice stays saved. (search terms: default shell termux ubuntu chroot bash zsh fish nushell nu)
+- Server & SSH shell — Applies to new tabs. If the shell is missing, the tab uses the system default and your choice stays saved. (search terms: default shell ssh server pc tmux bash zsh fish nushell nu)
 - Update Linux system (search terms: termux pkg upgrade packages)
 
 ## Settings → Terminal → Gestures

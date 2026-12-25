@@ -7,6 +7,17 @@ edit it by hand.
 For what the app can do today, see the [README](README.md) and the [docs](https://antigem.github.io/docs/). The whole
 documentation as one text file, for AI tools: [llms-full.txt](https://antigem.github.io/llms-full.txt).
 
+## 3.0.0-beta.7 (beta) · 2026-12-25
+
+1. AntiGem now checks for agent updates every 30 days by default. In Settings → Agents → Agent updates, choose which agents to check and how often. You decide which updates to install
+2. If Codex in Termux reports a missing OpenSSL library, use Refresh and update Codex and OpenSSL in Settings → Agents → Codex → Account & CLI
+3. Choose separate default shells for local and remote terminals in Settings → Terminal → Default shell. New tabs fall back to the system shell if your choice is unavailable
+4. Long-press the new terminal tab button to open a local Termux session alongside remote terminals
+5. Choose full-color or monochrome agent icons independently for the sidebar and the New Chat icon row
+6. Redesigned the floating Mini Apps developer button and hid it by default
+7. Fixed a crash when browsing large Codex plugin catalogs. Plugins now load one page at a time
+8. Restored refresh feedback, aligned button heights and smoothed dropdown animations
+
 ## 3.0.0-beta.6 (beta) · 2026-12-24
 
 1. Added optional quick agent controls above the message box. Turn on Show control chips above the message box in Settings → Chat & navigation → Agent picker
@@ -92,7 +103,7 @@ documentation as one text file, for AI tools: [llms-full.txt](https://antigem.gi
 22. Plugins now refresh MCP schemas automatically after updates and show clearer errors when missing approval cancels an install or update
 23. Fixed a UI focus crash when removing focused views in lists, fixed sidebar lag when opening Settings, and fixed floating text selection and navigation pill positioning in right-to-left (Arabic) layouts
 
-## 3.0.0-alpha.2 (alpha) · 2026-12-24
+## 3.0.0-alpha.2 (alpha) · 2026-12-25
 
 1. Added more options to Settings. The update is still in progress.
 
@@ -101,7 +112,7 @@ documentation as one text file, for AI tools: [llms-full.txt](https://antigem.gi
 1. First AntiGem v3 alpha preview (installs side-by-side as Alpha / ai.antialp)
 2. Improved chat screen,sidebar(setting is in partial pending)
 
-## 2.0.9 · 2026-12-24
+## 2.0.9 · 2026-12-25
 
 1. This is the final update for AntiGem v2: development is now shifting to AntiGem v3 (alpha testing starting soon), and the next update will go straight to v3
 2. Queue follow-up messages while any agent is replying. Edit, reorder or remove messages, pause the queue, or send each one manually
