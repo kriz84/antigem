@@ -48,9 +48,11 @@ Follow the [combined index](../multiplatform_guide/README.md#phase-index) in ord
 - [DL08 · Headless VPS operation](DL08.md)
 - [DL09 · Agent and workspace routing](DL09.md)
 
-### After 21, before 22
+### After 21, before 21a
 
 - [DL10 · Device dashboard and hosting controls](DL10.md)
+
+Next, [21a · Settings availability and ownership](../multiplatform_guide/21a.md) defines how each page and control selects its target before [22 · Linked devices and headless servers](../multiplatform_guide/22.md).
 
 ### After 27, before 28
 

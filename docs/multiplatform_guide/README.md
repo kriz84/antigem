@@ -1,8 +1,8 @@
 # AntiGem on Android, macOS, Windows and Linux
 
-**19 December 2026 • [15 history, navigation and workspace switching](15.md#source-handoff) added • [Evidence pending](PROGRESS.md)**
+**26 December 2026 • [21a · Settings availability and ownership](21a.md) planned • [15 · Latest source handoff](15.md#source-handoff) • [Evidence pending](PROGRESS.md)**
 
-Keep one implementation of portable features and preserve native Android performance. The plan now covers **75 phases** across two guides. The existing 00–43 identifiers stay stable. DL00–DL30 insert Device Link work where it is needed. Follow the index in order.
+Keep one implementation of portable features and preserve native Android performance. The plan covers **76 phases** across two guides. The existing 00–43 and DL00–DL30 identifiers stay stable. Phase 21a follows DL10 and defines which devices can show a setting and which device a change affects. Follow the index in order.
 
 [Device Link guide](../device_link_guide/README.md) · [Architecture](../device_link_guide/ARCHITECTURE.md) · [Headless VPS](../device_link_guide/SERVER.md) · [Migration](../device_link_guide/MIGRATION.md)
 
@@ -83,6 +83,7 @@ For all phases in this combined roadmap, including Device Link, agents have **st
 ### Device dashboard and remote workspaces
 
 - [DL10 · Device dashboard and hosting controls](../device_link_guide/DL10.md)
+- [21a · Settings availability and ownership](21a.md)
 - [22 · Linked devices and headless servers](22.md)
 
 ### Settings, tools and files
@@ -158,7 +159,7 @@ For all phases in this combined roadmap, including Device Link, agents have **st
 - [Build boundaries and dependency decisions](ARCHITECTURE.md)
 - [Platform and tool responsibilities](SCOPE.md)
 - [Kotlin directory and file inventory](SOURCES.md)
-- [Settings destinations and agent pages](SETTINGS.md)
+- [Settings platform rules, ownership and destination ledger](SETTINGS.md)
 - [Phone measurements and recovery](ANDROID.md)
 - [Platform acceptance and packaging](RELEASE.md)
 - [Progress and handoff template](PROGRESS.md)
