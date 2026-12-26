@@ -22,6 +22,11 @@
 - Match `SettingsHome` at every depth. Use shared card colors, spacing, plain 24 dp outline icons with no tile or colored background, and title-only links with a mirrored chevron. No subtitle, description, value or badge on a link. Keep search context in search.
 - Put every option, checkbox, switch, choice, slider, reorder item, action and subsection in a grouped card, including single rows. Use theme roles for controls and actions. Keep previews small, clearly labeled, local to the choice and free of real side effects. Preserve necessary warnings, accessibility, search targets and caller history.
 
+### Settings platform support and ownership
+- For each new or changed Settings page, subpage and row, declare or inherit the [supported clients, owner and requirements](docs/multiplatform_guide/SETTINGS.md#platforms-and-owners). Set page defaults and override only exceptions. Distinguish the device displaying Settings from the host, profile, workspace or account affected. Keep local preferences local.
+- Apply the same availability rules to the UI, search, shortcuts, restored routes and Jarvis/MCP access. Keep the generated guide aligned with each build's platform support. Bind edits to the original target. Never redirect a failed remote save or infer a grant from a connection.
+- Until [phase 21a](docs/multiplatform_guide/21a.md) supplies shared rules, use the existing availability checks and document new defaults or exceptions in the Settings ledger or owning phase. Preserve the search tag syntax below.
+
 ### Settings search: tag every new Settings row
 Settings has a search (`app/src/main/java/ai/antigem/ui/settings/search/`). Pages are found automatically (the
 `SettingsSection` enum and the agents' sub-page enums); a single row is found only when it is tagged.

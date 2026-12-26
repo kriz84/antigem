@@ -43,6 +43,7 @@ Use this single ledger for both guides. Headless means the standalone Go service
 | [20 · Local inference](20.md) | Planned | — | — | — | — | — | — |
 | [21 · Local bridge ownership](21.md) | Planned | — | — | — | — | — | — |
 | [DL10 · Device dashboard and hosting controls](../device_link_guide/DL10.md) | Planned | — | — | — | — | — | — |
+| [21a · Settings availability and ownership](21a.md) | Planned | — | — | — | — | — | [Platform and ownership rules](SETTINGS.md#platforms-and-owners) |
 | [22 · Linked devices and headless servers](22.md) | Planned | — | — | — | — | — | — |
 | [23 · Accounts, providers and model controls](23.md) | Planned | — | — | — | — | — | — |
 | [24 · Settings, search and localization tools](24.md) | Planned | — | — | — | — | — | — |
@@ -104,6 +105,7 @@ Copy a dated entry below per session. Use one entry per substep for 33, 34, 38 a
 - Keep Android native and prioritize phone performance.
 - Extend the existing Go executable with pkg/devicelink and integrate it with Kotlin. No second networking daemon. Retire SSH-based app connectivity and the old VS Code dependency after parity.
 - Desktop uses an external browser extension. Exclude embedded browsing and Mini Apps.
+- Settings pages, subpages and rows declare or inherit supported clients, ownership and requirements. Keep the [selected target](SETTINGS.md#choosing-a-target) independent of other windows and connections.
 - Execute one phase at a time. [Standing permission](README.md#verification-permissions) covers Kotlin compilation and automated tests without installation. The user handles installs.
 
 ## Session history
@@ -326,3 +328,8 @@ Scoped work for [Phase 27](27.md#storage-analyzer--scoped-implementation-23-dece
 - Linux `go test . ./pkg/storage ./pkg/handlers` passed. Three consecutive `go test -race ./pkg/storage ./pkg/handlers -run 'Test(Storage|Fs)' -count=3` iterations passed. Fixtures covered stream framing, instance changes, cancellation and replacement, protected paths, mount and link exclusions, ranking, growth and recovery conflicts.
 - Android JDK 21 offline `./gradlew -Pandroid.builder.sdkDownload=false :app:compileDebugKotlin :app:testDebugUnitTest --tests 'ai.antigem.data.files.storage.*' --offline --console=plain` passed after correcting the Android removal API and Kotlin receiver references. Final run took 1m 26s with 6/6 tests passing, including drive and UNC path round trips on the JVM. The configured bridge and Settings index prerequisites ran. Existing Files UI and Gradle deprecation warnings remain.
 - Remaining evidence includes a physical Android phone, actual Ubuntu bind mounts, a removable card, paired PCs, macOS and Windows filesystems, and desktop and Device Link consumers. For a stale or unavailable owner, stop the operation and refresh Files after reconnecting. Preserve the original bin records. A remote failure must never resolve the same path against the phone.
+
+### 26 December 2026 · Settings availability and ownership · Planned
+
+- Starting from `7e4e9f22`, added [21a](21a.md) between DL10 and 22. The [Settings ledger](SETTINGS.md#platforms-and-owners) and [contributor instructions](../../AGENTS.md#settings-platform-support-and-ownership) cover page defaults, row exceptions and safe selection across simultaneous connections. Phase 24 retains the full Settings migration.
+- Documentation only. No runtime, data or permission changes. No builds or tests run. All implementation and platform evidence remain pending. Next in sequence is still [16](16.md). At 21a, trace the existing Android and desktop controls before extracting shared rules. Preserve existing local behavior if a target cannot be resolved and leave remote writes unavailable.

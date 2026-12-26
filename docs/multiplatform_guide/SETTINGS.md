@@ -1,8 +1,54 @@
 # Settings migration ledger
 
-[Phase 24](24.md) · [Scope](SCOPE.md) · [Rules](../eta_ui_guide/08-settings/design.md)
+[Phase 21a · Availability and ownership](21a.md) · [Phase 24 · Search and migration](24.md) · [Scope](SCOPE.md) · [Design](../eta_ui_guide/08-settings/design.md)
 
-Snapshot of destination identifiers from the current page declarations. The owner below handles the feature. Phase 24 owns navigation and indexing for every row. Android host indicates a phone-specific destination or implementation. Preserve Android destinations outside the deliberate replacement of legacy connectivity. Redirect obsolete route IDs safely after DL29. Decide individual control availability from the actual service, including inside an otherwise shared page. Desktop must have no unreachable search results.
+## Platforms and owners
+
+Every page, agent subpage and row needs answers to three questions. Declare defaults on the page. Children inherit them and specify only differences. A mixed directory can group controls with different owners. Opening the directory has no effect on a device.
+
+1. **Where can the user see it?** Identify the clients that can display the control. Use all clients, Android, desktop or a specific set of macOS, Windows and Linux clients. A headless server can own a resource but has no Settings UI.
+2. **What changes?** Give each value or action an owner from the table below. Track where a preference is saved separately from where an operation runs. Sharing Kotlin code never implies syncing a preference.
+3. **What must be available?** Check the relevant client or host OS, environment (including Termux and chroot), hardware, installed agent, account, connection and granted operation. Apply only the requirements that the control actually needs.
+
+| Owner | What the change affects | Example |
+|---|---|---|
+| `LOCAL` | This installation, even while viewing a remote chat | Theme, language, notification display, terminal font |
+| `HOST` | One explicitly identified execution device and environment, local or linked | Installing an agent where supported |
+| `PROFILE` | One saved connection profile and its device binding | Which agents to show for this profile |
+| `WORKSPACE` | One project on its owning host and profile | Project-specific commands |
+| `ACCOUNT` | One configured agent and provider account within its owner and profile | Model and reasoning preferences |
+
+Keep narrower identities when required. For example, a Codex preference saved locally for an account in a specific workspace keeps **both** keys. Selecting another model for that context does not reconfigure the server for every client. A permission granted on this phone to a laptop is local policy for that peer and direction. It grants no reciprocal access.
+
+### Examples of page defaults and row exceptions
+
+These are design examples. Actual availability depends on the implementation and grants on the selected target.
+
+| Page or control | Clients | Owner | Availability rule |
+|---|---|---|---|
+| Appearance → Theme | All | Local | Works offline |
+| Home screen widgets | Android | Local | Phone launcher integration |
+| System tray | Desktop | Local | Requires tray support on this desktop |
+| Terminal page | All | Local by default | Keep local display controls available independently of a shell |
+| ↳ Font size | Inherited | Inherited | Applies to the client displaying the session |
+| ↳ Update Termux packages | Android | Local | Requires the phone's local Termux environment |
+| ↳ Desktop keyboard shortcuts | Desktop | Local | Uses the desktop keyboard handler |
+| ↳ Change the shell on a Windows host | All supporting clients | Host | Requires a Windows target with a supported, authorized operation |
+
+A Windows-only **client** control stays off Android. A Windows **host** operation may be offered from Android when the phone implements the control and that PC permits it. A linked Linux VPS does not inherit desktop UI capabilities.
+
+### Choosing a target
+
+- Open general Settings on **This device**. In a device configuration page, let the user select one named host. A shortcut from a chat, IDE or terminal starts with that caller's owner, profile, workspace and account where applicable. Local controls always stay local.
+- Show the affected device and relevant project or account before editing and in confirmations. Put the selector in a grouped card. Keep navigation links title-only. Switching the selector changes only that Settings visit. Preserve other windows, running work and the original Back destination.
+- Bind edits to the original owner. Resolve unsaved changes before switching targets. If the owner disconnects or loses permission, retain the target, explain why saving is unavailable and keep unrelated local controls usable. Never redirect to another peer or this device. Recheck identity, revision and permission before saving again.
+- Hide unsupported controls, empty groups and pages with no usable content or recovery action. For a temporary block such as an offline host, show a disabled control with a reason when disclosure is allowed. Never reveal ungranted private resources. Apply the same rules to navigation, search, shortcuts, restored links and tools. The host authorizes every remote operation independently.
+
+## Recording migration decisions
+
+The tables below are a planning snapshot. **Feature owner** names the delivery phase. The scopes above identify whose data changes. For each migrated page record the default clients, owner, requirements and any row exceptions by stable ID in its evidence or linked phase handoff. Use the live enums and search tags to find additions. Keep runtime rules in one shared source.
+
+Phase 24 owns navigation and indexing for every row. Android host indicates a phone-specific destination or implementation. Preserve Android destinations outside the deliberate replacement of legacy connectivity. Redirect obsolete route IDs safely after DL29. Desktop must have no unreachable search results.
 
 For each line record visible or deliberately absent, route restore and caller return, search in a second locale, the actual effect of a control, persisted state after restart and a link to evidence. Inspect any newly added entries at 38. Preserve page keys even if display labels change.
 

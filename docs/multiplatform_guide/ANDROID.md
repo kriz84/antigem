@@ -28,11 +28,11 @@ ChatPerf is debug-only. Its CHAT_PERF messages cover tap, request, bytes, conver
 | A3 | fast scroll, prepend, trim, jump, text select, tool expand, account switch | anchor, frame overrun distribution, slow frames, stale rows, parse count and cache hits | 11–19, 23 |
 | A4 | fixed stream while typing, attachment paste, approval, interruption and queue | latency to visible text, events per second, rebuild cost, duplicate delivery and main-thread stalls | 05–20, 25, 32 |
 | A5 | inline image, huge Base64, gallery, LaTeX, diagram, HTML, video, Mini App, fullscreen and return | Java and native heap, PSS, renderer process footprint, paused view recovery, eviction and IO | 05, 11–14, 27 |
-| A6 | glass, blur, keyboard, header, drawer, page overview, Settings, pet and motion disabled | frame time vs display deadline, layers, allocations, GPU work and hidden animation | 11–15, 24, 36 |
+| A6 | glass, blur, keyboard, header, drawer, page overview, Settings, pet and motion disabled | frame time vs display deadline, layers, allocations, GPU work and hidden animation | 11–15, 21a, 24, 36 |
 | A7 | large editor file, rapid typing, syntax, diff, high-output PTY and Run | typing delay, memory, throughput, resize, background continuity | 27–31 |
 | A8 | offline Local model, first inference, second turn, cancel, compact and idle unload | first token, tokens/s, cache reuse, GPU fallback, retained memory after idle | 20, 37 |
 | A9 | sustained streaming and repeated chat switches, then background and return | heap trend and PSS at steady state, peak, post-close and idle, GC, threads, sockets, CPU, wakeups and battery | 07–20, 22, 33–37 |
-| A10 | upgrade, locale and theme, search, deep link, rotation, service recovery, phone-only actions | restored drafts, vault lock, no lost settings, ANR/crash, scheduler and notification counts | 02, 06, 15, 24, 33–38 |
+| A10 | upgrade, locale and theme, search, deep link, rotation, service recovery, phone-only actions | restored drafts, vault lock, no lost settings, ANR/crash, scheduler and notification counts | 02, 06, 15, 21a, 24, 33–38 |
 | A11 | comparable packaged Android artifacts per ABI and channel | installed/download delta, native libraries, methods, resources, startup profile, shrinker behavior and transitive dependency changes | every build boundary, 39 |
 
 For A9 record a fixed observation schedule such as start, 5, 15 and 30 minutes, then after closure and an idle interval. Use consistent device conditions. Attribute subprocess memory separately. Battery percentages from a brief run alone are not reliable evidence.
